@@ -2,13 +2,13 @@ import { withAuth } from "@/lib/api-handler";
 import { ok } from "@/lib/api-responses";
 import type { PortfolioIndex } from "@/lib/command-search";
 import { prisma } from "@/lib/prisma";
-import { fetchUserAccountsWithHoldings } from "@/lib/services/net-worth-service";
+import { fetchExactAccountsWithHoldings } from "@/lib/services/net-worth-service";
 import { getCachedTrackedStocks } from "@/lib/services/stock-watch-service";
 
 export const GET = withAuth(
   async (_request, _ctx, userId) => {
     const [accounts, stocks, goals] = await Promise.all([
-      fetchUserAccountsWithHoldings(userId),
+      fetchExactAccountsWithHoldings(userId),
       getCachedTrackedStocks(userId),
       prisma.goal.findMany({
         where: { userId },

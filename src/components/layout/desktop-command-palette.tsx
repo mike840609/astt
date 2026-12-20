@@ -1,6 +1,6 @@
 "use client";
 
-import { use, useEffect, useRef, useState } from "react";
+import { use, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { Command as CommandPrimitive } from "cmdk";
 import { useTranslations } from "next-intl";
@@ -41,11 +41,17 @@ import {
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { CLIENT_STORAGE_KEYS, writeClientStorage } from "@/lib/client-storage";
 import {
+  parseCommandQuery,
   portfolioDestinations,
+  searchPalette,
+  type Destination,
   rankMatches,
   type PortfolioIndex,
   type SearchItem,
 } from "@/lib/command-search";
+import { useIsMobile } from "@/hooks/use-is-mobile";
+import type { CommandPreviews } from "@/lib/services/command-preview-service";
+import { CommandPortfolioPreview } from "./command-portfolio-preview";
 import { accountActions, eligibleAccounts } from "@/components/dashboard/quick-actions";
 import type { PaletteData } from "./lazy-command-palette";
 import { usePrivacyMode } from "./privacy-mode-context";
@@ -64,12 +70,11 @@ interface DesktopCommandPaletteDialogProps extends PaletteData {
 }
 
 type Entry = SearchItem & {
+  kind?: Destination["kind"];
   category?: string;
   icon: LucideIcon;
   shortcut?: string;
-  action?: AccountAction;
-  run: () => void;
-};
+} & ({ action: AccountAction } | { action?: never; run: () => void });
 
 const recentLimit = 3;
 
@@ -104,27 +109,26 @@ function Highlight({ text, query }: { text: string; query: string }) {
   );
 }
 
-function usePortfolioIndex(enabled: boolean) {
-  const [items, setItems] = useState<ReturnType<typeof portfolioDestinations> | null>();
+function usePaletteData<T>(path: string, enabled: boolean) {
+  const [items, setItems] = useState<T | null>();
   useEffect(() => {
     if (!enabled || items !== undefined) return;
     const controller = new AbortController();
     async function load() {
       try {
-        const response = await fetch("/api/command-search", {
-          signal: controller.signal,
-          cache: "no-store",
-        });
+        // Both routes return private, no-store. A request-side no-store would
+        // also force Next dev to bypass the user-scoped server caches.
+        const response = await fetch(path, { signal: controller.signal });
         if (!response.ok) throw new Error();
-        const { data }: { data: PortfolioIndex } = await response.json();
-        if (!controller.signal.aborted) setItems(portfolioDestinations(data));
+        const { data }: { data: T } = await response.json();
+        if (!controller.signal.aborted) setItems(data);
       } catch {
         if (!controller.signal.aborted) setItems(null);
       }
     }
     void load();
     return () => controller.abort();
-  }, [enabled, items]);
+  }, [enabled, items, path]);
   return items;
 }
 
@@ -184,13 +188,12 @@ function PaletteRow({
             <Highlight text={item.detail} query={query} />
           </span>
         )}
-        {item.category && (
+        {(item.category || item.context) && (
           <span
             className="ml-auto max-w-[45%] shrink-0 truncate text-xs text-muted-foreground"
             title={item.context}
           >
-            {item.category}
-            {item.context && ` · ${item.context}`}
+            {[item.category, item.context].filter(Boolean).join(" · ")}
           </span>
         )}
         {item.action && (
@@ -245,133 +248,147 @@ export function DesktopCommandPaletteDialog({
   const [inputValue, setInputValue] = useState("");
   const [selected, setSelected] = useState("");
   const query = inputValue.trim();
-  const portfolio = usePortfolioIndex(!privacyMode && !help && !picking && query.length > 0);
+  const { scope, term } = parseCommandQuery(query);
+  const narrow = useIsMobile(1280);
+  const index = usePaletteData<PortfolioIndex>(
+    "/api/command-search",
+    !privacyMode && !help && !picking && !!query && scope !== "actions",
+  );
+  const portfolio = useMemo(() => index && portfolioDestinations(index), [index]);
   useEffect(() => {
     if (!help) input.current?.focus();
   }, [help, picking]);
 
-  const pages = [
-    { href: "/", label: t("nav.dashboard"), icon: LayoutDashboard },
-    { href: "/accounts", label: t("nav.accounts"), icon: Wallet },
-    { href: "/goals", label: t("nav.goals"), icon: Target },
-    { href: "/stocks", label: t("nav.stocks"), icon: ChartCandlestick },
-    { href: "/analysis", label: t("nav.analysis"), icon: BarChart3 },
-    { href: "/projections", label: t("nav.projections"), icon: TrendingUp },
-    { href: "/history", label: t("nav.history"), icon: History },
-    { href: "/settings", label: t("nav.settings"), icon: Settings },
-    { href: "/changelog", label: t("nav.changelog"), icon: Sparkles },
-  ];
-  const navigation: Entry[] = pages.map(({ href, label, icon }, index) => ({
-    id: href,
-    label,
-    icon,
-    shortcut: index < 8 ? String(index + 1) : undefined,
-    run: () => onNavigate(href),
-  }));
-  const actions: Entry[] = [
-    {
-      id: "holding",
-      label: t("quickActions.holding"),
-      icon: Plus,
-      shortcut: pathname === "/accounts" ? "I" : undefined,
-      run: () => onNavigate("/accounts?quick=holding"),
-    },
-    {
-      id: "account",
-      label: t("quickActions.account"),
-      icon: Landmark,
-      shortcut: pathname === "/accounts" ? "N" : undefined,
-      run: () => onNavigate("/accounts?quick=account"),
-    },
-  ];
-  if (!privacyMode) {
-    for (const { action, Icon } of accountActions) {
-      if (!eligibleAccounts(quickAccounts, action).length) continue;
+  const commands = useMemo(() => {
+    const pages = [
+      { href: "/", label: t("nav.dashboard"), icon: LayoutDashboard },
+      { href: "/accounts", label: t("nav.accounts"), icon: Wallet },
+      { href: "/goals", label: t("nav.goals"), icon: Target },
+      { href: "/stocks", label: t("nav.stocks"), icon: ChartCandlestick },
+      { href: "/analysis", label: t("nav.analysis"), icon: BarChart3 },
+      { href: "/projections", label: t("nav.projections"), icon: TrendingUp },
+      { href: "/history", label: t("nav.history"), icon: History },
+      { href: "/settings", label: t("nav.settings"), icon: Settings },
+      { href: "/changelog", label: t("nav.changelog"), icon: Sparkles },
+    ];
+    const navigation: Entry[] = pages.map(({ href, label, icon }, index) => ({
+      id: href,
+      label,
+      icon,
+      shortcut: index < 8 ? String(index + 1) : undefined,
+      run: () => onNavigate(href),
+    }));
+    const actions: Entry[] = [
+      {
+        id: "holding",
+        label: t("quickActions.holding"),
+        icon: Plus,
+        shortcut: pathname === "/accounts" ? "I" : undefined,
+        run: () => onNavigate("/accounts?quick=holding"),
+      },
+      {
+        id: "account",
+        label: t("quickActions.account"),
+        icon: Landmark,
+        shortcut: pathname === "/accounts" ? "N" : undefined,
+        run: () => onNavigate("/accounts?quick=account"),
+      },
+    ];
+    if (!privacyMode) {
+      for (const { action, Icon } of accountActions) {
+        if (!eligibleAccounts(quickAccounts, action).length) continue;
+        actions.push({
+          id: action,
+          action,
+          label: t(`quickActions.${action}`),
+          icon: Icon,
+        });
+      }
+    }
+    if (pathname === "/") {
       actions.push({
-        id: action,
-        action,
-        label: t(`quickActions.${action}`),
-        icon: Icon,
-        run: () => {
-          setPicker({ action, previousQuery: inputValue });
-          setInputValue("");
-          setSelected("");
-        },
+        id: "refresh",
+        label: t("commandPalette.refreshPrices"),
+        icon: RefreshCw,
+        shortcut: modifier + "'",
+        run: onRefreshPrices,
       });
     }
-  }
-  if (pathname === "/") {
-    actions.push({
-      id: "refresh",
-      label: t("commandPalette.refreshPrices"),
-      icon: RefreshCw,
-      shortcut: modifier + "'",
-      run: onRefreshPrices,
-    });
-  }
 
-  const utilities: Entry[] = [
-    {
-      id: "privacy",
-      label: t("commandPalette.togglePrivacy"),
-      icon: Shield,
-      shortcut: modifier + ";",
-      run: onTogglePrivacy,
-    },
-    {
-      id: "sidebar",
-      label: t("commandPalette.toggleSidebar"),
-      icon: PanelLeftClose,
-      shortcut: modifier + "\\",
-      run: onToggleSidebar,
-    },
-  ];
-  const signOutEntry: Entry = {
-    id: "logout",
-    label: t("commandPalette.signOut"),
-    icon: LogOut,
-    run: () => void signOut({ callbackUrl: "/login" }),
-  };
-  const kinds = {
-    account: { icon: Wallet, category: t("commandPalette.account") },
-    holding: { icon: TrendingUp, category: t("commandPalette.holding") },
-    stock: { icon: ChartCandlestick, category: t("nav.stocks") },
-    goal: { icon: Target, category: t("commandPalette.goal") },
-  };
-  function toEntry(item: ReturnType<typeof portfolioDestinations>[number] | Entry): Entry {
-    return "href" in item
-      ? { ...item, ...kinds[item.kind], run: () => onNavigate(item.href) }
-      : item;
-  }
-  const pagesOnHome = navigation.filter((page) => page.id !== "/changelog");
-  const homeEntries = [...actions, ...pagesOnHome];
-  // Resolve stored IDs against the signed-in user's current portfolio. Never persist labels.
-  const recentAssets =
-    !privacyMode && recentIds.some((id) => /^(account|holding)-/.test(id))
-      ? portfolioDestinations({ accounts: quickAccounts, goals: [], stocks: [] })
-          .filter((item) => recentIds.includes(item.id))
-          .map(toEntry)
-      : [];
-  const recent = privacyMode
-    ? []
-    : recentIds.flatMap((id) =>
-        [...homeEntries, ...recentAssets].filter((entry) => entry.id === id),
+    const utilities: Entry[] = [
+      {
+        id: "privacy",
+        label: t("commandPalette.togglePrivacy"),
+        icon: Shield,
+        shortcut: modifier + ";",
+        run: onTogglePrivacy,
+      },
+      {
+        id: "sidebar",
+        label: t("commandPalette.toggleSidebar"),
+        icon: PanelLeftClose,
+        shortcut: modifier + "\\",
+        run: onToggleSidebar,
+      },
+    ];
+    const signOutEntry: Entry = {
+      id: "logout",
+      label: t("commandPalette.signOut"),
+      icon: LogOut,
+      run: () => void signOut({ callbackUrl: "/login" }),
+    };
+    const kinds = {
+      account: { icon: Wallet, category: t("commandPalette.account") },
+      holding: { icon: TrendingUp, category: t("commandPalette.holding") },
+      stock: { icon: ChartCandlestick, category: t("nav.stocks") },
+      goal: { icon: Target, category: t("commandPalette.goal") },
+    };
+    function toEntry(item: Destination | Entry): Entry {
+      return "href" in item
+        ? {
+            ...item,
+            ...kinds[item.kind],
+            ...(scope ? { category: undefined } : {}),
+            run: () => onNavigate(item.href),
+          }
+        : item;
+    }
+    const pagesOnHome = navigation.filter((page) => page.id !== "/changelog");
+    const homeEntries = [...actions, ...pagesOnHome];
+    return { actions, utilities, navigation, signOutEntry, toEntry, pagesOnHome, homeEntries };
+  }, [
+    modifier,
+    onNavigate,
+    onRefreshPrices,
+    onTogglePrivacy,
+    onToggleSidebar,
+    pathname,
+    privacyMode,
+    quickAccounts,
+    scope,
+    t,
+  ]);
+
+  const saveRecent = useCallback(
+    (ids: string[]) => {
+      const next = ids.slice(0, recentLimit);
+      setRecentIds(next);
+      writeClientStorage(
+        localStorage,
+        CLIENT_STORAGE_KEYS.recentCommands(userId),
+        JSON.stringify(next),
       );
+    },
+    [userId],
+  );
 
-  function saveRecent(ids: string[]) {
-    const next = ids.slice(0, recentLimit);
-    setRecentIds(next);
-    writeClientStorage(
-      localStorage,
-      CLIENT_STORAGE_KEYS.recentCommands(userId),
-      JSON.stringify(next),
-    );
-  }
-
-  function removeRecent(id?: string) {
-    saveRecent(id ? recentIds.filter((value) => value !== id) : []);
-    input.current?.focus();
-  }
+  const removeRecent = useCallback(
+    (id?: string) => {
+      saveRecent(id ? recentIds.filter((value) => value !== id) : []);
+      input.current?.focus();
+    },
+    [recentIds, saveRecent],
+  );
 
   function back() {
     if (!picker) return;
@@ -380,49 +397,101 @@ export function DesktopCommandPaletteDialog({
     setPicker(null);
   }
 
-  const destinations = !privacyMode && portfolio ? portfolio : [];
-  const choices: Entry[] = picking
-    ? eligibleAccounts(quickAccounts, picking).map((account) => ({
-        id: "account-" + account.id,
-        label: account.name,
-        detail: account.currency,
-        icon: Wallet,
-        run: () => onNavigate("/accounts/" + encodeURIComponent(account.id) + "?quick=" + picking),
-      }))
-    : [];
-  const results = picking
-    ? query
-      ? rankMatches(choices, query)
-      : choices
-    : query
-      ? rankMatches(
-          [...destinations, ...actions, ...navigation, ...utilities, signOutEntry],
-          query,
-        ).map(toEntry)
+  // Selection and preview updates must not rescore or rebuild the result list.
+  const { groups, visible, recent, results, hasPreview } = useMemo(() => {
+    const { actions, utilities, navigation, signOutEntry, toEntry, pagesOnHome, homeEntries } =
+      commands;
+    // Resolve stored IDs against the signed-in user's current portfolio. Never persist labels.
+    const recentAssets =
+      !query && !picking && !privacyMode && recentIds.some((id) => /^(account|holding)-/.test(id))
+        ? portfolioDestinations({ accounts: quickAccounts, goals: [], stocks: [] })
+            .filter((item) => recentIds.includes(item.id))
+            .map(toEntry)
+        : [];
+    const recent =
+      privacyMode || query || picking
+        ? []
+        : recentIds.flatMap((id) =>
+            [...homeEntries, ...recentAssets].filter((entry) => entry.id === id),
+          );
+
+    const destinations = !privacyMode && portfolio ? portfolio : [];
+    const choices: Entry[] = picking
+      ? eligibleAccounts(quickAccounts, picking).map((account) => ({
+          id: "account-" + account.id,
+          label: account.name,
+          detail: account.currency,
+          icon: Wallet,
+          run: () =>
+            onNavigate("/accounts/" + encodeURIComponent(account.id) + "?quick=" + picking),
+        }))
       : [];
-  const groups: { label: string; items: Entry[]; isRecent?: boolean }[] =
-    picking || query
-      ? [
-          {
-            label: picking ? t("quickActions.choose") : t("commandPalette.results"),
-            items: results,
-          },
-        ]
-      : [
-          { label: t("commandPalette.recent"), isRecent: true, items: recent },
-          {
-            label: t("quickActions.actions"),
-            items: actions.filter((item) => !recent.includes(item)),
-          },
-          {
-            label: t("commandPalette.groupNavigation"),
-            items: pagesOnHome.filter((item) => !recent.includes(item)),
-          },
-        ];
-  const visible = groups.flatMap((group) => group.items);
-  const activeId = visible.find((item) => item.id === selected)?.id ?? visible[0]?.id ?? "";
+    const results = picking
+      ? query
+        ? rankMatches(choices, query)
+        : choices
+      : query
+        ? searchPalette(
+            query,
+            destinations,
+            [...actions, ...utilities, signOutEntry],
+            navigation,
+          ).map(toEntry)
+        : [];
+    const scopeLabels = {
+      actions: t("commandPalette.actions"),
+      account: t("nav.accounts"),
+      holding: t("commandPalette.holdings"),
+      goal: t("nav.goals"),
+    };
+    const groups: { label: string; items: Entry[]; isRecent?: boolean }[] =
+      picking || query
+        ? [
+            {
+              label: picking
+                ? t("quickActions.choose")
+                : scope
+                  ? scopeLabels[scope]
+                  : t("commandPalette.results"),
+              items: results,
+            },
+          ]
+        : [
+            { label: t("commandPalette.recent"), isRecent: true, items: recent },
+            {
+              label: t("quickActions.actions"),
+              items: actions.filter((item) => !recent.includes(item)),
+            },
+            {
+              label: t("commandPalette.groupNavigation"),
+              items: pagesOnHome.filter((item) => !recent.includes(item)),
+            },
+          ];
+    const visible = groups.flatMap((group) => group.items);
+
+    const hasPreview = results.some((item) => item.kind === "account" || item.kind === "holding");
+    return { groups, visible, recent, results, hasPreview };
+  }, [
+    commands,
+    onNavigate,
+    picking,
+    portfolio,
+    privacyMode,
+    query,
+    quickAccounts,
+    recentIds,
+    scope,
+    t,
+  ]);
+  const active = visible.find((item) => item.id === selected) ?? visible[0];
+  const activeId = active?.id ?? "";
+  const canPreview = !narrow && !privacyMode && !picking && !help && !!query && hasPreview;
+  const preview =
+    canPreview && (active?.kind === "account" || active?.kind === "holding") ? active : null;
+  const previews = usePaletteData<CommandPreviews>("/api/command-search/preview", canPreview);
   function searchNotice() {
-    if (picking) return results.length ? null : t("commandPalette.noResults");
+    if (picking || scope === "actions")
+      return results.length ? null : t("commandPalette.noResults");
     if (privacyMode) return results.length ? null : t("commandPalette.privateResults");
     if (portfolio === null) return t("commandPalette.unavailable");
     if (results.length) return null;
@@ -430,21 +499,69 @@ export function DesktopCommandPaletteDialog({
   }
   const status = query && searchNotice();
 
-  function select(item: Entry) {
-    if (item.action) {
+  const rows = useMemo(() => {
+    function select(item: Entry) {
+      if (item.action) {
+        setPicker({ action: item.action, previousQuery: inputValue });
+        setInputValue("");
+        setSelected("");
+        return;
+      }
+      const id = picking || item.id;
+      if (
+        !privacyMode &&
+        (commands.homeEntries.some((entry) => entry.id === id) || /^(account|holding)-/.test(id))
+      ) {
+        saveRecent([id, ...recentIds.filter((value) => value !== id)]);
+      }
+      onViewChange(null);
       item.run();
-      return;
     }
-    const id = picking || item.id;
-    if (
-      !privacyMode &&
-      (homeEntries.some((entry) => entry.id === id) || /^(account|holding)-/.test(id))
-    ) {
-      saveRecent([id, ...recentIds.filter((value) => value !== id)]);
-    }
-    onViewChange(null);
-    item.run();
-  }
+
+    return groups.map(
+      ({ label, items, isRecent }) =>
+        items.length > 0 && (
+          <CommandGroup
+            key={label}
+            heading={label}
+            className="relative **:[[cmdk-group-heading]]:font-semibold before:mx-2 before:mb-1 before:hidden before:h-px before:bg-border/70 [[cmdk-group]:not([hidden])~&]:before:block"
+          >
+            {isRecent && (
+              <button
+                type="button"
+                className="absolute top-1 right-3 h-7 px-1 text-xs text-muted-foreground hover:text-foreground focus-visible:underline"
+                onKeyDown={stopCommandSelection}
+                onClick={() => removeRecent()}
+              >
+                {t("commandPalette.clearRecent")}
+              </button>
+            )}
+            {items.map((item) => (
+              <PaletteRow
+                key={item.id}
+                item={item}
+                query={picking ? query : term}
+                onSelect={select}
+                onRemove={isRecent ? removeRecent : undefined}
+              />
+            ))}
+          </CommandGroup>
+        ),
+    );
+  }, [
+    groups,
+    commands,
+    inputValue,
+    onViewChange,
+    picking,
+    privacyMode,
+    query,
+    recentIds,
+    removeRecent,
+    saveRecent,
+    t,
+    term,
+  ]);
 
   const shortcuts = [
     [t("commandPalette.openPalette"), modifier + "K"],
@@ -454,7 +571,11 @@ export function DesktopCommandPaletteDialog({
     [t("commandPalette.createNew"), "N"],
     [t("commandPalette.addItem"), "I"],
     [t("commandPalette.removeSelected"), "Shift + Delete"],
-    ...[...actions, ...utilities]
+    [t("commandPalette.searchActions"), ">"],
+    [t("commandPalette.scopeAccounts"), "@"],
+    [t("commandPalette.searchHoldings"), "$"],
+    [t("commandPalette.searchGoals"), "#"],
+    ...[...commands.actions, ...commands.utilities]
       .filter((item) => item.shortcut && item.shortcut.length > 1)
       .map((item) => [item.label, item.shortcut]),
   ];
@@ -471,7 +592,7 @@ export function DesktopCommandPaletteDialog({
     >
       <DialogContent
         showCloseButton={false}
-        className="top-[16dvh] flex max-h-[min(68dvh,41rem)] translate-y-0 flex-col gap-0 overflow-hidden p-0 transition-none md:max-w-[35rem] lg:max-w-[38rem] xl:max-w-[42rem] 2xl:max-w-[45rem]"
+        className={`top-[16dvh] flex max-h-[min(68dvh,41rem)] translate-y-0 flex-col gap-0 overflow-hidden p-0 transition-none md:max-w-[35rem] lg:max-w-[38rem] ${canPreview ? "xl:max-w-[58rem]" : "xl:max-w-[42rem] 2xl:max-w-[45rem]"}`}
         onKeyDown={(event) => {
           if (event.nativeEvent.isComposing) return;
           if (
@@ -563,43 +684,30 @@ export function DesktopCommandPaletteDialog({
               }
             />
           </div>
-          <CommandList className="max-h-none min-h-0 overscroll-contain p-1 [&_[cmdk-item][aria-selected=true]]:bg-foreground/10">
-            {status && (
-              <div role="status" className="px-4 py-4 text-sm text-muted-foreground">
-                {status}
-              </div>
-            )}
-            {groups.map(
-              ({ label, items, isRecent }) =>
-                items.length > 0 && (
-                  <CommandGroup
-                    key={label}
-                    heading={label}
-                    className="relative **:[[cmdk-group-heading]]:font-semibold before:mx-2 before:mb-1 before:hidden before:h-px before:bg-border/70 [[cmdk-group]:not([hidden])~&]:before:block"
-                  >
-                    {isRecent && (
-                      <button
-                        type="button"
-                        className="absolute top-1 right-3 h-7 px-1 text-xs text-muted-foreground hover:text-foreground focus-visible:underline"
-                        onKeyDown={stopCommandSelection}
-                        onClick={() => removeRecent()}
-                      >
-                        {t("commandPalette.clearRecent")}
-                      </button>
-                    )}
-                    {items.map((item) => (
-                      <PaletteRow
-                        key={item.id}
-                        item={item}
-                        query={query}
-                        onSelect={select}
-                        onRemove={isRecent ? removeRecent : undefined}
-                      />
-                    ))}
-                  </CommandGroup>
-                ),
-            )}
-          </CommandList>
+          <div
+            className={
+              canPreview
+                ? "grid min-h-[min(17.25rem,calc(68dvh-6.125rem))] grid-cols-[minmax(0,3fr)_minmax(0,2fr)] grid-rows-[minmax(0,1fr)]"
+                : "flex min-h-0 flex-col"
+            }
+          >
+            <CommandList className="max-h-none min-h-0 overscroll-contain p-1 [&_[cmdk-item][aria-selected=true]]:bg-foreground/10">
+              {status && (
+                <div role="status" className="px-4 py-4 text-sm text-muted-foreground">
+                  {status}
+                </div>
+              )}
+              {rows}
+            </CommandList>
+            {canPreview &&
+              (preview ? (
+                <CommandPortfolioPreview item={preview} previews={previews} />
+              ) : (
+                <div className="grid place-items-center border-l bg-muted/15 px-6 text-center text-sm text-muted-foreground">
+                  {t("commandPalette.previewHint")}
+                </div>
+              ))}
+          </div>
         </Command>
         <div className="flex h-11 shrink-0 items-center gap-4 border-t bg-muted/20 px-4 text-xs text-muted-foreground">
           {!help && (

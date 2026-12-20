@@ -14,7 +14,7 @@ export type SearchItem = {
   context?: string;
 };
 
-type Destination = SearchItem & {
+export type Destination = SearchItem & {
   kind: "account" | "holding" | "stock" | "goal";
   href: string;
 };
@@ -148,4 +148,34 @@ export function rankMatches<T extends SearchItem>(items: T[], input: string): T[
     .filter((match) => Number.isFinite(match.score))
     .sort((a, b) => a.score - b.score)
     .map(({ item }) => item);
+}
+
+export const searchPrefixes = {
+  ">": "actions",
+  "@": "account",
+  $: "holding",
+  "#": "goal",
+} as const;
+
+export function parseCommandQuery(input: string) {
+  const text = input.trim();
+  const prefix = text.charAt(0).normalize("NFKC");
+  const scope = searchPrefixes[prefix as keyof typeof searchPrefixes];
+  return { scope, term: scope ? text.slice(1).trim() : text };
+}
+
+export function searchPalette<T extends SearchItem>(
+  input: string,
+  portfolio: Destination[],
+  actions: T[],
+  pages: T[],
+): (Destination | T)[] {
+  const { scope, term } = parseCommandQuery(input);
+  const candidates =
+    scope === "actions"
+      ? actions
+      : scope
+        ? portfolio.filter((item) => item.kind === scope)
+        : [...portfolio, ...actions, ...pages];
+  return scope && !term ? candidates : rankMatches<Destination | T>(candidates, term);
 }

@@ -255,6 +255,7 @@ function normalizeSnapshotAmount(
 function invalidateImportCaches(userId: string) {
   revalidateTag("accounts", { expire: 0 });
   revalidateTag(`accounts:${userId}`, { expire: 0 });
+  revalidateTag(`holding-costs:${userId}`, { expire: 0 });
   revalidateTag("goals", { expire: 0 });
   revalidateTag(`goals:${userId}`, { expire: 0 });
   revalidateTag("settings", { expire: 0 });

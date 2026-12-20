@@ -17,6 +17,7 @@ class StaleHoldingError extends Error {}
 
 function invalidateUserCaches(userId: string) {
   revalidateTag(`accounts:${userId}`, { expire: 0 });
+  revalidateTag(`holding-costs:${userId}`, { expire: 0 });
   revalidateTag(`net-worth:${userId}`, { expire: 0 });
   revalidateTag(`history:${userId}`, { expire: 0 });
 }

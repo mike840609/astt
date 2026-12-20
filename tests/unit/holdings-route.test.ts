@@ -131,6 +131,8 @@ describe("holdings route", () => {
     );
 
     expect(response.status).toBe(201);
+    const { revalidateTag } = await import("next/cache");
+    expect(revalidateTag).toHaveBeenCalledWith("holding-costs:user1", { expire: 0 });
     expect(h.calls.find((call) => call.op === "holding.upsert")?.args?.create).toMatchObject({
       accountId: "acc1",
       symbol: "AAPL",

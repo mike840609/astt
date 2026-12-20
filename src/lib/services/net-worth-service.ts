@@ -3,7 +3,7 @@ import { cache } from "react";
 import { cacheLife, cacheTag } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { getAllExchangeRates, getFreshExchangeRates, resolveRate } from "./exchange-rate-service";
-import { serializeAccountWithHoldings } from "@/lib/types";
+import { serializeAccount, serializeHolding, serializeAccountWithHoldings } from "@/lib/types";
 import { log } from "@/lib/logger";
 import type {
   AccountWithValue,
@@ -21,30 +21,46 @@ import type {
  * dynamic. React cache() dedupes concurrent calls within a single
  * render.
  */
-async function fetchUserAccountsWithHoldingsInner(
-  userId: string,
-): Promise<SerializedAccountWithHoldings[]> {
+export async function fetchExactAccountsWithHoldings(userId: string) {
   "use cache";
   cacheTag("accounts");
   cacheTag(`accounts:${userId}`);
   cacheLife("hours");
-  return queryActiveAccountsWithHoldings(userId);
+  const raw = await queryActiveAccountsWithHoldings(userId);
+  // Keep the two amounts used in preview arithmetic lossless across the cache
+  // boundary. Existing dashboard consumers still receive their numeric DTOs.
+  return raw.map((account) => ({
+    ...serializeAccount(account),
+    cashBalance: account.cashBalance.toString(),
+    holdings: account.holdings.map((holding) => ({
+      ...serializeHolding(holding),
+      quantity: holding.quantity.toString(),
+    })),
+  }));
 }
 
-/** The uncached query behind the cached reader above; see the `fresh` path in
- * `computeNetWorthSummary` for why background jobs need it directly. */
-async function queryActiveAccountsWithHoldings(
-  userId: string,
-): Promise<SerializedAccountWithHoldings[]> {
-  const raw = await prisma.account.findMany({
+/** Background jobs use the same query without the cache. */
+function queryActiveAccountsWithHoldings(userId: string) {
+  return prisma.account.findMany({
     where: { userId, isActive: true },
     include: { holdings: { where: { quantity: { gt: 0 } } } },
     orderBy: [{ isPinned: "desc" }, { sortOrder: "asc" }, { createdAt: "asc" }, { id: "asc" }],
   });
-  return raw.map(serializeAccountWithHoldings);
 }
 
-export const fetchUserAccountsWithHoldings = cache(fetchUserAccountsWithHoldingsInner);
+export const fetchUserAccountsWithHoldings = cache(
+  async (userId: string): Promise<SerializedAccountWithHoldings[]> => {
+    const accounts = await fetchExactAccountsWithHoldings(userId);
+    return accounts.map((account) => ({
+      ...account,
+      cashBalance: Number(account.cashBalance),
+      holdings: account.holdings.map((holding) => ({
+        ...holding,
+        quantity: Number(holding.quantity),
+      })),
+    }));
+  },
+);
 
 async function fetchUserArchivedAccountsWithHoldingsInner(
   userId: string,
@@ -166,7 +182,9 @@ export async function computeNetWorthSummary(
     ? [opts.preloaded.accounts, opts.preloaded.ratesMap]
     : await Promise.all([
         opts.fresh
-          ? queryActiveAccountsWithHoldings(userId)
+          ? queryActiveAccountsWithHoldings(userId).then((rows) =>
+              rows.map(serializeAccountWithHoldings),
+            )
           : fetchUserAccountsWithHoldings(userId),
         opts.fresh ? getFreshExchangeRates() : getAllExchangeRates(),
       ]);

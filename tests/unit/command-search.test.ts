@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { portfolioDestinations, rankMatches, type SearchItem } from "@/lib/command-search";
+import {
+  portfolioDestinations,
+  rankMatches,
+  searchPalette,
+  type SearchItem,
+} from "@/lib/command-search";
 
 const items = portfolioDestinations({
   accounts: [
@@ -85,5 +90,29 @@ describe("desktop command search", () => {
       expect(ids(term, commands)).toEqual(["cash"]);
     for (const term of ["餘額", "余额", "balance"])
       expect(ids(term, commands)).toEqual(["balance"]);
+  });
+});
+
+describe("command search scopes", () => {
+  const actions = [{ id: "account", label: "Add account" }];
+  const pages = [{ id: "/accounts", label: "Accounts" }];
+  const results = (q: string) => searchPalette(q, items, actions, pages).map((entry) => entry.id);
+  it("restricts searches even when labels overlap and matches localized aliases", () => {
+    expect(results("> add")).toEqual(["account"]);
+    expect(results("> account")).toEqual(["account"]);
+    expect(results("@ 元大")).toEqual(["account-1"]);
+    expect(results("＠usd")).toEqual(["account-2"]);
+    expect(results("$蘋果")).toEqual(["holding-h2", "holding-h3"]);
+    expect(results("＄ 2330")).toEqual(["holding-h1"]);
+    expect(results("# retire")).toEqual(["goal-g1"]);
+    expect(results("#AAPL")).toEqual([]);
+    expect(results("AAPL")).toEqual(["holding-h2", "holding-h3", "stock-w1"]);
+  });
+  it("lists a whole scope for a bare prefix", () => {
+    expect(results(">")).toEqual(["account"]);
+    expect(results("@ ")).toEqual(["account-1", "account-2"]);
+    expect(results("$")).toEqual(["holding-h1", "holding-h2", "holding-h3"]);
+    expect(results("#")).toEqual(["goal-g1"]);
+    expect(results("")).toEqual([]);
   });
 });

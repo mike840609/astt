@@ -361,6 +361,9 @@ export async function GET(request: Request) {
     if (ratesChanged > 0 || priceResult.changed > 0 || structuralChanged) {
       revalidateTag("net-worth", "max");
     }
+    if (expiredOptionsChanged || investments.created > 0) {
+      revalidateTag("holding-costs", "max");
+    }
     if (structuralChanged) {
       revalidateTag("accounts", "max");
     }

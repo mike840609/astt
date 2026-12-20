@@ -100,11 +100,15 @@ test("desktop profile menu keeps privacy and settings accessible at both widths"
   await expect(github).toHaveAttribute("rel", "noopener noreferrer");
   await expect(item(/Sign Out/)).toBeVisible();
   await item(/Hide values/).click();
+  // The closing popup can still expose the new privacy label during its exit
+  // animation. Wait for it to unmount before opening the next menu.
+  await expect(page.locator('[role="menu"]')).toHaveCount(0);
   await profile.click();
   await expect(menu).not.toContainText("@");
   await expect(item(/Show values/)).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(menu).toBeHidden();
+  await expect(page.locator('[role="menu"]')).toHaveCount(0);
   await page.keyboard.press("Control+;");
   await profile.click();
   await expect(item(/Hide values/)).toBeVisible();

@@ -254,10 +254,11 @@ export function TrendChart({
   }, [snapshots, selectedRange, hideRangeFilter, live, todayKey]);
 
   // The window always ends on today's business day, so the live balance is the
-  // range's true endpoint. Skip it when it matches the last snapshot to the cent.
+  // range's true endpoint. Skip it only when it equals the last snapshot, so
+  // the chart ends on the same balance as the net-worth card.
   const series = useMemo((): SnapshotData[] => {
     const last = filtered.at(-1);
-    if (!live || !last || Math.abs(live.netWorth - last.netWorth) < 0.005) return filtered;
+    if (!live || !last || live.netWorth === last.netWorth) return filtered;
     return [...filtered, { date: LIVE_DATE, ...live }];
   }, [filtered, live]);
   const hasLive = series !== filtered;

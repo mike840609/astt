@@ -50,7 +50,8 @@ export function trendWindow<T extends { date: string }>(
 }
 
 /**
- * Chart points: percent change from the first point when `percent`, and the
+ * Chart points: percent change from the first point when `percent` (from the
+ * cent-rounded change, as the badge and periodChanges compute it), and the
  * dashed last-snapshot -> live segment when `hasLive`. A zero opening balance
  * has no percent change, so no point gets one (callers show a notice instead).
  */
@@ -62,7 +63,7 @@ export function trendChartData<T extends { netWorth: number }>(
   const base = series[0]?.netWorth;
   const pct = percent && base !== undefined && base !== 0;
   return series.map((point, i) => {
-    const netWorthPct = pct ? ((point.netWorth - base) / Math.abs(base)) * 100 : undefined;
+    const netWorthPct = pct ? (toCents(point.netWorth - base) / Math.abs(base)) * 100 : undefined;
     const value = percent ? netWorthPct : point.netWorth;
     return {
       ...point,
@@ -94,9 +95,14 @@ export function rangeCutoff(range: TrendRange, today: Date, calendarYear: boolea
   return new Date(today.getTime() - (range.days - 1) * DAY_MS);
 }
 
-/** Round half away from zero to cents, like periodChanges' toDecimalPlaces(2). */
-function toCents(value: number): number {
-  return (Math.sign(value) * Math.round((Math.abs(value) + Number.EPSILON) * 100)) / 100;
+/**
+ * Round half away from zero to cents, like periodChanges' Decimal
+ * toDecimalPlaces(2). toFixed(4) first drops subtraction noise
+ * (100.005 - 100 = 0.00499999...), and `+ 0` turns -0 into 0.
+ * ponytail: float, not Decimal; exact while balances stay well under 1e11.
+ */
+export function toCents(value: number): number {
+  return (Math.sign(value) * Math.round(Number((Math.abs(value) * 100).toFixed(4)))) / 100 + 0;
 }
 
 /**

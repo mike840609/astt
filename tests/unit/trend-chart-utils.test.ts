@@ -5,6 +5,7 @@ import {
   findChartPoint,
   rangeCutoff,
   trendChartData,
+  toCents,
   trendPeriodChange,
   trendWindow,
 } from "@/components/dashboard/trend-chart-utils";
@@ -158,5 +159,29 @@ describe("trendPeriodChange", () => {
       pct: 10,
     });
     expect(trendPeriodChange([snap("2026-01-01", 100)])).toBeNull();
+  });
+});
+
+describe("cent rounding matches periodChanges (Decimal toDecimalPlaces(2))", () => {
+  it("rounds half away from zero despite float subtraction noise", () => {
+    expect(toCents(100.005 - 100)).toBe(0.01);
+    expect(toCents(100 - 100.005)).toBe(-0.01);
+    expect(toCents(100_000_000.005 - 100_000_000)).toBe(0.01);
+  });
+
+  it("never returns negative zero", () => {
+    expect(Object.is(toCents(99.999 - 100), 0)).toBe(true);
+    const change = trendPeriodChange([{ date: "2026-12-01", netWorth: 100 }], 99.999, "2026-12-20");
+    expect(Object.is(change?.delta, 0)).toBe(true);
+  });
+
+  it("chart percent uses the same cent-rounded change as the badge", () => {
+    const series = [
+      { date: "2026-12-01", netWorth: 1 },
+      { date: "2026-12-19", netWorth: 1.006 },
+    ];
+    const badge = trendPeriodChange(series, undefined, "2026-12-20");
+    expect(badge?.pct).toBeCloseTo(1);
+    expect(trendChartData(series, true, false).at(-1)?.netWorthPct).toBeCloseTo(1);
   });
 });

@@ -385,7 +385,8 @@ export function HistoryHeatmap({
         "w-full transition-[filter] duration-300",
         privacyMode && "blur-sm pointer-events-none select-none",
       )}
-      aria-hidden={privacyMode || undefined}
+      // inert, not aria-hidden: the grid keeps a roving tab stop that must leave too.
+      inert={privacyMode || undefined}
     >
       {/* Header: year label on the left, intensity legend on the right. Sits
           above the grid (not overlaid) so it never collides with the month

@@ -79,6 +79,44 @@ describe("desktop command search", () => {
     expect(ids("settigns", commands)).toEqual(["/settings"]);
     for (const term of ["AAPL", "apl", " ", "[.*"]) expect(ids(term, commands)).toEqual([]);
   });
+  it("resolves desktop command aliases in any locale and respects action scope", () => {
+    const pages = [
+      { id: "/accounts", label: "帳戶" },
+      { id: "/settings", label: "設定" },
+      { id: "/projections", label: "財務預測" },
+    ];
+    const actions = [
+      { id: "refresh", label: "更新價格" },
+      { id: "privacy", label: "隱私模式" },
+      { id: "transactions", label: "查看交易紀錄" },
+      { id: "logout", label: "登出" },
+    ];
+    for (const [query, id] of [
+      ["portfolio", "/accounts"],
+      ["assets", "/accounts"],
+      ["preferences", "/settings"],
+      ["forecast", "/projections"],
+      ["> sync", "refresh"],
+      ["update price", "refresh"],
+      ["hide", "privacy"],
+      ["> mask", "privacy"],
+      ["transactions", "transactions"],
+      ["> 交易记录", "transactions"],
+      ["LOG OUT", "logout"],
+      ["> logout", "logout"],
+      ["sign out", "logout"],
+      ["登出", "logout"],
+    ]) {
+      expect(
+        searchPalette(query, [], actions, pages).map((entry) => entry.id),
+        query,
+      ).toEqual([id]);
+    }
+    for (const query of ["log", "out", "logot", "sign", "> portfolio", "$ transactions"]) {
+      expect(searchPalette(query, [], actions, pages), query).toEqual([]);
+    }
+  });
+
   it("finds account actions from English and Chinese terms", () => {
     const commands = [
       { id: "buy", label: "Record purchase" },

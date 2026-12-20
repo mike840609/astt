@@ -19,6 +19,7 @@ import {
   LogOut,
   PanelLeftClose,
   Plus,
+  ReceiptText,
   RefreshCw,
   Search,
   Settings,
@@ -58,7 +59,7 @@ import { usePrivacyMode } from "./privacy-mode-context";
 
 type View = "search" | "shortcuts";
 
-type AccountAction = (typeof accountActions)[number]["action"];
+type AccountAction = (typeof accountActions)[number]["action"] | "transactions";
 
 interface DesktopCommandPaletteDialogProps extends PaletteData {
   view: View;
@@ -121,7 +122,7 @@ function usePaletteData<T>(path: string, enabled: boolean) {
         const response = await fetch(path, { signal: controller.signal });
         if (!response.ok) throw new Error();
         const { data }: { data: T } = await response.json();
-        if (!controller.signal.aborted) setItems(data);
+        if (!controller.signal.aborted) setItems(data ?? null);
       } catch {
         if (!controller.signal.aborted) setItems(null);
       }
@@ -129,7 +130,7 @@ function usePaletteData<T>(path: string, enabled: boolean) {
     void load();
     return () => controller.abort();
   }, [enabled, items, path]);
-  return items;
+  return { data: items, retry: () => setItems(undefined) };
 }
 
 function Key({ children }: { children: React.ReactNode }) {
@@ -250,9 +251,11 @@ export function DesktopCommandPaletteDialog({
   const query = inputValue.trim();
   const { scope, term } = parseCommandQuery(query);
   const narrow = useIsMobile(1280);
-  const index = usePaletteData<PortfolioIndex>(
+  const [keepWide, setKeepWide] = useState(false);
+  const searchEnabled = !privacyMode && !help && !picking && !!query && scope !== "actions";
+  const { data: index, retry: retrySearch } = usePaletteData<PortfolioIndex>(
     "/api/command-search",
-    !privacyMode && !help && !picking && !!query && scope !== "actions",
+    searchEnabled,
   );
   const portfolio = useMemo(() => index && portfolioDestinations(index), [index]);
   useEffect(() => {
@@ -331,6 +334,14 @@ export function DesktopCommandPaletteDialog({
         run: onToggleSidebar,
       },
     ];
+    if (!privacyMode && quickAccounts.length) {
+      utilities.push({
+        id: "transactions",
+        action: "transactions",
+        label: t("quickActions.transactions"),
+        icon: ReceiptText,
+      });
+    }
     const signOutEntry: Entry = {
       id: "logout",
       label: t("commandPalette.signOut"),
@@ -417,14 +428,20 @@ export function DesktopCommandPaletteDialog({
 
     const destinations = !privacyMode && portfolio ? portfolio : [];
     const choices: Entry[] = picking
-      ? eligibleAccounts(quickAccounts, picking).map((account) => ({
-          id: "account-" + account.id,
-          label: account.name,
-          detail: account.currency,
-          icon: Wallet,
-          run: () =>
-            onNavigate("/accounts/" + encodeURIComponent(account.id) + "?quick=" + picking),
-        }))
+      ? (picking === "transactions" ? quickAccounts : eligibleAccounts(quickAccounts, picking)).map(
+          (account) => ({
+            id: "account-" + account.id,
+            label: account.name,
+            detail: account.currency,
+            icon: Wallet,
+            run: () => {
+              const id = encodeURIComponent(account.id);
+              const target =
+                picking === "transactions" ? "?focus=transactions-" + id : "?quick=" + picking;
+              onNavigate("/accounts/" + id + target);
+            },
+          }),
+        )
       : [];
     const results = picking
       ? query
@@ -469,7 +486,7 @@ export function DesktopCommandPaletteDialog({
           ];
     const visible = groups.flatMap((group) => group.items);
 
-    const hasPreview = results.some((item) => item.kind === "account" || item.kind === "holding");
+    const hasPreview = results.some((item) => item.kind !== undefined);
     return { groups, visible, recent, results, hasPreview };
   }, [
     commands,
@@ -485,10 +502,29 @@ export function DesktopCommandPaletteDialog({
   ]);
   const active = visible.find((item) => item.id === selected) ?? visible[0];
   const activeId = active?.id ?? "";
-  const canPreview = !narrow && !privacyMode && !picking && !help && !!query && hasPreview;
-  const preview =
-    canPreview && (active?.kind === "account" || active?.kind === "holding") ? active : null;
-  const previews = usePaletteData<CommandPreviews>("/api/command-search/preview", canPreview);
+  const allowPreview = !narrow && !privacyMode && !picking && !help && !!query;
+  const canPreview = allowPreview && hasPreview;
+  const wide = allowPreview && (keepWide || hasPreview);
+  const preview = canPreview && active?.kind ? active : null;
+  const { data: previews, retry: retryPreview } = usePaletteData<CommandPreviews>(
+    "/api/command-search/preview",
+    canPreview,
+  );
+  function retryButton(retry: () => void) {
+    return (
+      <button
+        type="button"
+        className="h-8 shrink-0 rounded-sm px-1 font-medium text-foreground hover:underline focus-visible:underline"
+        onKeyDown={stopCommandSelection}
+        onClick={() => {
+          retry();
+          input.current?.focus();
+        }}
+      >
+        {t("errors.retry")}
+      </button>
+    );
+  }
   function searchNotice() {
     if (picking || scope === "actions")
       return results.length ? null : t("commandPalette.noResults");
@@ -592,7 +628,7 @@ export function DesktopCommandPaletteDialog({
     >
       <DialogContent
         showCloseButton={false}
-        className={`top-[16dvh] flex max-h-[min(68dvh,41rem)] translate-y-0 flex-col gap-0 overflow-hidden p-0 transition-none md:max-w-[35rem] lg:max-w-[38rem] ${canPreview ? "xl:max-w-[58rem]" : "xl:max-w-[42rem] 2xl:max-w-[45rem]"}`}
+        className={`top-[16dvh] flex max-h-[min(68dvh,41rem)] translate-y-0 flex-col gap-0 overflow-hidden p-0 transition-none md:max-w-[35rem] lg:max-w-[38rem] ${wide ? "xl:max-w-[58rem]" : "xl:max-w-[42rem] 2xl:max-w-[45rem]"}`}
         onKeyDown={(event) => {
           if (event.nativeEvent.isComposing) return;
           if (
@@ -672,6 +708,9 @@ export function DesktopCommandPaletteDialog({
               className="h-full min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-muted-foreground"
               value={inputValue}
               onValueChange={(next) => {
+                // Keep the input anchored after the first preview, even if the
+                // next query has no results. Only matched rows request data.
+                if (!picking) setKeepWide(Boolean(next.trim()) && wide);
                 setInputValue(next);
                 setSelected("");
               }}
@@ -687,21 +726,26 @@ export function DesktopCommandPaletteDialog({
           <div
             className={
               canPreview
-                ? "grid min-h-[min(17.25rem,calc(68dvh-6.125rem))] grid-cols-[minmax(0,3fr)_minmax(0,2fr)] grid-rows-[minmax(0,1fr)]"
+                ? "grid min-h-[min(18.75rem,calc(68dvh-6.125rem))] grid-cols-[minmax(0,3fr)_minmax(0,2fr)] grid-rows-[minmax(0,1fr)]"
                 : "flex min-h-0 flex-col"
             }
           >
             <CommandList className="max-h-none min-h-0 overscroll-contain p-1 [&_[cmdk-item][aria-selected=true]]:bg-foreground/10">
               {status && (
-                <div role="status" className="px-4 py-4 text-sm text-muted-foreground">
-                  {status}
+                <div className="flex items-center justify-between gap-2 px-4 py-4 text-sm text-muted-foreground">
+                  <span role="status">{status}</span>
+                  {searchEnabled && index === null && retryButton(retrySearch)}
                 </div>
               )}
               {rows}
             </CommandList>
             {canPreview &&
               (preview ? (
-                <CommandPortfolioPreview item={preview} previews={previews} />
+                <CommandPortfolioPreview
+                  item={preview}
+                  previews={previews}
+                  retry={previews === null && retryButton(retryPreview)}
+                />
               ) : (
                 <div className="grid place-items-center border-l bg-muted/15 px-6 text-center text-sm text-muted-foreground">
                   {t("commandPalette.previewHint")}

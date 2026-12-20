@@ -271,9 +271,16 @@ test("desktop portfolio search distinguishes destinations and stays local while 
   await input.fill("@");
   await expect(options).toHaveCount(1);
   await expect(preview).toContainText("$280.00");
-  await input.fill("#");
-  await expect(preview).toHaveCount(0);
+  const inputX = (await input.boundingBox())!.x;
+  for (const term of ["AAPLZZ", "History", "> sync", "#"]) {
+    await input.fill(term);
+    await expect(preview).toHaveCount(0);
+    expect((await dialog.boundingBox())!.width).toBe(width);
+    expect((await input.boundingBox())!.x).toBe(inputX);
+  }
   await expect(options).toHaveCount(0);
+  await input.clear();
+  expect((await dialog.boundingBox())!.width).toBeLessThan(width);
   await input.fill("aapl");
   await expect(options.first()).toHaveAttribute("aria-selected", "true");
   await expect(options.first().locator("mark")).toHaveText("AAPL");
@@ -338,4 +345,93 @@ test("desktop search keeps utilities out of the default list and offers three wa
   await page.keyboard.press("Escape");
   await open.click();
   await expect(recent).toHaveCount(0);
+});
+
+test("desktop search retries index and preview failures independently without losing the query", async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== "chromium");
+  await page.setViewportSize({ width: 1440, height: 900 });
+  let indexCalls = 0;
+  let previewCalls = 0;
+  await page.route("**/api/command-search", (route) => {
+    if (++indexCalls === 1) return route.fulfill({ status: 503 });
+    return route.fulfill({
+      json: {
+        data: {
+          accounts: [{ id: "a", name: "Brokerage", currency: "USD", holdings: [] }],
+          stocks: [],
+          goals: [],
+        },
+      },
+    });
+  });
+  await page.route("**/api/command-search/preview", (route) => {
+    if (++previewCalls === 1) return route.fulfill({ status: 503 });
+    return route.fulfill({
+      json: {
+        data: {
+          "account-a": {
+            kind: "account",
+            currency: "USD",
+            cash: "125",
+            invested: "0",
+            total: "125",
+            count: 0,
+          },
+        },
+      },
+    });
+  });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Open command palette" }).click();
+  const dialog = page.getByRole("dialog");
+  const input = dialog.getByRole("combobox");
+  const retry = dialog.getByRole("button", { name: "Try again" });
+  await input.fill("History");
+  await expect(retry).toBeVisible();
+  await expect(dialog.getByRole("option", { name: /History/ })).toBeVisible();
+  await input.fill("@ Broker");
+  await retry.click();
+  await expect(input).toBeFocused();
+  await expect(input).toHaveValue("@ Broker");
+  const preview = dialog.getByRole("region", { name: "Portfolio preview" });
+  const retryPreview = preview.getByRole("button", { name: "Try again" });
+  await retryPreview.focus();
+  await page.keyboard.press("Enter");
+  await expect(preview).toContainText("$125.00");
+  await expect(input).toBeFocused();
+  await expect(input).toHaveValue("@ Broker");
+  await expect(retry).toHaveCount(0);
+  expect([indexCalls, previewCalls]).toEqual([2, 2]);
+});
+
+test("the transactions command opens the chosen account's transaction history", async ({
+  page,
+  request,
+}, info) => {
+  test.skip(info.project.name !== "chromium");
+  const name = `E2E command ${Date.now()}`;
+  const created = await request.post("/api/accounts", {
+    data: { name, type: "ASSET", category: "BANK", currency: "USD", cashBalance: 0 },
+  });
+  expect(created.status()).toBe(201);
+  const { data: account } = await created.json();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Open command palette" }).click();
+    const dialog = page.getByRole("dialog");
+    const input = dialog.getByRole("combobox");
+    await input.fill("> transactions");
+    await dialog.getByRole("option", { name: /View transactions/ }).click();
+    await expect(input).toHaveValue("");
+    await input.fill(name);
+    await dialog.getByRole("option").filter({ hasText: name }).click();
+    await expect(page).toHaveURL(`/accounts/${account.id}`);
+    const history = page.getByRole("heading", { name: "Transaction History", exact: true });
+    await expect(history).toBeInViewport();
+    await expect(history).toBeFocused();
+  } finally {
+    await request.delete(`/api/accounts/${account.id}`);
+  }
 });

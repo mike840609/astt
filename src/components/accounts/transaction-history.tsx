@@ -25,6 +25,7 @@ import {
 import { SwipeableRow } from "@/components/ui/swipeable-row";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Drawer, DrawerContent, DrawerHeader, DrawerTitle } from "@/components/ui/drawer";
+import { useCommandTarget } from "@/hooks/use-command-target";
 import { useIsMobile } from "@/hooks/use-is-mobile";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -158,6 +159,7 @@ export function TransactionHistory({
   refreshTrigger?: number;
 }) {
   const router = useRouter();
+  useCommandTarget("transactions");
   const t = useTranslations("transactionHistory");
   const tCommon = useTranslations("common");
   const isMobile = useIsMobile();
@@ -554,7 +556,9 @@ export function TransactionHistory({
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="text-base font-medium">{t("title")}</CardTitle>
+        <CardTitle id={"transactions-" + accountId} tabIndex={-1} className="text-base font-medium">
+          {t("title")}
+        </CardTitle>
       </CardHeader>
       <CardContent className="space-y-4">
         {loadError && transactions.length === 0 ? (

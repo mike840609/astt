@@ -230,3 +230,50 @@ test("desktop portfolio search distinguishes destinations and stays local while 
   await expect(dialog.getByRole("status")).toContainText("privacy mode");
   expect(requests).toBe(1);
 });
+
+test("desktop search keeps utilities out of the default list and offers three ways to clear recents", async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== "chromium");
+  await page.goto("/");
+  const dialog = page.getByRole("dialog");
+  const input = dialog.getByRole("combobox");
+  const options = dialog.getByRole("option");
+  const recent = dialog.getByText("Recent", { exact: true });
+  const open = page.getByRole("button", { name: "Open command palette" });
+  await open.click();
+  await expect(input).toBeFocused();
+  for (const label of [
+    "Toggle privacy mode",
+    "Toggle sidebar collapse",
+    "Sign Out",
+    "What's New",
+  ]) {
+    const result = options.filter({ hasText: label });
+    await expect(result).toHaveCount(0);
+    await input.fill(label);
+    await expect(result).toBeVisible();
+    await input.clear();
+  }
+  for (const method of ["keyboard", "row", "all"]) {
+    await input.fill("History");
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(/\/history$/);
+    await expect(dialog).toBeHidden();
+    await open.click();
+    await expect(recent).toBeVisible();
+    await expect(options.first()).toHaveAttribute("aria-selected", "true");
+    if (method === "keyboard") await page.keyboard.press("Shift+Delete");
+    if (method === "row") {
+      await options.first().hover();
+      await dialog.getByRole("button", { name: "Remove History from Recent" }).click();
+    }
+    if (method === "all") await dialog.getByRole("button", { name: "Clear", exact: true }).click();
+    await expect(recent).toHaveCount(0);
+    await expect(input).toBeFocused();
+    await expect(options.filter({ hasText: "History" })).toHaveCount(1);
+  }
+  await page.keyboard.press("Escape");
+  await open.click();
+  await expect(recent).toHaveCount(0);
+});

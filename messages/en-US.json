@@ -46,6 +46,10 @@
     "signOut": "Sign Out",
     "searchHint": "Search",
     "recent": "Recent",
+    "clearRecent": "Clear",
+    "removeRecent": "Remove {name} from Recent",
+    "removeSelected": "Remove selected recent item",
+    "searchAccounts": "Search accounts…",
     "navigate": "Navigate",
     "select": "Select",
     "title": "Command palette"

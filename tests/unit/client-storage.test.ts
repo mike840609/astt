@@ -39,6 +39,13 @@ describe("client storage versioning", () => {
     );
   });
 
+  it("isolates recent commands by user", () => {
+    const { storage } = createStorage();
+    writeClientStorage(storage, CLIENT_STORAGE_KEYS.recentCommands("one"), '["buy"]');
+    expect(storage.getItem(CLIENT_STORAGE_KEYS.recentCommands("two").current)).toBeNull();
+    expect(storage.getItem(CLIENT_STORAGE_KEYS.recentCommands("one").current)).toBe('["buy"]');
+  });
+
   it("reads and writes recognized current-version values", () => {
     const { storage, values } = createStorage();
 

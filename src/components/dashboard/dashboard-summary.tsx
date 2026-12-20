@@ -87,11 +87,17 @@ export function SummaryTitle({ panel, children }: { panel: Panel; children?: Rea
   const context = useContext(SummaryContext);
   const t = useTranslations("dashboard.summary");
   const Icon = icons[panel];
+  const titleIcon = (
+    <Icon
+      className="size-4 shrink-0 text-primary lg:text-muted-foreground lg:stroke-[1.75]"
+      aria-hidden
+    />
+  );
 
   if (context?.selected !== panel) {
     return (
       <CardTitle className="flex min-w-0 items-center gap-2">
-        {panel !== "currency" && <Icon className="size-4 shrink-0 text-primary" aria-hidden />}
+        {panel !== "currency" && titleIcon}
         <span className="truncate">{children ?? t(panel)}</span>
       </CardTitle>
     );
@@ -106,7 +112,7 @@ export function SummaryTitle({ panel, children }: { panel: Panel; children?: Rea
           title={t("choose")}
           className="group/title relative flex max-w-full cursor-pointer items-center gap-2 rounded-md text-left after:absolute after:-inset-y-1 hover:text-primary focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none data-popup-open:text-primary"
         >
-          <Icon className="size-4 shrink-0 text-primary" aria-hidden />
+          {titleIcon}
           <span className="truncate">{t(panel)}</span>
           <ChevronDown
             aria-hidden

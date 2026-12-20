@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useCallback, useRef, type ReactNode } from "react";
+import { useId, useMemo, useCallback, useRef, type ReactNode } from "react";
 import { motion, useReducedMotion } from "framer-motion";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
@@ -10,6 +10,7 @@ import {
   Tooltip,
   Area,
   AreaChart,
+  Line,
   Customized,
   useActiveTooltipCoordinate,
   useActiveTooltipDataPoints,
@@ -45,7 +46,13 @@ type SnapshotData = {
   note?: string | null;
 };
 
-type ChartDataPoint = SnapshotData & { netWorthPct?: number };
+type ChartDataPoint = SnapshotData & { netWorthPct?: number; liveSegment?: number };
+
+/** Live (unsnapshotted) balance appended after the last daily snapshot. */
+type LivePoint = Pick<SnapshotData, "netWorth" | "totalAssets" | "totalLiabilities">;
+
+/** Category key of the live point; never a date, so heatmap links skip it. */
+const LIVE_DATE = "live";
 
 const PCT_MODES = ["off", "on"] as const;
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -67,18 +74,21 @@ function TrendTooltip({
   isPercentMode: boolean;
 }) {
   const locale = useLocale();
+  const t = useTranslations("trendChart");
   if (!active || !payload?.length || !label) return null;
 
   // `label` is a snapshot date: the UTC-midnight marker of a Taiwan business
   // day. Read it in UTC or every viewer west of UTC is shown the day before —
   // and the linked HistoryHeatmap in this same card would disagree with it.
-  const date = new Date(label);
-  const formattedDate = date.toLocaleDateString(locale, {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-    timeZone: "UTC",
-  });
+  const formattedDate =
+    label === LIVE_DATE
+      ? t("liveNow")
+      : new Date(label).toLocaleDateString(locale, {
+          month: "short",
+          day: "numeric",
+          year: "numeric",
+          timeZone: "UTC",
+        });
 
   const snapshot = payload[0] as
     | ({ payload?: ChartDataPoint } & {
@@ -169,11 +179,14 @@ export function TrendChart({
   baseCurrency = "USD",
   hideRangeFilter = false,
   footer,
+  live,
 }: {
   snapshots: SnapshotData[];
   baseCurrency?: string;
   hideRangeFilter?: boolean;
   footer?: ReactNode;
+  /** Current balance; drawn as a dashed "now" segment so the chart ends where the hero does. */
+  live?: LivePoint;
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const { width: containerWidth, height: containerHeight } = useContainerSize(containerRef);
@@ -197,10 +210,14 @@ export function TrendChart({
   const isPercentMode = pctMode === "on";
   const currencySymbol = getCurrencySymbol(baseCurrency);
 
-  const xTickFormatter = useCallback((v: string) => {
-    const d = new Date(v);
-    return `${d.getUTCMonth() + 1}/${d.getUTCDate()}`;
-  }, []);
+  const xTickFormatter = useCallback(
+    (v: string) => {
+      if (v === LIVE_DATE) return t("liveNow");
+      const d = new Date(v);
+      return `${d.getUTCMonth() + 1}/${d.getUTCDate()}`;
+    },
+    [t],
+  );
 
   const yTickFormatter = useCallback(
     (v: number, step?: number) => {
@@ -227,15 +244,33 @@ export function TrendChart({
     return snapshots.filter((s) => new Date(s.date) >= cutoff);
   }, [snapshots, selectedRange.days, selectedRange.ytd, hideRangeFilter]);
 
+  // The window always ends on today's business day, so the live balance is the
+  // range's true endpoint. Skip it when it matches the last snapshot to the cent.
+  const series = useMemo((): SnapshotData[] => {
+    const last = filtered.at(-1);
+    if (!live || !last || Math.abs(live.netWorth - last.netWorth) < 0.005) return filtered;
+    return [...filtered, { date: LIVE_DATE, ...live }];
+  }, [filtered, live]);
+  const hasLive = series !== filtered;
+
   const chartData = useMemo((): ChartDataPoint[] => {
-    if (!isPercentMode || filtered.length === 0) return filtered;
-    const firstNetWorth = filtered[0].netWorth;
-    if (firstNetWorth === 0) return filtered;
-    return filtered.map((snapshot) => ({
-      ...snapshot,
-      netWorthPct: ((snapshot.netWorth - firstNetWorth) / Math.abs(firstNetWorth)) * 100,
-    }));
-  }, [filtered, isPercentMode]);
+    const firstNetWorth = series[0]?.netWorth;
+    const withPct: ChartDataPoint[] =
+      !isPercentMode || series.length === 0 || firstNetWorth === 0
+        ? series
+        : series.map((snapshot) => ({
+            ...snapshot,
+            netWorthPct: ((snapshot.netWorth - firstNetWorth) / Math.abs(firstNetWorth)) * 100,
+          }));
+    if (!hasLive) return withPct;
+    // Last snapshot -> live: drawn dashed by its own Line, hidden from the Area stroke.
+    return withPct.map((point, i) =>
+      i < withPct.length - 2 ? point : { ...point, liveSegment: point.netWorthPct ?? point.netWorth },
+    );
+  }, [series, hasLive, isPercentMode]);
+  const strokeId = `trend-stroke-${useId().replace(/[^\w-]/g, "")}`;
+  // Category points are evenly spaced, so the last segment starts at (n-2)/(n-1).
+  const solidUntil = hasLive ? (chartData.length - 2) / (chartData.length - 1) : 1;
 
   // ponytail: inline so it closes over chartData — recharts 3.8 has no hook to
   // read the chart's data array inside a Customized child. Only this component
@@ -278,23 +313,23 @@ export function TrendChart({
   };
 
   const periodChange = useMemo(() => {
-    if (filtered.length < 2) return null;
-    const first = filtered[0].netWorth;
-    const last = filtered[filtered.length - 1].netWorth;
+    if (series.length < 2) return null;
+    const first = series[0].netWorth;
+    const last = series[series.length - 1].netWorth;
     const delta = last - first;
     const pct = first !== 0 ? (delta / Math.abs(first)) * 100 : null;
     return { delta, pct };
-  }, [filtered]);
+  }, [series]);
 
   // Fit the Y-axis to the visible range (with breathing room) instead of
   // anchoring at zero. Net-worth series rarely approach zero, so a 0-based
   // axis spends most of the canvas on empty space and flattens the trend.
   // Percent mode already centers on its own baseline, so leave it to recharts.
   const yDomain = useMemo<[number, number] | undefined>(() => {
-    if (isPercentMode || filtered.length === 0) return undefined;
+    if (isPercentMode || series.length === 0) return undefined;
     let min = Infinity;
     let max = -Infinity;
-    for (const s of filtered) {
+    for (const s of series) {
       if (s.netWorth < min) min = s.netWorth;
       if (s.netWorth > max) max = s.netWorth;
     }
@@ -305,7 +340,7 @@ export function TrendChart({
     }
     const pad = (max - min) * 0.18;
     return [min - pad, max + pad];
-  }, [filtered, isPercentMode]);
+  }, [series, isPercentMode]);
   // Round the padded domain out to nice ticks; recharts would otherwise split the
   // raw range into fractions that format to duplicate labels (2.0M, 2.0M).
   const yAxisTicks = useMemo(
@@ -436,10 +471,16 @@ export function TrendChart({
                   />
                   <Customized component={CrosshairLines} />
                   <Customized component={LinkedMarker} />
+                  <defs>
+                    <linearGradient id={strokeId} x1="0" y1="0" x2="1" y2="0">
+                      <stop offset={solidUntil} stopColor="var(--primary)" />
+                      <stop offset={solidUntil} stopColor="var(--primary)" stopOpacity={0} />
+                    </linearGradient>
+                  </defs>
                   <Area
                     type="monotone"
                     dataKey={isPercentMode ? "netWorthPct" : "netWorth"}
-                    stroke="var(--primary)"
+                    stroke={hasLive ? `url(#${strokeId})` : "var(--primary)"}
                     fill="var(--primary)"
                     fillOpacity={0.1}
                     strokeWidth={2}
@@ -447,6 +488,33 @@ export function TrendChart({
                     isAnimationActive={isAnimationActive}
                     onAnimationEnd={onAnimationEnd}
                   />
+                  {hasLive && (
+                    <Line
+                      type="linear"
+                      dataKey="liveSegment"
+                      stroke="var(--primary)"
+                      strokeWidth={2}
+                      strokeDasharray="4 4"
+                      tooltipType="none"
+                      isAnimationActive={false}
+                      dot={(props: { cx?: number; cy?: number; index?: number }) =>
+                        props.index === chartData.length - 1 ? (
+                          <circle
+                            key="live-dot"
+                            cx={props.cx}
+                            cy={props.cy}
+                            r={3.5}
+                            fill="var(--card)"
+                            stroke="var(--primary)"
+                            strokeWidth={2}
+                          />
+                        ) : (
+                          <g key={`live-dot-${props.index}`} />
+                        )
+                      }
+                      activeDot={false}
+                    />
+                  )}
                 </AreaChart>
               </motion.div>
             )}

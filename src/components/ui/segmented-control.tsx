@@ -47,7 +47,8 @@ const indicatorRadius: Record<SegmentedControlVariant, number> = {
 };
 
 const sizeVariants: Record<SegmentedControlSize, string> = {
-  xs: "px-2 py-0.5 text-xs",
+  // min 24px box: WCAG 2.5.8 target size.
+  xs: "min-h-6 min-w-6 px-1.5 py-0.5 text-xs sm:px-2",
   sm: "px-2 py-1 text-xs",
   md: "px-3 py-1.5 text-sm",
 };

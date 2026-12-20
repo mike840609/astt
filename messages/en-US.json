@@ -865,6 +865,7 @@
     "title": "Net Worth Trend",
     "noData": "No data to display yet. Add accounts and your net worth will be tracked automatically each day.",
     "seriesChange": "Net worth change",
+    "liveNow": "Now",
     "seriesName": "Net Worth",
     "pctToggleTitle": "Toggle % return view",
     "absToggleTitle": "Show absolute values",

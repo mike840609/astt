@@ -64,6 +64,20 @@ function tileFill(color: string, active: boolean, tone = 64): string {
   return `color-mix(in oklch, ${color} ${weight}%, var(--heatmap-tile-base))`;
 }
 
+// Tile hues sit anywhere from dark to light in both themes, so one label color
+// cannot clear 4.5:1 on every tile. Flip between near-black and white by the
+// tile's OKLCH lightness; white labels on mid-tone tiles also get a thin dark
+// halo to stay legible near the flip point. Browsers without relative colors
+// fall back to black text and no halo.
+const LABEL_FLIP_L = 0.56;
+const flipToWhite = `clamp(0, (${LABEL_FLIP_L} - l) * 1000, 1)`;
+function labelInk(fill: string): string {
+  return `oklch(from ${fill} calc(0.1 + 0.9 * ${flipToWhite}) 0 0)`;
+}
+function labelHalo(fill: string): string {
+  return `oklch(from ${fill} 0 0 0 / calc(0.35 * ${flipToWhite}))`;
+}
+
 function tintFill(color: string, weight = 14): string {
   return `color-mix(in oklch, ${color} ${weight}%, transparent)`;
 }
@@ -154,16 +168,24 @@ function HeatmapTile(props: HeatmapTileProps) {
         />
       )}
       {showLabel && (
-        <text x={x + labelOffset} y={y + (props.compactLabels ? 18 : 19)} pointerEvents="none">
-          <tspan fill="var(--heatmap-tile-label)" className="text-[11px] font-semibold">
+        <text
+          x={x + labelOffset}
+          y={y + (props.compactLabels ? 18 : 19)}
+          pointerEvents="none"
+          fill={labelInk(fill)}
+          stroke={labelHalo(fill)}
+          strokeWidth={2.5}
+          strokeLinejoin="round"
+          paintOrder="stroke"
+        >
+          <tspan className="text-[11px] font-semibold">
             {shorten(node.name, maxChars)}
           </tspan>
           {showShare && (
             <tspan
               x={x + 10}
               y={y + 35}
-              fill="var(--heatmap-tile-label-muted)"
-              className="text-[10px] font-medium tabular-nums"
+              className="text-[11px] font-medium tabular-nums"
             >
               {formatPercent(share)}
             </tspan>
@@ -338,10 +360,6 @@ export function PortfolioHeatmap({
     : t("heatmapChartSummaryPortfolio", { items: chartSummaryItems });
   const heatmapStyle = {
     "--heatmap-tile-base": "color-mix(in oklch, var(--muted) 84%, var(--card))",
-    "--heatmap-tile-label":
-      "light-dark(color-mix(in oklch, var(--foreground) 78%, var(--card)), color-mix(in oklch, var(--foreground) 86%, var(--card)))",
-    "--heatmap-tile-label-muted":
-      "light-dark(color-mix(in oklch, var(--foreground) 62%, var(--card)), color-mix(in oklch, var(--foreground) 76%, var(--card)))",
   } as CSSProperties;
 
   const renderDetailCard = (className?: string) =>

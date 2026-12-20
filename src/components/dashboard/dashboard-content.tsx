@@ -251,17 +251,25 @@ async function TrendSection({
   baseCurrency: string;
   mobile: boolean;
 }) {
-  const [history, t] = await Promise.all([
+  const [history, summary, t] = await Promise.all([
     getFullNormalizedHistory(userId, baseCurrency),
+    getCachedNetWorthSummary(userId, baseCurrency),
     getTranslations("dashboard"),
   ]);
 
   const snapshots = dashboardHistory(history, new Date());
+  // Same live balance the hero and period changes use, so every "since" agrees.
+  const live = {
+    netWorth: summary.netWorth,
+    totalAssets: summary.totalAssets,
+    totalLiabilities: summary.totalLiabilities,
+  };
   return (
     <ActiveDayBoundary>
       <TrendChartSection
         baseCurrency={baseCurrency}
         snapshots={snapshots}
+        live={live}
         footer={
           <>
             <DeferredDashboardSection mobile={mobile} stage="heatmap">

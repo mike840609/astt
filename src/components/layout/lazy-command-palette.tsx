@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, useTransition } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState, useTransition } from "react";
+import type { SearchAccount } from "@/components/dashboard/quick-accounts";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { usePrivacyMode } from "./privacy-mode-context";
@@ -24,7 +25,9 @@ const NAV_HREFS = [
   "/settings",
 ] as const;
 
-export function LazyCommandPalette() {
+export type PaletteData = { accounts: Promise<SearchAccount[]>; userId: string };
+
+export function LazyCommandPalette({ accounts, userId }: PaletteData) {
   const router = useRouter();
   const { togglePrivacyMode } = usePrivacyMode();
   const [view, setView] = useState<"search" | "shortcuts" | null>(null);
@@ -191,13 +194,17 @@ export function LazyCommandPalette() {
   ]);
 
   return view ? (
-    <DesktopCommandPaletteDialog
-      view={view}
-      onViewChange={setView}
-      onNavigate={navigateTo}
-      onTogglePrivacy={togglePrivacyMode}
-      onToggleSidebar={toggleSidebar}
-      onRefreshPrices={triggerRefresh}
-    />
+    <Suspense fallback={null}>
+      <DesktopCommandPaletteDialog
+        accounts={accounts}
+        userId={userId}
+        view={view}
+        onViewChange={setView}
+        onNavigate={navigateTo}
+        onTogglePrivacy={togglePrivacyMode}
+        onToggleSidebar={toggleSidebar}
+        onRefreshPrices={triggerRefresh}
+      />
+    </Suspense>
   ) : null;
 }

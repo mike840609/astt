@@ -46,6 +46,10 @@
     "signOut": "退出登录",
     "searchHint": "搜索",
     "recent": "最近使用",
+    "clearRecent": "清除",
+    "removeRecent": "从最近使用移除“{name}”",
+    "removeSelected": "移除选中的最近使用项",
+    "searchAccounts": "搜索账户…",
     "navigate": "移动",
     "select": "选择",
     "title": "命令面板"

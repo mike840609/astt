@@ -74,4 +74,16 @@ describe("desktop command search", () => {
     expect(ids("settigns", commands)).toEqual(["/settings"]);
     for (const term of ["AAPL", "apl", " ", "[.*"]) expect(ids(term, commands)).toEqual([]);
   });
+  it("finds account actions from English and Chinese terms", () => {
+    const commands = [
+      { id: "buy", label: "Record purchase" },
+      { id: "cash", label: "存款／提款" },
+      { id: "balance", label: "Update balance" },
+    ];
+    for (const term of ["買入", "买入", "buy"]) expect(ids(term, commands)).toEqual(["buy"]);
+    for (const term of ["deposit", "withdraw", "入金"])
+      expect(ids(term, commands)).toEqual(["cash"]);
+    for (const term of ["餘額", "余额", "balance"])
+      expect(ids(term, commands)).toEqual(["balance"]);
+  });
 });

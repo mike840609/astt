@@ -101,9 +101,29 @@ describe("public Demo fixture", () => {
     });
     // A createdAt of "now" on every snapshot moves the contribution floor to now and
     // books all fixture deposits as market gains (#841).
+    const cronInstant = (date: Date) => date.getTime() - 150 * 60 * 1000;
     for (const snapshot of prepared.snapshots) {
-      expect(new Date(snapshot.createdAt!).getTime()).toBe(new Date(snapshot.date).getTime());
+      expect(new Date(snapshot.createdAt!).getTime()).toBe(
+        Math.min(cronInstant(new Date(snapshot.date)), today.getTime()),
+      );
     }
+    // The newest snapshot is today's: before 05:30 Taipei the cron time is still
+    // ahead, so it must not be stamped in the future.
+    expect(new Date(prepared.snapshots.at(-1)!.createdAt!).getTime()).toBeLessThanOrEqual(
+      today.getTime(),
+    );
+  });
+
+  it("never stamps the newest demo snapshot in the future before the 05:30 Taipei cron", () => {
+    const beforeCron = new Date("2026-07-31T18:00:00.000Z"); // 02:00 Taipei, Aug 1
+    const prepared = instantiateDemoFixture(shiftDemoFixtureDates(source, beforeCron), {
+      userId: "demo-user",
+      locale: "en-US",
+      now: beforeCron,
+      makeId: sequentialIds(),
+    });
+    expect(new Date(prepared.snapshots.at(-1)!.date).toISOString().slice(0, 10)).toBe("2026-08-01");
+    expect(new Date(prepared.snapshots.at(-1)!.createdAt!).getTime()).toBe(beforeCron.getTime());
   });
 
   it("isolates nested snapshot breakdown entries across cached workspaces", () => {

@@ -12,3 +12,13 @@ export function taiwanCalendarDay(now: Date): Date {
   const shifted = new Date(now.getTime() + TAIWAN_OFFSET_MS);
   return new Date(Date.UTC(shifted.getUTCFullYear(), shifted.getUTCMonth(), shifted.getUTCDate()));
 }
+
+/**
+ * When the daily cron writes the snapshot for Taiwan business day `date`
+ * (21:30 UTC the previous day = 05:30 Taipei). Stand-in for a snapshot's
+ * createdAt when a backup or fixture has none: the analysis contribution floor
+ * (#509) reads it, and "now" would drop every earlier deposit (#841).
+ */
+export function snapshotCronInstant(date: Date | string): Date {
+  return new Date(new Date(date).getTime() - 150 * 60 * 1000);
+}

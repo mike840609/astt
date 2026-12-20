@@ -717,7 +717,7 @@ describe("Calendar whole-app backup", () => {
     expect(response.status).toBe(200);
     expect(h.tx.netWorthSnapshot.createMany).toHaveBeenCalledWith({
       data: [
-        expect.objectContaining({ createdAt: "2026-07-01T00:00:00.000Z" }),
+        expect.objectContaining({ createdAt: new Date("2026-06-30T21:30:00.000Z") }),
         expect.objectContaining({ createdAt: "2026-07-01T21:30:00.000Z" }),
       ],
     });

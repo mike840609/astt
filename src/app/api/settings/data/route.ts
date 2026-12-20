@@ -5,6 +5,7 @@ import { createGunzip, gzip } from "node:zlib";
 import { promisify } from "node:util";
 import type { z } from "zod";
 import { backupFilename } from "@/lib/backup-filename";
+import { snapshotCronInstant } from "@/lib/app-day";
 import { prisma } from "@/lib/prisma";
 import { Prisma } from "@/generated/prisma/client";
 import { refreshExchangeRates, resolveRate } from "@/lib/services/exchange-rate-service";
@@ -615,10 +616,9 @@ export const POST = withAuth(
                   ),
                   label: s.label?.trim() || null,
                   note: s.note?.trim() || null,
-                  // Older backups have no snapshot createdAt. now() would move the
-                  // analysis contribution floor to the import time (#841); the
-                  // snapshot's own day matches when the daily cron writes it.
-                  createdAt: s.createdAt ?? s.date,
+                  // Older backups have no snapshot createdAt; now() would move
+                  // the analysis contribution floor to the import time (#841).
+                  createdAt: s.createdAt ?? snapshotCronInstant(s.date),
                 };
               }),
             });

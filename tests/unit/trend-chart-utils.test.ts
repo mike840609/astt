@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
+import { periodChanges } from "@/components/dashboard/period-changes";
 import {
   DEFAULT_TREND_RANGE,
   TREND_RANGES,
   findChartPoint,
   rangeCutoff,
   trendChartData,
-  toCents,
   trendPeriodChange,
   trendWindow,
 } from "@/components/dashboard/trend-chart-utils";
@@ -162,26 +162,46 @@ describe("trendPeriodChange", () => {
   });
 });
 
-describe("cent rounding matches periodChanges (Decimal toDecimalPlaces(2))", () => {
-  it("rounds half away from zero despite float subtraction noise", () => {
-    expect(toCents(100.005 - 100)).toBe(0.01);
-    expect(toCents(100 - 100.005)).toBe(-0.01);
-    expect(toCents(100_000_000.005 - 100_000_000)).toBe(0.01);
+describe("dashboard trend matches the period-changes card", () => {
+  const now = new Date("2026-12-20T04:00:00Z"); // Taipei noon
+  const opened = "2026-12-01"; // the card's "week" baseline for this `now`
+  const card = (opening: number, live: number) => {
+    const row = periodChanges([{ date: opened, netWorth: opening }], live, now).find(
+      (r) => r.date === opened,
+    )!;
+    return { delta: row.amount! + 0, pct: row.percent === null ? null : row.percent + 0 };
+  };
+
+  const cases: [number, number][] = [
+    [1000, 1000.35],
+    [1, 1.0049999],
+    [100, 100.4949999],
+    [100, 99.999],
+    [100, 100.005],
+    [1, 1.006],
+    [100.499, 100.501],
+    [-250.1, 12.345],
+    [0, 5],
+  ];
+  for (let i = 0; i < 300; i++) {
+    const r = () => Math.round(Math.random() * 1e9) / 1e4;
+    cases.push([r() - 5e4, r() - 5e4]);
+  }
+
+  it.each(cases)("badge and chart percent equal the card for %d -> %d", (opening, live) => {
+    const series = [{ date: opened, netWorth: opening }];
+    const expected = card(opening, live);
+    expect(trendPeriodChange(series, live, "2026-12-20")).toEqual(expected);
+    const point = trendChartData([...series, { date: "live", netWorth: live }], true, true, true);
+    expect(point.at(-1)?.netWorthPct).toBe(expected.pct ?? undefined);
   });
 
-  it("never returns negative zero", () => {
-    expect(Object.is(toCents(99.999 - 100), 0)).toBe(true);
-    const change = trendPeriodChange([{ date: "2026-12-01", netWorth: 100 }], 99.999, "2026-12-20");
-    expect(Object.is(change?.delta, 0)).toBe(true);
-  });
-
-  it("chart percent uses the same cent-rounded change as the badge", () => {
+  it("History keeps its unrounded percent", () => {
     const series = [
       { date: "2026-12-01", netWorth: 1 },
       { date: "2026-12-19", netWorth: 1.006 },
     ];
-    const badge = trendPeriodChange(series, undefined, "2026-12-20");
-    expect(badge?.pct).toBeCloseTo(1);
-    expect(trendChartData(series, true, false).at(-1)?.netWorthPct).toBeCloseTo(1);
+    expect(trendPeriodChange(series)?.pct).toBeCloseTo(0.6);
+    expect(trendChartData(series, true, false).at(-1)?.netWorthPct).toBeCloseTo(0.6);
   });
 });

@@ -264,8 +264,8 @@ export function TrendChart({
   const hasLive = series !== filtered;
 
   const chartData = useMemo(
-    (): ChartDataPoint[] => trendChartData(series, isPercentMode, hasLive),
-    [series, hasLive, isPercentMode],
+    (): ChartDataPoint[] => trendChartData(series, isPercentMode, hasLive, Boolean(live)),
+    [series, hasLive, isPercentMode, live],
   );
   // Privacy mode keeps the (blurred, empty) chart: the notice would reveal a zero opening balance.
   const pctUnavailable =

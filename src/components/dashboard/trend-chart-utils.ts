@@ -1,3 +1,5 @@
+import Decimal from "decimal.js-light";
+
 type TrendRange = { label: string; days: number; ytd?: true };
 
 /** Selectable windows for the net-worth trend chart, narrowest first. */
@@ -50,8 +52,8 @@ export function trendWindow<T extends { date: string }>(
 }
 
 /**
- * Chart points: percent change from the first point when `percent` (from the
- * cent-rounded change, as the badge and periodChanges compute it), and the
+ * Chart points: percent change from the first point when `percent` (with
+ * `cents`, the same rounded change as the badge and periodChanges), and the
  * dashed last-snapshot -> live segment when `hasLive`. A zero opening balance
  * has no percent change, so no point gets one (callers show a notice instead).
  */
@@ -59,11 +61,12 @@ export function trendChartData<T extends { netWorth: number }>(
   series: readonly T[],
   percent: boolean,
   hasLive: boolean,
+  cents = false,
 ): (T & { netWorthPct?: number; liveSegment?: number })[] {
   const base = series[0]?.netWorth;
   const pct = percent && base !== undefined && base !== 0;
   return series.map((point, i) => {
-    const netWorthPct = pct ? (toCents(point.netWorth - base) / Math.abs(base)) * 100 : undefined;
+    const netWorthPct = pct ? netWorthChange(base, point.netWorth, cents).pct! : undefined;
     const value = percent ? netWorthPct : point.netWorth;
     return {
       ...point,
@@ -96,13 +99,26 @@ export function rangeCutoff(range: TrendRange, today: Date, calendarYear: boolea
 }
 
 /**
- * Round half away from zero to cents, like periodChanges' Decimal
- * toDecimalPlaces(2). toFixed(4) first drops subtraction noise
- * (100.005 - 100 = 0.00499999...), and `+ 0` turns -0 into 0.
- * ponytail: float, not Decimal; exact while balances stay well under 1e11.
+ * Change from `opening` to `end`. With `cents` (dashboard) this is
+ * periodChanges' math exactly: Decimal, the delta rounded half-up to cents,
+ * the percent taken from that delta. Without it (History), plain floats as
+ * before. `+ 0` turns -0 into 0.
  */
-export function toCents(value: number): number {
-  return (Math.sign(value) * Math.round(Number((Math.abs(value) * 100).toFixed(4)))) / 100 + 0;
+function netWorthChange(
+  opening: number,
+  end: number,
+  cents: boolean,
+): { delta: number; pct: number | null } {
+  if (!cents) {
+    const delta = end - opening;
+    return { delta, pct: opening === 0 ? null : (delta / Math.abs(opening)) * 100 };
+  }
+  const open = new Decimal(opening);
+  const delta = new Decimal(end).minus(open).toDecimalPlaces(2);
+  return {
+    delta: delta.toNumber() + 0,
+    pct: open.isZero() ? null : delta.div(open.abs()).times(100).toNumber() + 0,
+  };
 }
 
 /**
@@ -119,6 +135,6 @@ export function trendPeriodChange(
   if (!opening) return null;
   if (today !== undefined && opening.date >= today) return null;
   if (liveNetWorth === undefined && series.length < 2) return null;
-  const delta = toCents((liveNetWorth ?? series[series.length - 1].netWorth) - opening.netWorth);
-  return { delta, pct: opening.netWorth === 0 ? null : (delta / Math.abs(opening.netWorth)) * 100 };
+  const end = liveNetWorth ?? series[series.length - 1].netWorth;
+  return netWorthChange(opening.netWorth, end, today !== undefined);
 }

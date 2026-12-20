@@ -93,6 +93,13 @@ describe("desktop navigation shortcuts", () => {
     expect(harness.push).toHaveBeenCalledWith("/history");
   });
 
+  it("resolves g n to Analysis before handling the standalone New shortcut", () => {
+    press(createKeyEvent("g"));
+    press(createKeyEvent("n"));
+    expect(harness.push).toHaveBeenCalledWith("/analysis");
+    expect(window.dispatchEvent).not.toHaveBeenCalled();
+  });
+
   it.each(["metaKey", "ctrlKey"] as const)("preserves native %s+9 behavior", (modifier) => {
     const event = createKeyEvent("9", modifier);
 

@@ -122,7 +122,9 @@ export function ProfileMenu({
           {t("nav.settings")}
         </DropdownMenuItem>
         <DropdownMenuItem
-          onClick={() => window.dispatchEvent(new CustomEvent("command-palette:open"))}
+          onClick={() =>
+            window.dispatchEvent(new CustomEvent("command-palette:open", { detail: "shortcuts" }))
+          }
         >
           <Keyboard />
           {t("nav.keyboardShortcuts")}

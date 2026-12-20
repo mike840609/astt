@@ -133,9 +133,49 @@ test("desktop profile menu keeps privacy and settings accessible at both widths"
     "true",
   );
   await item(/Keyboard shortcuts/).click();
-  await expect(page.getByRole("combobox")).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "Keyboard shortcuts" })).toBeVisible();
   await page.keyboard.press("Escape");
   await profile.click();
   await item(/Settings/).click();
   await expect(page).toHaveURL(/\/settings$/, { timeout: 20000 });
+});
+
+test("desktop command palette keeps shortcuts separate and respects privacy for recent commands", async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== "chromium");
+  await page.setViewportSize({ width: 1280, height: 640 });
+  await page.goto("/");
+  const search = page.getByRole("button", { name: "Open command palette" });
+  await search.click();
+  const dialog = page.getByRole("dialog");
+  const input = dialog.getByRole("combobox");
+  const options = dialog.getByRole("option");
+  const recent = dialog.getByText("Recent", { exact: true });
+  await expect(input).toBeFocused();
+  await expect(options.first()).toHaveText("Add holding");
+  await expect(recent).toHaveCount(0);
+  await input.fill("History");
+  await page.keyboard.press("?");
+  await expect(dialog.getByRole("heading", { name: "Keyboard shortcuts" })).toBeVisible();
+  await dialog.getByRole("button", { name: "Back" }).click();
+  await expect(input).toBeFocused();
+  await expect(input).toHaveValue("History");
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/\/history$/);
+  await page.keyboard.press("Control+k");
+  await expect(recent).toBeVisible();
+  await expect(options.first()).toContainText("History");
+  await expect(options.filter({ hasText: "History" })).toHaveCount(1);
+  await page.keyboard.press("End");
+  await expect(dialog.getByRole("button", { name: /Shortcuts/ })).toBeInViewport();
+  await input.fill("Toggle privacy mode");
+  await page.keyboard.press("Enter");
+  await expect(dialog).toBeHidden();
+  await search.click();
+  await expect(input).toBeFocused();
+  await expect(recent).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(search).toBeFocused();
 });

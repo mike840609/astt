@@ -1,6 +1,6 @@
 export const MAX_YEARS = 60;
 
-export interface ProjectionPoint {
+interface ProjectionPoint {
   year: number;
   nominal: number;
   real: number;

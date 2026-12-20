@@ -21,7 +21,7 @@ export function taiwanCalendarDay(now: Date): Date {
  * earlier deposit (#841), and anything at or before the cron run would count
  * the recurring rows that run posted, which the snapshot already includes.
  */
-export const SNAPSHOT_CREATED_AT_OFFSET_MS = 120 * 60 * 1000;
+const SNAPSHOT_CREATED_AT_OFFSET_MS = 120 * 60 * 1000;
 
 export function snapshotCronInstant(date: Date | string): Date {
   return new Date(new Date(date).getTime() - SNAPSHOT_CREATED_AT_OFFSET_MS);

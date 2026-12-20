@@ -536,9 +536,12 @@ function ExportBackupRow() {
     try {
       setIsExporting(true);
       const response = await fetch("/api/settings/data");
-      if (!response.ok) throw new Error("Export failed");
+      if (!response.ok || !response.body) throw new Error("Export failed");
 
-      const blob = await response.blob();
+      // The route sends the backup gzipped as its payload; save plain JSON.
+      const blob = await new Response(response.body.pipeThrough(new DecompressionStream("gzip")), {
+        headers: { "Content-Type": "application/json" },
+      }).blob();
       const url = window.URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;

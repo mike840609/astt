@@ -139,7 +139,7 @@ async function importBackup(body: unknown) {
 async function exportedJson(response: Response) {
   const bytes = new Uint8Array(await response.arrayBuffer());
   const text =
-    response.headers.get("content-encoding") === "gzip"
+    response.headers.get("content-type") === "application/gzip"
       ? gunzipSync(bytes).toString("utf8")
       : new TextDecoder().decode(bytes);
   return { text, json: JSON.parse(text) };
@@ -206,7 +206,7 @@ describe("Calendar whole-app backup", () => {
   it("exports calendar entries in backup v1.5", async () => {
     const response = await GET(new Request("http://unit.test/api/settings/data"), undefined);
     expect(response.headers.get("content-disposition")).toMatch(
-      /^attachment; filename="astt-backup-\d{4}-\d{2}-\d{2}\.json"$/,
+      /^attachment; filename="astt-backup-\d{4}-\d{2}-\d{2}\.json\.gz"$/,
     );
     const { json } = await exportedJson(response);
 
@@ -222,7 +222,10 @@ describe("Calendar whole-app backup", () => {
     ];
 
     const exported = await GET(new Request("http://unit.test/api/settings/data"), undefined);
-    expect(exported.headers.get("content-encoding")).toBe("gzip");
+    // Next drops Content-Encoding from route handler responses and then compresses
+    // the body again, so the gzip must be the payload itself.
+    expect(exported.headers.get("content-encoding")).toBeNull();
+    expect(exported.headers.get("content-type")).toBe("application/gzip");
     const { text } = await exportedJson(exported);
     expect(Buffer.byteLength(text)).toBeGreaterThan(4 * 1024 * 1024);
     const compressed = gzipSync(text);

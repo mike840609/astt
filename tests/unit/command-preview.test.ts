@@ -1,8 +1,10 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Decimal } from "@/generated/prisma/internal/prismaNamespace";
 
 const reads = vi.hoisted(() => ({
   accounts: vi.fn(),
+  stocks: vi.fn(),
+  goals: vi.fn(),
   holdings: vi.fn(),
   prices: vi.fn(),
   rates: new Map<string, number>(),
@@ -18,6 +20,8 @@ vi.mock("@/lib/api-handler", () => ({
 vi.mock("@/lib/prisma", () => ({
   prisma: {
     account: { findMany: reads.accounts },
+    stockWatchItem: { findMany: reads.stocks },
+    goal: { findMany: reads.goals },
     holding: { findMany: reads.holdings },
     priceCache: { findMany: reads.prices },
   },
@@ -29,7 +33,14 @@ vi.mock("@/lib/services/exchange-rate-service", async (importActual) => {
 
 const { GET } = await import("@/app/api/command-search/preview/route");
 const { getCommandPreviews } = await import("@/lib/services/command-preview-service");
-const account = { id: "a", cashBalance: new Decimal("1.25"), currency: "TWD" };
+const updatedAt = new Date("2026-05-06T02:00:00Z");
+const account = {
+  id: "a",
+  type: "ASSET",
+  category: "BANK",
+  cashBalance: new Decimal("1.25"),
+  currency: "TWD",
+};
 const holding = {
   id: "h",
   symbol: "TEST",
@@ -57,6 +68,141 @@ function mockHolding({
 }
 
 describe("desktop portfolio previews", () => {
+  beforeEach(() => {
+    reads.rates.clear();
+    reads.stocks.mockResolvedValue([]);
+    reads.goals.mockResolvedValue([]);
+    reads.accounts.mockResolvedValue([]);
+    reads.holdings.mockResolvedValue([]);
+    reads.prices.mockResolvedValue([]);
+  });
+
+  it("shares a quote across watchlist and holdings and prefers provider time", async () => {
+    const quotedAt = new Date("2026-05-06T01:45:00Z");
+    const time = { at: quotedAt.toISOString(), source: "quote" };
+    mockHolding({ ...holding, transactions: [] });
+    reads.stocks.mockResolvedValue([
+      { id: "s", symbol: "TEST", currency: "USD", recordPrice: new Decimal("20.50") },
+    ]);
+    reads.prices.mockResolvedValue([
+      { symbol: "TEST", currency: "USD", price: new Decimal("16.4"), updatedAt, quotedAt },
+    ]);
+    const previews = await getCommandPreviews("user1");
+    expect(reads.prices).toHaveBeenLastCalledWith(
+      expect.objectContaining({ where: { symbol: { in: ["TEST"] } } }),
+    );
+    expect(previews["holding-h"]).toMatchObject({ time });
+    expect(previews["stock-s"]).toEqual({
+      kind: "stock",
+      currency: "USD",
+      price: "16.4",
+      recordCurrency: "USD",
+      recordPrice: "20.5",
+      changeRatio: "-0.2",
+      time,
+    });
+  });
+
+  it("suppresses misleading changes for missing quotes, zero costs and different currencies", async () => {
+    reads.stocks.mockResolvedValue(
+      ["NOQUOTE", "ZERO", "FX"].map((symbol) => ({
+        id: symbol,
+        symbol,
+        currency: "USD",
+        recordPrice: new Decimal(symbol === "ZERO" ? 0 : 100),
+      })),
+    );
+    reads.prices.mockResolvedValue([
+      { symbol: "ZERO", price: new Decimal(120), currency: "USD", updatedAt },
+      { symbol: "FX", price: new Decimal(300), currency: "TWD", updatedAt },
+    ]);
+    const result = await getCommandPreviews("user1");
+    expect(result["stock-NOQUOTE"]).toMatchObject({ price: null, time: null, changeRatio: null });
+    expect(result["stock-ZERO"]).toMatchObject({ changeRatio: null });
+    expect(result["stock-FX"]).toMatchObject({
+      currency: "TWD",
+      recordCurrency: "USD",
+      changeRatio: null,
+    });
+  });
+
+  it("values all four goal scopes in target currency and caps completed goals", async () => {
+    reads.rates.set("USD_TWD", 32);
+    reads.accounts.mockResolvedValue([
+      { ...account, cashBalance: new Decimal("3200"), holdings: [] },
+      {
+        ...account,
+        id: "b",
+        type: "LIABILITY",
+        category: "LOAN",
+        cashBalance: new Decimal(25),
+        currency: "USD",
+        holdings: [],
+      },
+    ]);
+    const goal = { scope: "NET_WORTH", targetAmount: new Decimal(150), targetCurrency: "USD" };
+    reads.goals.mockResolvedValue([
+      { ...goal, id: "nw" },
+      { ...goal, id: "assets", scope: "ASSETS_ONLY", targetAmount: new Decimal(90) },
+      { ...goal, id: "account", scope: "ACCOUNT", scopeRefId: "b" },
+      { ...goal, id: "category", scope: "CATEGORY", scopeRefId: "BANK" },
+    ]);
+    const result = await getCommandPreviews("user1");
+    expect(result["goal-nw"]).toEqual({
+      kind: "goal",
+      current: "75",
+      currency: "USD",
+      target: "150",
+      progress: "0.5",
+      remaining: "75",
+    });
+    expect(result["goal-assets"]).toMatchObject({ current: "100", remaining: "0", progress: "1" });
+    expect(result["goal-account"]).toMatchObject({ current: "25", remaining: "125" });
+    expect(result["goal-category"]).toMatchObject({ current: "100", remaining: "50" });
+  });
+
+  it("converts quotes directly to the goal currency and floors negative progress", async () => {
+    reads.accounts.mockResolvedValue([
+      { ...account, cashBalance: new Decimal(0), holdings: [holding] },
+      {
+        ...account,
+        id: "debt",
+        currency: "USD",
+        type: "LIABILITY",
+        cashBalance: new Decimal(70),
+        holdings: [],
+      },
+    ]);
+    reads.prices.mockResolvedValue([
+      { symbol: "TEST", currency: "USD", price: new Decimal(30), updatedAt },
+    ]);
+    const goal = { targetCurrency: "USD", targetAmount: new Decimal(100) };
+    reads.goals.mockResolvedValue([
+      { ...goal, id: "a", scope: "ASSETS_ONLY" },
+      { ...goal, id: "n", scope: "NET_WORTH" },
+    ]);
+    const result = await getCommandPreviews("user1");
+    expect(result["account-a"]).toMatchObject({ total: null });
+    expect(result["goal-a"]).toMatchObject({ current: "60", progress: "0.6", remaining: "40" });
+    expect(result["goal-n"]).toMatchObject({ current: "-10", progress: "0", remaining: "110" });
+  });
+
+  it("does not show partial goal progress if a relevant rate or quote is missing", async () => {
+    const goal = {
+      id: "g",
+      scope: "NET_WORTH",
+      targetAmount: new Decimal(300),
+      targetCurrency: "USD",
+    };
+    reads.goals.mockResolvedValue([goal]);
+    reads.accounts.mockResolvedValue([{ ...account, holdings: [] }]);
+    const unknown = { current: null, progress: null, remaining: null, target: "300" };
+    expect((await getCommandPreviews("user1"))["goal-g"]).toMatchObject(unknown);
+    reads.rates.set("USD_TWD", 32);
+    mockHolding({ ...holding, transactions: [] });
+    expect((await getCommandPreviews("user1"))["goal-g"]).toMatchObject(unknown);
+  });
+
   it("scopes the response to the session, applies FX and returns only the projected values", async () => {
     reads.rates.set("USD_TWD", 32);
     mockHolding({
@@ -67,7 +213,9 @@ describe("desktop portfolio previews", () => {
         tx("1", "BUY", "1", "10"),
       ],
     });
-    reads.prices.mockResolvedValue([{ symbol: "TEST", price: new Decimal(30), currency: "USD" }]);
+    reads.prices.mockResolvedValue([
+      { updatedAt, quotedAt: null, symbol: "TEST", price: new Decimal(30), currency: "USD" },
+    ]);
     const response = await GET(
       new Request("http://unit.test/api/command-search/preview?userId=other"),
       undefined,
@@ -102,6 +250,7 @@ describe("desktop portfolio previews", () => {
           marketValue: "60",
           quantity: "2",
           price: "30",
+          time: { source: "sync", at: updatedAt.toISOString() },
           averageCost: "20",
           returnRatio: "0.5",
           multiplier: null,
@@ -117,7 +266,9 @@ describe("desktop portfolio previews", () => {
       quantity: new Decimal(quantity),
       transactions: [tx("1", "BUY", quantity, "1")],
     });
-    reads.prices.mockResolvedValue([{ symbol: "TEST", price: new Decimal(2), currency: "USD" }]);
+    reads.prices.mockResolvedValue([
+      { updatedAt, quotedAt: null, symbol: "TEST", price: new Decimal(2), currency: "USD" },
+    ]);
     const result = await getCommandPreviews("user1");
     expect(result["holding-h"]).toMatchObject({
       quantity,
@@ -139,7 +290,9 @@ describe("desktop portfolio previews", () => {
         { ...tx("3", "BUY", "1", null), occurrenceDate: new Date("2026-02-01") },
       ],
     });
-    reads.prices.mockResolvedValue([{ symbol: "TEST", price: new Decimal(8), currency: "USD" }]);
+    reads.prices.mockResolvedValue([
+      { updatedAt, quotedAt: null, symbol: "TEST", price: new Decimal(8), currency: "USD" },
+    ]);
     const result = await getCommandPreviews("user1");
     expect(result["holding-h"]).toMatchObject({
       marketValue: "800",
@@ -155,7 +308,9 @@ describe("desktop portfolio previews", () => {
       ...holding,
       transactions: [tx("1", "BUY", "1", "10"), tx("2", "EDIT", "1", null)],
     });
-    reads.prices.mockResolvedValue([{ symbol: "TEST", price: new Decimal(25), currency: "USD" }]);
+    reads.prices.mockResolvedValue([
+      { updatedAt, quotedAt: null, symbol: "TEST", price: new Decimal(25), currency: "USD" },
+    ]);
     const result = await getCommandPreviews("user1");
     expect(result["holding-h"]).toMatchObject({
       marketValue: "50",

@@ -43,6 +43,7 @@ const expectedPolicies: Record<string, Record<string, DemoPolicy>> = {
   "src/app/api/accounts/reorder/route.ts": { PATCH: "allow" },
   "src/app/api/accounts/route.ts": { DELETE: "allow", GET: "allow", POST: "allow" },
   "src/app/api/analysis/series/route.ts": { GET: "allow" },
+  "src/app/api/command-search/preview/route.ts": { GET: "allow" },
   "src/app/api/command-search/route.ts": { GET: "allow" },
   "src/app/api/portfolio-events/route.ts": { GET: "allow" },
   "src/app/api/projections/route.ts": { GET: "allow" },
@@ -224,10 +225,16 @@ describe("public Demo route policy", () => {
       "getAccountMonthlyCashFlow",
       ["history:${userId}", "accounts:${userId}"],
     ],
+    ["src/lib/services/command-preview-service.ts", "getHoldingCosts", ["holding-costs:${userId}"]],
+    [
+      "src/lib/services/command-preview-service.ts",
+      "getCommandPreviews",
+      ["accounts:${userId}", "prices:${userId}", "exchange-rates:${userId}"],
+    ],
     ["src/lib/services/history-service.ts", "hasForeignCurrencySnapshots", ["history:${userId}"]],
     [
       "src/lib/services/net-worth-service.ts",
-      "fetchUserAccountsWithHoldingsInner",
+      "fetchExactAccountsWithHoldings",
       ["accounts:${userId}"],
     ],
     [

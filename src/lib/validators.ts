@@ -48,6 +48,15 @@ export const createAccountSchema = z.object({
   cashBalance: crudDecimalNumber.default(0),
 });
 
+// Bounded to 1970 .. tomorrow in UTC, the latest calendar day anywhere on Earth (UTC+14).
+const cashOccurrenceDateField = z.iso
+  .date("Must be a valid YYYY-MM-DD date")
+  .refine((d) => d >= "1970-01-01", "Date is too far in the past")
+  .refine(
+    (d) => d <= new Date(Date.now() + 86_400_000).toISOString().slice(0, 10),
+    "Date cannot be in the future",
+  );
+
 export const updateAccountSchema = createAccountSchema
   .extend({
     currency: z.never("Currency cannot be changed after account creation"),
@@ -58,7 +67,7 @@ export const updateAccountSchema = createAccountSchema
     // Calendar day (YYYY-MM-DD) stamped onto the EDIT cash transaction a
     // manual balance change creates — lets the inline balance editor backdate
     // the cash flow (#500). Ignored when the balance is not changing.
-    occurrenceDate: z.iso.date("Must be a valid YYYY-MM-DD date").optional(),
+    occurrenceDate: cashOccurrenceDateField.optional(),
   })
   .partial();
 
@@ -214,14 +223,6 @@ const cashNoteField = z.string().max(500).optional().nullable();
 // column. Optional: when omitted the analysis pipeline falls back to
 // `createdAt` (see #500). Nullable on update so an edit can clear a
 // backdate and restore the createdAt fallback.
-// Bounded to 1970 .. tomorrow in UTC, the latest calendar day anywhere on Earth (UTC+14).
-const cashOccurrenceDateField = z.iso
-  .date("Must be a valid YYYY-MM-DD date")
-  .refine((d) => d >= "1970-01-01", "Date is too far in the past")
-  .refine(
-    (d) => d <= new Date(Date.now() + 86_400_000).toISOString().slice(0, 10),
-    "Date cannot be in the future",
-  );
 
 export const createCashTransactionSchema = z.discriminatedUnion("type", [
   z.object({

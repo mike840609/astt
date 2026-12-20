@@ -1157,9 +1157,14 @@ describe("cash occurrenceDate bounds", () => {
     expect(parse("1970-01-01")).toBe(true);
   });
 
-  it("applies to edits", () => {
-    expect(updateCashTransactionSchema.safeParse({ occurrenceDate: "2999-03-01" }).success).toBe(
-      false,
-    );
+  it("applies to edits and to inline balance changes", () => {
+    const edit = (occurrenceDate: string) =>
+      updateCashTransactionSchema.safeParse({ id: "c1", occurrenceDate }).success;
+    expect(edit("1970-01-01")).toBe(true);
+    expect(edit("2999-03-01")).toBe(false);
+    const balance = (occurrenceDate: string) =>
+      updateAccountSchema.safeParse({ cashBalance: 1, occurrenceDate }).success;
+    expect(balance("1970-01-01")).toBe(true);
+    expect(balance("2999-03-01")).toBe(false);
   });
 });

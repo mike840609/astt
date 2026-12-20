@@ -866,6 +866,7 @@
     "noData": "暂无数据。添加账户后，系统每天自动记录你的净资产。",
     "seriesChange": "净资产变化",
     "liveNow": "现在",
+    "pctUnavailable": "期初净资产为 0，无法计算百分比",
     "seriesName": "净资产",
     "pctToggleTitle": "切换百分比收益视图",
     "absToggleTitle": "显示绝对值",

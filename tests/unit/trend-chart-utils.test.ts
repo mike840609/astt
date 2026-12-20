@@ -3,6 +3,8 @@ import {
   DEFAULT_TREND_RANGE,
   TREND_RANGES,
   findChartPoint,
+  trendChartData,
+  trendWindow,
 } from "@/components/dashboard/trend-chart-utils";
 
 const data = [
@@ -37,5 +39,61 @@ describe("trend range table", () => {
     expect(TREND_RANGES.map((r) => r.label)).toEqual(["1M", "3M", "6M", "YTD", "1Y", "All"]);
     expect(TREND_RANGES.find((r) => r.label === "All")?.days).toBe(Infinity);
     expect(TREND_RANGES.find((r) => r.label === "YTD")?.ytd).toBe(true);
+  });
+});
+
+describe("trendWindow", () => {
+  const snaps = [
+    { date: "2026-07-02", netWorth: 90 },
+    { date: "2026-07-03", netWorth: 100 },
+    { date: "2026-07-04", netWorth: 140 },
+    { date: "2026-09-30", netWorth: 120 },
+  ];
+  const cutoff = new Date("2026-07-04T00:00:00Z");
+
+  it("starts at the first snapshot on or after the cutoff (History)", () => {
+    expect(trendWindow(snaps, cutoff, false)[0].date).toBe("2026-07-04");
+  });
+
+  it("opens on the last close before the cutoff, like periodChanges (dashboard)", () => {
+    expect(trendWindow(snaps, cutoff, true)[0].date).toBe("2026-07-03");
+  });
+
+  it("keeps only the opening close when nothing falls inside the range", () => {
+    expect(trendWindow(snaps, new Date("2026-12-01T00:00:00Z"), true)).toEqual([snaps[3]]);
+    expect(trendWindow(snaps, new Date("2026-12-01T00:00:00Z"), false)).toEqual([]);
+  });
+});
+
+describe("trendChartData", () => {
+  const series = [
+    { date: "a", netWorth: 100 },
+    { date: "b", netWorth: 110 },
+    { date: "live", netWorth: 120 },
+  ];
+
+  it("marks the last two points as the live segment in the plotted unit", () => {
+    expect(trendChartData(series, false, true).map((p) => p.liveSegment)).toEqual([
+      undefined,
+      110,
+      120,
+    ]);
+    expect(trendChartData(series, true, true).map((p) => p.liveSegment)).toEqual([
+      undefined,
+      10,
+      20,
+    ]);
+  });
+
+  it("never plots dollar amounts as percents when the opening balance is zero", () => {
+    const zero = [{ date: "a", netWorth: 0 }, ...series.slice(2)];
+    const points = trendChartData(zero, true, true);
+    expect(points.every((p) => p.netWorthPct === undefined && p.liveSegment === undefined)).toBe(
+      true,
+    );
+  });
+
+  it("adds no live segment without a live point", () => {
+    expect(trendChartData(series, false, false).some((p) => "liveSegment" in p)).toBe(false);
   });
 });

@@ -33,3 +33,41 @@ export function findChartPoint<T extends { date: string }>(
   if (!activeDate) return undefined;
   return data.find((point) => point.date === activeDate);
 }
+
+/**
+ * Snapshots inside a range starting at `cutoff`. With `withOpening`, also keep
+ * the last snapshot before it, the same "last close on or before" baseline
+ * periodChanges uses, so the dashboard's 3M and its 90-day change agree.
+ */
+export function trendWindow<T extends { date: string }>(
+  snapshots: readonly T[],
+  cutoff: Date,
+  withOpening: boolean,
+): T[] {
+  const index = snapshots.findIndex((s) => new Date(s.date) >= cutoff);
+  const from = index === -1 ? snapshots.length : index;
+  return snapshots.slice(withOpening ? Math.max(0, from - 1) : from);
+}
+
+/**
+ * Chart points: percent change from the first point when `percent`, and the
+ * dashed last-snapshot -> live segment when `hasLive`. A zero opening balance
+ * has no percent change, so no point gets one (callers show a notice instead).
+ */
+export function trendChartData<T extends { netWorth: number }>(
+  series: readonly T[],
+  percent: boolean,
+  hasLive: boolean,
+): (T & { netWorthPct?: number; liveSegment?: number })[] {
+  const base = series[0]?.netWorth;
+  const pct = percent && base !== undefined && base !== 0;
+  return series.map((point, i) => {
+    const netWorthPct = pct ? ((point.netWorth - base) / Math.abs(base)) * 100 : undefined;
+    const value = percent ? netWorthPct : point.netWorth;
+    return {
+      ...point,
+      ...(netWorthPct !== undefined ? { netWorthPct } : {}),
+      ...(hasLive && i >= series.length - 2 && value !== undefined ? { liveSegment: value } : {}),
+    };
+  });
+}

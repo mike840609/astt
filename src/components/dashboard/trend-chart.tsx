@@ -35,6 +35,8 @@ import {
   TREND_RANGES,
   TREND_RANGE_LABELS,
   findChartPoint,
+  trendChartData,
+  trendWindow,
 } from "@/components/dashboard/trend-chart-utils";
 
 type SnapshotData = {
@@ -67,7 +69,7 @@ function TrendTooltip({
   isPercentMode,
 }: {
   active?: boolean;
-  payload?: { name: string; value: number; color?: string; stroke?: string }[];
+  payload?: { name: string; value: number; dataKey?: unknown; color?: string; stroke?: string }[];
   label?: string;
   baseCurrency: string;
   privacyMode: boolean;
@@ -75,7 +77,9 @@ function TrendTooltip({
 }) {
   const locale = useLocale();
   const t = useTranslations("trendChart");
-  if (!active || !payload?.length || !label) return null;
+  // The dashed live segment repeats the Area's value; it is a drawing aid only.
+  const rows = payload?.filter((entry) => entry.dataKey !== "liveSegment") ?? [];
+  if (!active || !rows.length || !label) return null;
 
   // `label` is a snapshot date: the UTC-midnight marker of a Taiwan business
   // day. Read it in UTC or every viewer west of UTC is shown the day before —
@@ -90,7 +94,7 @@ function TrendTooltip({
           timeZone: "UTC",
         });
 
-  const snapshot = payload[0] as
+  const snapshot = rows[0] as
     | ({ payload?: ChartDataPoint } & {
         name: string;
         value: number;
@@ -121,7 +125,7 @@ function TrendTooltip({
           )}
         </div>
       )}
-      {payload.map((entry, i) => (
+      {rows.map((entry, i) => (
         <ChartTooltipRow
           key={i}
           label={entry.name}
@@ -241,8 +245,9 @@ export function TrendChart({
     const cutoff = selectedRange.ytd
       ? new Date(Date.UTC(today.getUTCFullYear(), 0, 1))
       : new Date(today.getTime() - (selectedRange.days - 1) * DAY_MS);
-    return snapshots.filter((s) => new Date(s.date) >= cutoff);
-  }, [snapshots, selectedRange.days, selectedRange.ytd, hideRangeFilter]);
+    // Dashboard (live) ranges open on the same baseline as its period changes.
+    return trendWindow(snapshots, cutoff, Boolean(live));
+  }, [snapshots, selectedRange.days, selectedRange.ytd, hideRangeFilter, live]);
 
   // The window always ends on today's business day, so the live balance is the
   // range's true endpoint. Skip it when it matches the last snapshot to the cent.
@@ -253,23 +258,11 @@ export function TrendChart({
   }, [filtered, live]);
   const hasLive = series !== filtered;
 
-  const chartData = useMemo((): ChartDataPoint[] => {
-    const firstNetWorth = series[0]?.netWorth;
-    const withPct: ChartDataPoint[] =
-      !isPercentMode || series.length === 0 || firstNetWorth === 0
-        ? series
-        : series.map((snapshot) => ({
-            ...snapshot,
-            netWorthPct: ((snapshot.netWorth - firstNetWorth) / Math.abs(firstNetWorth)) * 100,
-          }));
-    if (!hasLive) return withPct;
-    // Last snapshot -> live: drawn dashed by its own Line, hidden from the Area stroke.
-    return withPct.map((point, i) =>
-      i < withPct.length - 2
-        ? point
-        : { ...point, liveSegment: point.netWorthPct ?? point.netWorth },
-    );
-  }, [series, hasLive, isPercentMode]);
+  const chartData = useMemo(
+    (): ChartDataPoint[] => trendChartData(series, isPercentMode, hasLive),
+    [series, hasLive, isPercentMode],
+  );
+  const pctUnavailable = isPercentMode && series.length > 0 && series[0].netWorth === 0;
   const strokeId = `trend-stroke-${useId().replace(/[^\w-]/g, "")}`;
   // Category points are evenly spaced, so the last segment starts at (n-2)/(n-1).
   const solidUntil = hasLive ? (chartData.length - 2) / (chartData.length - 1) : 1;
@@ -415,9 +408,9 @@ export function TrendChart({
         )}
       </CardHeader>
       <CardContent className="px-4 pb-0 flex-1 flex flex-col">
-        {filtered.length === 0 ? (
+        {filtered.length === 0 || pctUnavailable ? (
           <div className="flex-1 min-h-[200px] flex items-center justify-center text-muted-foreground text-sm">
-            {t("noData")}
+            {pctUnavailable ? t("pctUnavailable") : t("noData")}
           </div>
         ) : (
           <div

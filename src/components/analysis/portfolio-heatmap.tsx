@@ -178,15 +178,9 @@ function HeatmapTile(props: HeatmapTileProps) {
           strokeLinejoin="round"
           paintOrder="stroke"
         >
-          <tspan className="text-[11px] font-semibold">
-            {shorten(node.name, maxChars)}
-          </tspan>
+          <tspan className="text-[11px] font-semibold">{shorten(node.name, maxChars)}</tspan>
           {showShare && (
-            <tspan
-              x={x + 10}
-              y={y + 35}
-              className="text-[11px] font-medium tabular-nums"
-            >
+            <tspan x={x + 10} y={y + 35} className="text-[11px] font-medium tabular-nums">
               {formatPercent(share)}
             </tspan>
           )}

@@ -265,7 +265,9 @@ export function TrendChart({
     if (!hasLive) return withPct;
     // Last snapshot -> live: drawn dashed by its own Line, hidden from the Area stroke.
     return withPct.map((point, i) =>
-      i < withPct.length - 2 ? point : { ...point, liveSegment: point.netWorthPct ?? point.netWorth },
+      i < withPct.length - 2
+        ? point
+        : { ...point, liveSegment: point.netWorthPct ?? point.netWorth },
     );
   }, [series, hasLive, isPercentMode]);
   const strokeId = `trend-stroke-${useId().replace(/[^\w-]/g, "")}`;

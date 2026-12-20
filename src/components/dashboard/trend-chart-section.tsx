@@ -12,5 +12,7 @@ export function TrendChartSection({
   live?: ComponentProps<typeof LazyTrendChart>["live"];
   footer?: ReactNode;
 }) {
-  return <LazyTrendChart baseCurrency={baseCurrency} snapshots={snapshots} live={live} footer={footer} />;
+  return (
+    <LazyTrendChart baseCurrency={baseCurrency} snapshots={snapshots} live={live} footer={footer} />
+  );
 }

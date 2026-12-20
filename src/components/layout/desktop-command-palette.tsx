@@ -486,7 +486,7 @@ export function DesktopCommandPaletteDialog({
           ];
     const visible = groups.flatMap((group) => group.items);
 
-    const hasPreview = results.some((item) => item.kind === "account" || item.kind === "holding");
+    const hasPreview = results.some((item) => item.kind !== undefined);
     return { groups, visible, recent, results, hasPreview };
   }, [
     commands,
@@ -505,8 +505,7 @@ export function DesktopCommandPaletteDialog({
   const allowPreview = !narrow && !privacyMode && !picking && !help && !!query;
   const canPreview = allowPreview && hasPreview;
   const wide = allowPreview && (keepWide || hasPreview);
-  const preview =
-    canPreview && (active?.kind === "account" || active?.kind === "holding") ? active : null;
+  const preview = canPreview && active?.kind ? active : null;
   const { data: previews, retry: retryPreview } = usePaletteData<CommandPreviews>(
     "/api/command-search/preview",
     canPreview,
@@ -727,7 +726,7 @@ export function DesktopCommandPaletteDialog({
           <div
             className={
               canPreview
-                ? "grid min-h-[min(17.25rem,calc(68dvh-6.125rem))] grid-cols-[minmax(0,3fr)_minmax(0,2fr)] grid-rows-[minmax(0,1fr)]"
+                ? "grid min-h-[min(18.75rem,calc(68dvh-6.125rem))] grid-cols-[minmax(0,3fr)_minmax(0,2fr)] grid-rows-[minmax(0,1fr)]"
                 : "flex min-h-0 flex-col"
             }
           >

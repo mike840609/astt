@@ -205,6 +205,24 @@ test("desktop portfolio search distinguishes destinations and stays local while 
             averageCost: "100",
             returnRatio: "0.25",
             multiplier: null,
+            time: { at: "2026-05-06T01:45:00.000Z", source: "quote" },
+          },
+          "stock-s1": {
+            kind: "stock",
+            price: "125",
+            currency: "USD",
+            recordPrice: "100",
+            recordCurrency: "USD",
+            changeRatio: "0.25",
+            time: { at: "2026-05-06T02:00:00.000Z", source: "sync" },
+          },
+          "goal-g1": {
+            kind: "goal",
+            currency: "USD",
+            progress: "0.4",
+            current: "4000",
+            target: "10000",
+            remaining: "6000",
           },
           "account-a1": {
             kind: "account",
@@ -233,7 +251,7 @@ test("desktop portfolio search distinguishes destinations and stays local while 
             },
           ],
           stocks: [{ id: "s1", symbol: "AAPL", name: "Apple Inc." }],
-          goals: [],
+          goals: [{ id: "g1", name: "Retirement" }],
         },
       },
     });
@@ -256,13 +274,21 @@ test("desktop portfolio search distinguishes destinations and stays local while 
   await page.setViewportSize({ width: 1280, height: 720 });
   await expect(preview).toContainText("$250.00");
   await expect(preview).toContainText("+25.00%");
+  await expect(preview.locator("time")).toHaveAttribute("datetime", "2026-05-06T01:45:00.000Z");
+  await expect(preview).toContainText("Quoted");
   const width = (await dialog.boundingBox())!.width;
+  const height = (await dialog.boundingBox())!.height;
   expect(width).toBeGreaterThanOrEqual(880);
   await page.keyboard.press("ArrowDown");
   await expect(options.last()).toHaveAttribute("aria-selected", "true");
   await expect(options.last()).toContainText("Watchlist");
-  await expect(preview).toHaveCount(0);
+  await expect(preview).toContainText("Watchlist");
+  await expect(preview).toContainText("Recorded price");
+  await expect(preview).toContainText("+25.00%");
+  await expect(preview).toContainText("Updated");
+  await expect(preview.locator("time")).toHaveAttribute("datetime", "2026-05-06T02:00:00.000Z");
   await expect(dialog).not.toContainText("$250.00");
+  expect((await dialog.boundingBox())!.height).toBe(height);
   expect((await dialog.boundingBox())!.width).toBe(width);
   await input.fill("$ aapl");
   await expect(options).toHaveCount(1);
@@ -271,8 +297,16 @@ test("desktop portfolio search distinguishes destinations and stays local while 
   await input.fill("@");
   await expect(options).toHaveCount(1);
   await expect(preview).toContainText("$280.00");
+  await input.fill("#");
+  await expect(options).toHaveCount(1);
+  await expect(preview).toContainText("Retirement");
+  await expect(preview).toContainText("40.0%");
+  await expect(preview.getByRole("progressbar")).toHaveAttribute("value", "0.4");
+  for (const amount of ["$4,000.00", "$10,000.00", "$6,000.00"])
+    await expect(preview).toContainText(amount);
+  await expect(preview.locator("time")).toHaveCount(0);
   const inputX = (await input.boundingBox())!.x;
-  for (const term of ["AAPLZZ", "History", "> sync", "#"]) {
+  for (const term of ["AAPLZZ", "History", "> sync", "# nothing"]) {
     await input.fill(term);
     await expect(preview).toHaveCount(0);
     expect((await dialog.boundingBox())!.width).toBe(width);
@@ -294,6 +328,9 @@ test("desktop portfolio search distinguishes destinations and stays local while 
   await expect(options).toHaveCount(0);
   await expect(dialog.getByRole("status")).toContainText("privacy mode");
   await input.fill("$");
+  await expect(options).toHaveCount(0);
+  await expect(preview).toHaveCount(0);
+  await input.fill("#");
   await expect(options).toHaveCount(0);
   await expect(preview).toHaveCount(0);
   expect(previewRequests).toBe(1);

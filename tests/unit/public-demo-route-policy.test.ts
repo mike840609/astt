@@ -225,11 +225,22 @@ describe("public Demo route policy", () => {
       "getAccountMonthlyCashFlow",
       ["history:${userId}", "accounts:${userId}"],
     ],
+    [
+      "src/lib/services/command-target-service.ts",
+      "getCommandTargets",
+      ["stocks:${userId}", "goals:${userId}"],
+    ],
     ["src/lib/services/command-preview-service.ts", "getHoldingCosts", ["holding-costs:${userId}"]],
     [
       "src/lib/services/command-preview-service.ts",
       "getCommandPreviews",
-      ["accounts:${userId}", "prices:${userId}", "exchange-rates:${userId}"],
+      [
+        "accounts:${userId}",
+        "prices:${userId}",
+        "exchange-rates:${userId}",
+        "stocks:${userId}",
+        "goals:${userId}",
+      ],
     ],
     ["src/lib/services/history-service.ts", "hasForeignCurrencySnapshots", ["history:${userId}"]],
     [

@@ -2,6 +2,7 @@ import "server-only";
 import { cacheLife, cacheTag } from "next/cache";
 import { Decimal } from "@/generated/prisma/internal/prismaNamespace";
 import { prisma } from "@/lib/prisma";
+import { getCommandTargets } from "./command-target-service";
 import { fetchExactAccountsWithHoldings } from "./net-worth-service";
 import { getAllExchangeRates, resolveRate } from "./exchange-rate-service";
 
@@ -77,7 +78,58 @@ async function getHoldingCosts(userId: string) {
   );
 }
 
+function quoteTime(quote?: { quotedAt: Date | null; updatedAt: Date }) {
+  if (!quote) return null;
+  return {
+    at: (quote.quotedAt ?? quote.updatedAt).toISOString(),
+    source: quote.quotedAt ? "quote" : "sync",
+  } as const;
+}
+
+type Goal = Awaited<ReturnType<typeof getCommandTargets>>["goals"][number];
+type Account = Awaited<ReturnType<typeof fetchExactAccountsWithHoldings>>[number];
+
+type GoalBalance = { account: Account; amounts: Map<string, Decimal> | null };
+
+// Keep cash and holdings in their source currencies until we know the goal's
+// currency. Going through the account total would convert some quotes twice.
+function goalAmount(goal: Goal, balances: GoalBalance[], rates: Map<string, number>) {
+  let current = new Decimal(0);
+  for (const { account, amounts } of balances) {
+    if (goal.scope === "ASSETS_ONLY" && account.type !== "ASSET") continue;
+    if (goal.scope === "CATEGORY" && account.category !== goal.scopeRefId) continue;
+    if (goal.scope === "ACCOUNT" && account.id !== goal.scopeRefId) continue;
+    if (!amounts) return null;
+    const subtract = goal.scope === "NET_WORTH" && account.type === "LIABILITY";
+    for (const [currency, amount] of amounts) {
+      if (amount.isZero()) continue;
+      const rate = resolveRate(rates, currency, goal.targetCurrency);
+      if (!rate || rate < 0) return null;
+      const converted = amount.times(rate);
+      current = subtract ? current.minus(converted) : current.plus(converted);
+    }
+  }
+  return current;
+}
+
 export type CommandPreview =
+  | {
+      kind: "stock";
+      currency: string;
+      price: string | null;
+      recordPrice: string;
+      recordCurrency: string;
+      changeRatio: string | null;
+      time: ReturnType<typeof quoteTime>;
+    }
+  | {
+      kind: "goal";
+      currency: string;
+      current: string | null;
+      target: string;
+      remaining: string | null;
+      progress: string | null;
+    }
   | {
       kind: "account";
       currency: string;
@@ -88,6 +140,7 @@ export type CommandPreview =
     }
   | {
       kind: "holding";
+      time: ReturnType<typeof quoteTime>;
       currency: string;
       marketValue: string | null;
       price: string | null;
@@ -102,27 +155,35 @@ export type CommandPreviews = Record<string, CommandPreview>;
 
 export async function getCommandPreviews(userId: string): Promise<CommandPreviews> {
   "use cache";
-  cacheTag("accounts", "prices", "exchange-rates");
+  cacheTag("accounts", "prices", "exchange-rates", "stocks", "goals");
+  cacheTag(`stocks:${userId}`);
+  cacheTag(`goals:${userId}`);
   cacheTag(`accounts:${userId}`);
   cacheTag(`prices:${userId}`);
   cacheTag(`exchange-rates:${userId}`);
   cacheLife("minutes");
 
-  const [accounts, costs, rates] = await Promise.all([
+  const [accounts, costs, rates, { stocks, goals }] = await Promise.all([
     fetchExactAccountsWithHoldings(userId),
     getHoldingCosts(userId),
     getAllExchangeRates(),
+    getCommandTargets(userId),
   ]);
-  const symbols = [...new Set(accounts.flatMap((a) => a.holdings.map((h) => h.symbol)))];
-  const prices = symbols.length
+  const symbols = new Set(accounts.flatMap((a) => a.holdings.map((h) => h.symbol)));
+  for (const stock of stocks) symbols.add(stock.symbol);
+  const prices = symbols.size
     ? await prisma.priceCache.findMany({
-        where: { symbol: { in: symbols } },
-        select: { symbol: true, price: true, currency: true },
+        where: { symbol: { in: [...symbols] } },
+        select: { symbol: true, price: true, currency: true, quotedAt: true, updatedAt: true },
       })
     : [];
   const quotes = new Map(prices.map((p) => [p.symbol, p]));
   const previews: CommandPreviews = {};
+  const balances: GoalBalance[] = [];
   for (const account of accounts) {
+    let amounts = goals.length
+      ? new Map([[account.currency, new Decimal(account.cashBalance)]])
+      : null;
     let invested: Decimal | null = new Decimal(0);
     for (const holding of account.holdings) {
       const quote = quotes.get(holding.symbol);
@@ -131,6 +192,8 @@ export async function getCommandPreviews(userId: string): Promise<CommandPreview
       const multiplier =
         holding.assetType === "OPTION" ? (holding.contractMultiplier ?? 100) : null;
       const marketValue = quote?.price.times(holding.quantity).times(multiplier ?? 1);
+      if (!marketValue) amounts = null;
+      else if (amounts) amounts.set(currency, marketValue.plus(amounts.get(currency) ?? 0));
       const rate = resolveRate(rates, currency, account.currency);
       // Never show a partial sum as the account total when a quote or FX rate is missing.
       if (invested && marketValue && rate) invested = invested.plus(marketValue.times(rate));
@@ -142,6 +205,7 @@ export async function getCommandPreviews(userId: string): Promise<CommandPreview
         quote && cost?.gt(0) && costRate ? quote.price.div(cost.times(costRate)).minus(1) : null;
       previews["holding-" + holding.id] = {
         kind: "holding",
+        time: quoteTime(quote),
         currency,
         costCurrency,
         multiplier,
@@ -152,6 +216,7 @@ export async function getCommandPreviews(userId: string): Promise<CommandPreview
         returnRatio: returnRatio?.toString() ?? null,
       };
     }
+    if (goals.length) balances.push({ account, amounts });
     previews["account-" + account.id] = {
       kind: "account",
       currency: account.currency,
@@ -159,6 +224,37 @@ export async function getCommandPreviews(userId: string): Promise<CommandPreview
       cash: account.cashBalance,
       invested: invested?.toString() ?? null,
       total: invested?.plus(account.cashBalance).toString() ?? null,
+    };
+  }
+  for (const stock of stocks) {
+    const quote = quotes.get(stock.symbol);
+    const recorded = new Decimal(stock.recordPrice);
+    // Compare with the user's recorded price only when both prices share a currency.
+    const ratio =
+      quote && quote.currency === stock.currency && recorded.gt(0)
+        ? quote.price.div(recorded).minus(1)
+        : null;
+    previews["stock-" + stock.id] = {
+      kind: "stock",
+      currency: quote?.currency || stock.currency,
+      price: quote?.price.toString() ?? null,
+      recordPrice: stock.recordPrice,
+      recordCurrency: stock.currency,
+      changeRatio: ratio?.toString() ?? null,
+      time: quoteTime(quote),
+    };
+  }
+  for (const goal of goals) {
+    const current = goalAmount(goal, balances, rates);
+    const target = new Decimal(goal.targetAmount);
+    const progress = current && target.gt(0) ? current.div(target).clamp(0, 1) : null;
+    previews["goal-" + goal.id] = {
+      kind: "goal",
+      currency: goal.targetCurrency,
+      current: current?.toString() ?? null,
+      target: goal.targetAmount,
+      remaining: current ? Decimal.max(target.minus(current), 0).toString() : null,
+      progress: progress?.toString() ?? null,
     };
   }
   return previews;

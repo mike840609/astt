@@ -97,6 +97,7 @@ export function GoalsMilestoneCard({
                     year: "numeric",
                     month: "short",
                     day: "numeric",
+                    timeZone: "UTC",
                   }).format(new Date(featured.goal.targetDate)),
                 })}
               </p>

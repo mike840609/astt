@@ -34,10 +34,11 @@ function formatProjectedDate(iso: string | null, locale: string): string | null 
   return new Intl.DateTimeFormat(locale, { year: "numeric", month: "short" }).format(new Date(iso));
 }
 
-function daysFromNow(iso: string): number {
-  const target = new Date(iso);
+// Target dates are calendar days stored at UTC midnight: count whole days from the viewer's local today.
+export function daysFromNow(iso: string): number {
   const now = new Date();
-  return Math.round((target.getTime() - now.getTime()) / (1000 * 60 * 60 * 24));
+  const today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
+  return Math.round((Date.parse(iso.slice(0, 10)) - today) / 86_400_000);
 }
 
 export function GoalCard({ data, baseCurrency, accounts, defaultCurrency }: GoalCardProps) {
@@ -190,6 +191,7 @@ export function GoalCard({ data, baseCurrency, accounts, defaultCurrency }: Goal
                         year: "numeric",
                         month: "short",
                         day: "numeric",
+                        timeZone: "UTC",
                       }).format(new Date(goal.targetDate)),
                     })
                   : t("overdue", {
@@ -197,6 +199,7 @@ export function GoalCard({ data, baseCurrency, accounts, defaultCurrency }: Goal
                         year: "numeric",
                         month: "short",
                         day: "numeric",
+                        timeZone: "UTC",
                       }).format(new Date(goal.targetDate)),
                     })}
               </span>

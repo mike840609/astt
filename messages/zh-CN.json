@@ -23,10 +23,16 @@
     "changelog": "更新日志"
   },
   "commandPalette": {
-    "placeholder": "输入指令或搜索…",
+    "placeholder": "搜索页面或操作…",
+    "portfolioPlaceholder": "搜索账户、代码、目标或命令…",
+    "results": "搜索结果",
+    "account": "账户",
+    "holding": "持仓",
+    "goal": "目标",
+    "unavailable": "暂时无法搜索投资组合，仍可搜索页面和命令。",
+    "privateResults": "隐私模式已隐藏投资组合搜索结果。",
     "noResults": "未找到结果。",
     "groupNavigation": "导航",
-    "groupActions": "操作",
     "groupShortcuts": "快捷键",
     "toggleSidebar": "展开/收起侧边栏",
     "openPalette": "打开指令面板",
@@ -38,7 +44,15 @@
     "createNew": "新增账户或持仓（仅账户页面）",
     "addItem": "新增持仓（仅账户页面）",
     "signOut": "退出登录",
-    "searchHint": "搜索"
+    "searchHint": "搜索",
+    "recent": "最近使用",
+    "clearRecent": "清除",
+    "removeRecent": "从最近使用移除“{name}”",
+    "removeSelected": "移除选中的最近使用项",
+    "searchAccounts": "搜索账户…",
+    "navigate": "移动",
+    "select": "选择",
+    "title": "命令面板"
   },
   "common": {
     "showValues": "显示金额",

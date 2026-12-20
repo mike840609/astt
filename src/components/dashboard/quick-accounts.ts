@@ -10,7 +10,7 @@ export const getQuickAccounts = cache(async (userId: string) => {
     currency,
     category,
     type,
-    holdings: holdings.map(({ symbol, name }) => ({ symbol, name })),
+    holdings: holdings.map(({ id, symbol, name }) => ({ id, symbol, name })),
   }));
 });
 

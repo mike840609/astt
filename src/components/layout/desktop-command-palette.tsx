@@ -1,192 +1,642 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { use, useEffect, useRef, useState } from "react";
+import { usePathname } from "next/navigation";
+import { Command as CommandPrimitive } from "cmdk";
 import { useTranslations } from "next-intl";
 import {
+  ArrowDown,
+  ArrowLeft,
+  ArrowUp,
   BarChart3,
   ChartCandlestick,
+  ChevronRight,
+  Clock3,
+  CornerDownLeft,
   History,
+  Landmark,
   LayoutDashboard,
   LogOut,
   PanelLeftClose,
   Plus,
   RefreshCw,
+  Search,
   Settings,
   Shield,
   Sparkles,
   Target,
   TrendingUp,
   Wallet,
+  X,
+  type LucideIcon,
 } from "lucide-react";
 import { signOut } from "next-auth/react";
 import {
-  CommandDialog,
-  CommandEmpty,
+  Command,
   CommandGroup,
-  CommandInput,
   CommandItem,
   CommandList,
   CommandShortcut,
 } from "@/components/ui/command";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { CLIENT_STORAGE_KEYS, writeClientStorage } from "@/lib/client-storage";
+import {
+  portfolioDestinations,
+  rankMatches,
+  type PortfolioIndex,
+  type SearchItem,
+} from "@/lib/command-search";
+import { accountActions, eligibleAccounts } from "@/components/dashboard/quick-actions";
+import type { PaletteData } from "./lazy-command-palette";
+import { usePrivacyMode } from "./privacy-mode-context";
 
-interface DesktopCommandPaletteDialogProps {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
+type View = "search" | "shortcuts";
+
+type AccountAction = (typeof accountActions)[number]["action"];
+
+interface DesktopCommandPaletteDialogProps extends PaletteData {
+  view: View;
+  onViewChange: (view: View | null) => void;
   onNavigate: (href: string) => void;
   onTogglePrivacy: () => void;
   onToggleSidebar: () => void;
   onRefreshPrices: () => void;
-  onCreateNew: () => void;
-  onAddItem: () => void;
+}
+
+type Entry = SearchItem & {
+  category?: string;
+  icon: LucideIcon;
+  shortcut?: string;
+  action?: AccountAction;
+  run: () => void;
+};
+
+const recentLimit = 3;
+
+function readRecent(userId: string): string[] {
+  try {
+    const ids: unknown = JSON.parse(
+      localStorage.getItem(CLIENT_STORAGE_KEYS.recentCommands(userId).current) ?? "[]",
+    );
+    if (Array.isArray(ids)) {
+      return [...new Set(ids.filter((id): id is string => typeof id === "string"))].slice(
+        0,
+        recentLimit,
+      );
+    }
+  } catch {
+    // Storage can be unavailable or contain invalid JSON.
+  }
+  return [];
+}
+
+function Highlight({ text, query }: { text: string; query: string }) {
+  if (!query) return text;
+  const start = text.toLowerCase().indexOf(query.toLowerCase());
+  if (start === -1) return text;
+  const end = start + query.length;
+  return (
+    <>
+      {text.slice(0, start)}
+      <mark className="bg-transparent font-semibold text-foreground">{text.slice(start, end)}</mark>
+      {text.slice(end)}
+    </>
+  );
+}
+
+function usePortfolioIndex(enabled: boolean) {
+  const [items, setItems] = useState<ReturnType<typeof portfolioDestinations> | null>();
+  useEffect(() => {
+    if (!enabled || items !== undefined) return;
+    const controller = new AbortController();
+    async function load() {
+      try {
+        const response = await fetch("/api/command-search", {
+          signal: controller.signal,
+          cache: "no-store",
+        });
+        if (!response.ok) throw new Error();
+        const { data }: { data: PortfolioIndex } = await response.json();
+        if (!controller.signal.aborted) setItems(portfolioDestinations(data));
+      } catch {
+        if (!controller.signal.aborted) setItems(null);
+      }
+    }
+    void load();
+    return () => controller.abort();
+  }, [enabled, items]);
+  return items;
+}
+
+function Key({ children }: { children: React.ReactNode }) {
+  return (
+    <kbd className="inline-flex h-5 min-w-5 items-center justify-center rounded-sm border border-border/70 bg-muted/40 px-1 font-sans text-xs leading-none">
+      {children}
+    </kbd>
+  );
+}
+
+// Buttons inside cmdk must handle activation without also selecting the active option.
+function stopCommandSelection(event: React.KeyboardEvent) {
+  if (event.key === "Enter" || event.key === " ") event.stopPropagation();
+}
+
+function PaletteRow({
+  item,
+  query,
+  onSelect,
+  onRemove,
+}: {
+  item: Entry;
+  query: string;
+  onSelect: (item: Entry) => void;
+  onRemove?: (id: string) => void;
+}) {
+  const t = useTranslations();
+  const Icon = onRemove ? Clock3 : item.icon;
+  return (
+    <div className="group/row relative">
+      <CommandItem
+        value={item.id}
+        onSelect={() => onSelect(item)}
+        className={`min-h-10 gap-3 [&>svg:last-child]:hidden ${onRemove ? "pr-10" : ""}`}
+      >
+        <Icon aria-hidden className="size-4 text-muted-foreground" strokeWidth={1.75} />
+        {item.symbol && (
+          <span className="max-w-1/3 shrink-0 truncate font-mono" title={item.symbol}>
+            <Highlight text={item.symbol} query={query} />
+          </span>
+        )}
+        <span
+          className={item.symbol ? "truncate text-muted-foreground" : "truncate"}
+          title={item.label}
+        >
+          <Highlight text={item.label} query={query} />
+        </span>
+        {item.detail && (
+          <span
+            className={
+              !item.category
+                ? "ml-auto text-xs text-muted-foreground"
+                : "text-xs text-muted-foreground"
+            }
+          >
+            <Highlight text={item.detail} query={query} />
+          </span>
+        )}
+        {item.category && (
+          <span
+            className="ml-auto max-w-[45%] shrink-0 truncate text-xs text-muted-foreground"
+            title={item.context}
+          >
+            {item.category}
+            {item.context && ` · ${item.context}`}
+          </span>
+        )}
+        {item.action && (
+          <ChevronRight aria-hidden className="ml-auto size-3.5 text-muted-foreground" />
+        )}
+        {item.shortcut && (
+          <CommandShortcut className="tracking-normal">
+            <Key>{item.shortcut}</Key>
+          </CommandShortcut>
+        )}
+      </CommandItem>
+      {onRemove && (
+        <button
+          type="button"
+          aria-label={t("commandPalette.removeRecent", {
+            name: item.symbol && item.context ? item.symbol + " · " + item.context : item.label,
+          })}
+          className="absolute right-1 top-1 grid size-8 place-items-center rounded-md text-muted-foreground opacity-0 hover:text-foreground focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring group-hover/row:opacity-100"
+          onKeyDown={stopCommandSelection}
+          onClick={() => onRemove(item.id)}
+        >
+          <X aria-hidden className="size-3.5" />
+        </button>
+      )}
+    </div>
+  );
 }
 
 export function DesktopCommandPaletteDialog({
-  open,
-  onOpenChange,
+  view,
+  userId,
+  accounts,
+  onViewChange,
   onNavigate,
   onTogglePrivacy,
   onToggleSidebar,
   onRefreshPrices,
-  onCreateNew,
-  onAddItem,
 }: DesktopCommandPaletteDialogProps) {
-  const [isMac] = useState(
-    () => typeof window !== "undefined" && navigator.userAgent.includes("Mac"),
-  );
   const t = useTranslations();
-
-  const navItems = useMemo(
-    () => [
-      { href: "/", label: t("nav.dashboard"), icon: LayoutDashboard, kbd: "1" },
-      { href: "/accounts", label: t("nav.accounts"), icon: Wallet, kbd: "2" },
-      { href: "/goals", label: t("nav.goals"), icon: Target, kbd: "3" },
-      { href: "/stocks", label: t("nav.stocks"), icon: ChartCandlestick, kbd: "4" },
-      { href: "/analysis", label: t("nav.analysis"), icon: BarChart3, kbd: "5" },
-      { href: "/projections", label: t("nav.projections"), icon: TrendingUp, kbd: "6" },
-      { href: "/history", label: t("nav.history"), icon: History, kbd: "7" },
-      { href: "/settings", label: t("nav.settings"), icon: Settings, kbd: "8" },
-    ],
-    [t],
+  const pathname = usePathname();
+  const { privacyMode } = usePrivacyMode();
+  const quickAccounts = use(accounts);
+  const [recentIds, setRecentIds] = useState(() => readRecent(userId));
+  const [picker, setPicker] = useState<{ action: AccountAction; previousQuery: string } | null>(
+    null,
   );
+  const picking = privacyMode ? undefined : picker?.action;
+  const input = useRef<HTMLInputElement>(null);
+  const [isMac] = useState(() => navigator.userAgent.includes("Mac"));
+  const modifier = isMac ? "⌘" : "Ctrl+";
+  const help = view === "shortcuts";
+  const [inputValue, setInputValue] = useState("");
+  const [selected, setSelected] = useState("");
+  const query = inputValue.trim();
+  const portfolio = usePortfolioIndex(!privacyMode && !help && !picking && query.length > 0);
+  useEffect(() => {
+    if (!help) input.current?.focus();
+  }, [help, picking]);
 
-  const privacyShortcut = isMac ? "⌘;" : "Ctrl+;";
-  const refreshShortcut = isMac ? "⌘'" : "Ctrl+'";
-  const sidebarShortcut = isMac ? "⌘\\" : "Ctrl+\\";
-  const paletteShortcut = isMac ? "⌘K" : "Ctrl+K";
-  const goShortcut = t("commandPalette.goSequence");
+  const pages = [
+    { href: "/", label: t("nav.dashboard"), icon: LayoutDashboard },
+    { href: "/accounts", label: t("nav.accounts"), icon: Wallet },
+    { href: "/goals", label: t("nav.goals"), icon: Target },
+    { href: "/stocks", label: t("nav.stocks"), icon: ChartCandlestick },
+    { href: "/analysis", label: t("nav.analysis"), icon: BarChart3 },
+    { href: "/projections", label: t("nav.projections"), icon: TrendingUp },
+    { href: "/history", label: t("nav.history"), icon: History },
+    { href: "/settings", label: t("nav.settings"), icon: Settings },
+    { href: "/changelog", label: t("nav.changelog"), icon: Sparkles },
+  ];
+  const navigation: Entry[] = pages.map(({ href, label, icon }, index) => ({
+    id: href,
+    label,
+    icon,
+    shortcut: index < 8 ? String(index + 1) : undefined,
+    run: () => onNavigate(href),
+  }));
+  const actions: Entry[] = [
+    {
+      id: "holding",
+      label: t("quickActions.holding"),
+      icon: Plus,
+      shortcut: pathname === "/accounts" ? "I" : undefined,
+      run: () => onNavigate("/accounts?quick=holding"),
+    },
+    {
+      id: "account",
+      label: t("quickActions.account"),
+      icon: Landmark,
+      shortcut: pathname === "/accounts" ? "N" : undefined,
+      run: () => onNavigate("/accounts?quick=account"),
+    },
+  ];
+  if (!privacyMode) {
+    for (const { action, Icon } of accountActions) {
+      if (!eligibleAccounts(quickAccounts, action).length) continue;
+      actions.push({
+        id: action,
+        action,
+        label: t(`quickActions.${action}`),
+        icon: Icon,
+        run: () => {
+          setPicker({ action, previousQuery: inputValue });
+          setInputValue("");
+          setSelected("");
+        },
+      });
+    }
+  }
+  if (pathname === "/") {
+    actions.push({
+      id: "refresh",
+      label: t("commandPalette.refreshPrices"),
+      icon: RefreshCw,
+      shortcut: modifier + "'",
+      run: onRefreshPrices,
+    });
+  }
+
+  const utilities: Entry[] = [
+    {
+      id: "privacy",
+      label: t("commandPalette.togglePrivacy"),
+      icon: Shield,
+      shortcut: modifier + ";",
+      run: onTogglePrivacy,
+    },
+    {
+      id: "sidebar",
+      label: t("commandPalette.toggleSidebar"),
+      icon: PanelLeftClose,
+      shortcut: modifier + "\\",
+      run: onToggleSidebar,
+    },
+  ];
+  const signOutEntry: Entry = {
+    id: "logout",
+    label: t("commandPalette.signOut"),
+    icon: LogOut,
+    run: () => void signOut({ callbackUrl: "/login" }),
+  };
+  const kinds = {
+    account: { icon: Wallet, category: t("commandPalette.account") },
+    holding: { icon: TrendingUp, category: t("commandPalette.holding") },
+    stock: { icon: ChartCandlestick, category: t("nav.stocks") },
+    goal: { icon: Target, category: t("commandPalette.goal") },
+  };
+  function toEntry(item: ReturnType<typeof portfolioDestinations>[number] | Entry): Entry {
+    return "href" in item
+      ? { ...item, ...kinds[item.kind], run: () => onNavigate(item.href) }
+      : item;
+  }
+  const pagesOnHome = navigation.filter((page) => page.id !== "/changelog");
+  const homeEntries = [...actions, ...pagesOnHome];
+  // Resolve stored IDs against the signed-in user's current portfolio. Never persist labels.
+  const recentAssets =
+    !privacyMode && recentIds.some((id) => /^(account|holding)-/.test(id))
+      ? portfolioDestinations({ accounts: quickAccounts, goals: [], stocks: [] })
+          .filter((item) => recentIds.includes(item.id))
+          .map(toEntry)
+      : [];
+  const recent = privacyMode
+    ? []
+    : recentIds.flatMap((id) =>
+        [...homeEntries, ...recentAssets].filter((entry) => entry.id === id),
+      );
+
+  function saveRecent(ids: string[]) {
+    const next = ids.slice(0, recentLimit);
+    setRecentIds(next);
+    writeClientStorage(
+      localStorage,
+      CLIENT_STORAGE_KEYS.recentCommands(userId),
+      JSON.stringify(next),
+    );
+  }
+
+  function removeRecent(id?: string) {
+    saveRecent(id ? recentIds.filter((value) => value !== id) : []);
+    input.current?.focus();
+  }
+
+  function back() {
+    if (!picker) return;
+    setInputValue(picker.previousQuery);
+    setSelected(picker.action);
+    setPicker(null);
+  }
+
+  const destinations = !privacyMode && portfolio ? portfolio : [];
+  const choices: Entry[] = picking
+    ? eligibleAccounts(quickAccounts, picking).map((account) => ({
+        id: "account-" + account.id,
+        label: account.name,
+        detail: account.currency,
+        icon: Wallet,
+        run: () => onNavigate("/accounts/" + encodeURIComponent(account.id) + "?quick=" + picking),
+      }))
+    : [];
+  const results = picking
+    ? query
+      ? rankMatches(choices, query)
+      : choices
+    : query
+      ? rankMatches(
+          [...destinations, ...actions, ...navigation, ...utilities, signOutEntry],
+          query,
+        ).map(toEntry)
+      : [];
+  const groups: { label: string; items: Entry[]; isRecent?: boolean }[] =
+    picking || query
+      ? [
+          {
+            label: picking ? t("quickActions.choose") : t("commandPalette.results"),
+            items: results,
+          },
+        ]
+      : [
+          { label: t("commandPalette.recent"), isRecent: true, items: recent },
+          {
+            label: t("quickActions.actions"),
+            items: actions.filter((item) => !recent.includes(item)),
+          },
+          {
+            label: t("commandPalette.groupNavigation"),
+            items: pagesOnHome.filter((item) => !recent.includes(item)),
+          },
+        ];
+  const visible = groups.flatMap((group) => group.items);
+  const activeId = visible.find((item) => item.id === selected)?.id ?? visible[0]?.id ?? "";
+  function searchNotice() {
+    if (picking) return results.length ? null : t("commandPalette.noResults");
+    if (privacyMode) return results.length ? null : t("commandPalette.privateResults");
+    if (portfolio === null) return t("commandPalette.unavailable");
+    if (results.length) return null;
+    return portfolio === undefined ? t("common.loading") : t("commandPalette.noResults");
+  }
+  const status = query && searchNotice();
+
+  function select(item: Entry) {
+    if (item.action) {
+      item.run();
+      return;
+    }
+    const id = picking || item.id;
+    if (
+      !privacyMode &&
+      (homeEntries.some((entry) => entry.id === id) || /^(account|holding)-/.test(id))
+    ) {
+      saveRecent([id, ...recentIds.filter((value) => value !== id)]);
+    }
+    onViewChange(null);
+    item.run();
+  }
+
+  const shortcuts = [
+    [t("commandPalette.openPalette"), modifier + "K"],
+    [t("nav.keyboardShortcuts"), "?"],
+    [t("commandPalette.navigateTabs"), "1–8"],
+    [t("commandPalette.goToShortcut"), t("commandPalette.goSequence")],
+    [t("commandPalette.createNew"), "N"],
+    [t("commandPalette.addItem"), "I"],
+    [t("commandPalette.removeSelected"), "Shift + Delete"],
+    ...[...actions, ...utilities]
+      .filter((item) => item.shortcut && item.shortcut.length > 1)
+      .map((item) => [item.label, item.shortcut]),
+  ];
 
   return (
-    <CommandDialog open={open} onOpenChange={onOpenChange} className="top-[22%] translate-y-0">
-      <CommandInput placeholder={t("commandPalette.placeholder")} />
-      <CommandList className="max-h-[70vh]">
-        <CommandEmpty>{t("commandPalette.noResults")}</CommandEmpty>
-        <CommandGroup heading={t("commandPalette.groupShortcuts")}>
-          <CommandItem value={`shortcut ${paletteShortcut} open command palette`}>
-            {t("commandPalette.openPalette")}
-            <CommandShortcut>{paletteShortcut}</CommandShortcut>
-          </CommandItem>
-          <CommandItem value="shortcut ? open shortcuts help">
-            {t("commandPalette.openPalette")}
-            <CommandShortcut>?</CommandShortcut>
-          </CommandItem>
-          <CommandItem value={`shortcut 1 2 3 4 5 6 7 8 navigation`}>
-            {t("commandPalette.navigateTabs")}
-            <CommandShortcut>1-8</CommandShortcut>
-          </CommandItem>
-          <CommandItem value={`shortcut ${goShortcut} go to`}>
-            {t("commandPalette.goToShortcut")}
-            <CommandShortcut>{goShortcut}</CommandShortcut>
-          </CommandItem>
-        </CommandGroup>
-        <CommandGroup heading={t("commandPalette.groupNavigation")}>
-          {navItems.map((item) => {
-            const Icon = item.icon;
-            return (
-              <CommandItem
-                key={item.href}
-                onSelect={() => {
-                  onNavigate(item.href);
-                  onOpenChange(false);
-                }}
+    <Dialog
+      open
+      onOpenChange={(open, details) => {
+        if (!open && picking && !help && details.reason === "escape-key") {
+          details.cancel();
+          back();
+        } else if (!open) onViewChange(null);
+      }}
+    >
+      <DialogContent
+        showCloseButton={false}
+        className="top-[16dvh] flex max-h-[min(68dvh,41rem)] translate-y-0 flex-col gap-0 overflow-hidden p-0 transition-none md:max-w-[35rem] lg:max-w-[38rem] xl:max-w-[42rem] 2xl:max-w-[45rem]"
+        onKeyDown={(event) => {
+          if (event.nativeEvent.isComposing) return;
+          if (
+            !help &&
+            !query &&
+            !picking &&
+            event.shiftKey &&
+            event.key === "Delete" &&
+            recent.some((item) => item.id === activeId)
+          ) {
+            event.preventDefault();
+            removeRecent(activeId);
+          } else if (event.key === "?" && !event.metaKey && !event.ctrlKey && !event.altKey) {
+            event.preventDefault();
+            onViewChange(help ? "search" : "shortcuts");
+          } else if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+            event.preventDefault();
+            onViewChange(help ? "search" : null);
+          }
+        }}
+      >
+        {help ? (
+          <>
+            <div className="flex h-13 shrink-0 items-center gap-2 border-b px-3">
+              <button
+                type="button"
+                autoFocus
+                aria-label={t("common.back")}
+                onClick={() => onViewChange("search")}
+                className="grid size-8 place-items-center rounded-md hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
               >
-                <Icon className="mr-2 h-4 w-4" />
-                {item.label}
-                <CommandShortcut>{item.kbd}</CommandShortcut>
-              </CommandItem>
-            );
-          })}
-          <CommandItem
-            onSelect={() => {
-              onNavigate("/changelog");
-              onOpenChange(false);
-            }}
+                <ArrowLeft className="size-4" aria-hidden />
+              </button>
+              <DialogTitle className="text-sm">{t("nav.keyboardShortcuts")}</DialogTitle>
+            </div>
+            <dl
+              tabIndex={0}
+              className="min-h-0 overflow-y-auto overscroll-contain px-5 py-2 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+            >
+              {shortcuts.map(([label, key]) => (
+                <div key={label} className="flex min-h-10 items-center justify-between gap-4">
+                  <dt>{label}</dt>
+                  <dd className="shrink-0 text-muted-foreground">
+                    <Key>{key}</Key>
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          </>
+        ) : picking ? (
+          <div className="flex h-12 shrink-0 items-center gap-2 border-b px-3">
+            <button
+              type="button"
+              aria-label={t("common.back")}
+              onClick={back}
+              className="grid size-8 place-items-center rounded-md hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <ArrowLeft className="size-4" aria-hidden />
+            </button>
+            <DialogTitle className="text-sm">{t(`quickActions.${picking}`)}</DialogTitle>
+          </div>
+        ) : (
+          <DialogTitle className="sr-only">{t("commandPalette.title")}</DialogTitle>
+        )}
+        {/* Keep cmdk mounted so returning from help preserves the filter and active option. */}
+        <Command
+          label={t("commandPalette.title")}
+          shouldFilter={false}
+          value={activeId}
+          onValueChange={setSelected}
+          className={help ? "hidden" : "h-auto min-h-0 p-0"}
+        >
+          <div className="flex h-13 shrink-0 items-center gap-3 border-b px-4">
+            <Search aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+            <CommandPrimitive.Input
+              ref={input}
+              className="h-full min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-muted-foreground"
+              value={inputValue}
+              onValueChange={(next) => {
+                setInputValue(next);
+                setSelected("");
+              }}
+              placeholder={
+                picking
+                  ? t("commandPalette.searchAccounts")
+                  : privacyMode
+                    ? t("commandPalette.placeholder")
+                    : t("commandPalette.portfolioPlaceholder")
+              }
+            />
+          </div>
+          <CommandList className="max-h-none min-h-0 overscroll-contain p-1 [&_[cmdk-item][aria-selected=true]]:bg-foreground/10">
+            {status && (
+              <div role="status" className="px-4 py-4 text-sm text-muted-foreground">
+                {status}
+              </div>
+            )}
+            {groups.map(
+              ({ label, items, isRecent }) =>
+                items.length > 0 && (
+                  <CommandGroup
+                    key={label}
+                    heading={label}
+                    className="relative **:[[cmdk-group-heading]]:font-semibold before:mx-2 before:mb-1 before:hidden before:h-px before:bg-border/70 [[cmdk-group]:not([hidden])~&]:before:block"
+                  >
+                    {isRecent && (
+                      <button
+                        type="button"
+                        className="absolute top-1 right-3 h-7 px-1 text-xs text-muted-foreground hover:text-foreground focus-visible:underline"
+                        onKeyDown={stopCommandSelection}
+                        onClick={() => removeRecent()}
+                      >
+                        {t("commandPalette.clearRecent")}
+                      </button>
+                    )}
+                    {items.map((item) => (
+                      <PaletteRow
+                        key={item.id}
+                        item={item}
+                        query={query}
+                        onSelect={select}
+                        onRemove={isRecent ? removeRecent : undefined}
+                      />
+                    ))}
+                  </CommandGroup>
+                ),
+            )}
+          </CommandList>
+        </Command>
+        <div className="flex h-11 shrink-0 items-center gap-4 border-t bg-muted/20 px-4 text-xs text-muted-foreground">
+          {!help && (
+            <>
+              <span className="flex items-center gap-1.5">
+                <Key>
+                  <ArrowUp className="size-3" />
+                  <ArrowDown className="size-3" />
+                </Key>
+                {t("commandPalette.navigate")}
+              </span>
+              <span className="flex items-center gap-1.5">
+                <Key>
+                  <CornerDownLeft className="size-3" />
+                </Key>
+                {t("commandPalette.select")}
+              </span>
+            </>
+          )}
+          <button
+            type="button"
+            className="flex h-8 items-center gap-1.5 rounded-sm hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+            onClick={() => (picking && !help ? back() : onViewChange(null))}
           >
-            <Sparkles className="mr-2 h-4 w-4" />
-            {t("nav.changelog")}
-          </CommandItem>
-        </CommandGroup>
-        <CommandGroup heading={t("commandPalette.groupActions")}>
-          <CommandItem
-            onSelect={() => {
-              onTogglePrivacy();
-              onOpenChange(false);
-            }}
+            <Key>Esc</Key>
+            {picking && !help ? t("common.back") : t("common.close")}
+          </button>
+          <button
+            type="button"
+            className="ml-auto flex h-8 items-center gap-1.5 rounded-sm hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+            onClick={() => onViewChange(help ? "search" : "shortcuts")}
           >
-            <Shield className="mr-2 h-4 w-4" />
-            {t("commandPalette.togglePrivacy")}
-            <CommandShortcut>{privacyShortcut}</CommandShortcut>
-          </CommandItem>
-          <CommandItem
-            onSelect={() => {
-              onToggleSidebar();
-              onOpenChange(false);
-            }}
-          >
-            <PanelLeftClose className="mr-2 h-4 w-4" />
-            {t("commandPalette.toggleSidebar")}
-            <CommandShortcut>{sidebarShortcut}</CommandShortcut>
-          </CommandItem>
-          <CommandItem
-            onSelect={() => {
-              onRefreshPrices();
-              onOpenChange(false);
-            }}
-          >
-            <RefreshCw className="mr-2 h-4 w-4" />
-            {t("commandPalette.refreshPrices")}
-            <CommandShortcut>{refreshShortcut}</CommandShortcut>
-          </CommandItem>
-          <CommandItem
-            onSelect={() => {
-              onCreateNew();
-              onOpenChange(false);
-            }}
-          >
-            <Plus className="mr-2 h-4 w-4" />
-            {t("commandPalette.createNew")}
-            <CommandShortcut>N</CommandShortcut>
-          </CommandItem>
-          <CommandItem
-            onSelect={() => {
-              onAddItem();
-              onOpenChange(false);
-            }}
-          >
-            <Plus className="mr-2 h-4 w-4" />
-            {t("commandPalette.addItem")}
-            <CommandShortcut>I</CommandShortcut>
-          </CommandItem>
-          <CommandItem
-            onSelect={() => {
-              onOpenChange(false);
-              signOut({ callbackUrl: "/login" });
-            }}
-          >
-            <LogOut className="mr-2 h-4 w-4" />
-            {t("commandPalette.signOut")}
-          </CommandItem>
-        </CommandGroup>
-      </CommandList>
-    </CommandDialog>
+            <Key>?</Key>
+            {help ? t("commandPalette.title") : t("commandPalette.groupShortcuts")}
+          </button>
+        </div>
+      </DialogContent>
+    </Dialog>
   );
 }

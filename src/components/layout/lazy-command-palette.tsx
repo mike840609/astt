@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, useTransition } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState, useTransition } from "react";
+import type { SearchAccount } from "@/components/dashboard/quick-accounts";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { usePrivacyMode } from "./privacy-mode-context";
@@ -24,10 +25,12 @@ const NAV_HREFS = [
   "/settings",
 ] as const;
 
-export function LazyCommandPalette() {
+export type PaletteData = { accounts: Promise<SearchAccount[]>; userId: string };
+
+export function LazyCommandPalette({ accounts, userId }: PaletteData) {
   const router = useRouter();
   const { togglePrivacyMode } = usePrivacyMode();
-  const [open, setOpen] = useState(false);
+  const [view, setView] = useState<"search" | "shortcuts" | null>(null);
   const [, startTransition] = useTransition();
   const pendingGoTo = useRef(false);
   const goToTimeoutRef = useRef<number | null>(null);
@@ -63,7 +66,7 @@ export function LazyCommandPalette() {
     };
 
     const onKeyDown = (event: KeyboardEvent) => {
-      if (!window.matchMedia("(min-width: 768px)").matches) return;
+      if (view || !window.matchMedia("(min-width: 768px)").matches) return;
 
       const target = event.target as HTMLElement | null;
       if (target?.closest("input,textarea,[contenteditable=true]")) return;
@@ -72,7 +75,7 @@ export function LazyCommandPalette() {
 
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
         event.preventDefault();
-        setOpen((value) => !value);
+        setView("search");
         return;
       }
 
@@ -95,12 +98,14 @@ export function LazyCommandPalette() {
       }
 
       if (event.key === "?") {
-        setOpen((value) => !value);
+        event.preventDefault();
+        setView("shortcuts");
         return;
       }
 
       if (
         event.key.toLowerCase() === "n" &&
+        !pendingGoTo.current &&
         !event.metaKey &&
         !event.ctrlKey &&
         !event.shiftKey &&
@@ -125,7 +130,6 @@ export function LazyCommandPalette() {
         const href = NAV_HREFS[Number(event.key) - 1];
         if (href) {
           navigateTo(href);
-          setOpen(false);
         }
         return;
       }
@@ -153,7 +157,6 @@ export function LazyCommandPalette() {
                           : null;
         if (href) {
           navigateTo(href);
-          setOpen(false);
         }
         return;
       }
@@ -168,7 +171,10 @@ export function LazyCommandPalette() {
       }
     };
 
-    const onOpen = () => setOpen(true);
+    const onOpen = (event: Event) =>
+      setView(
+        event instanceof CustomEvent && event.detail === "shortcuts" ? "shortcuts" : "search",
+      );
 
     window.addEventListener("keydown", onKeyDown);
     window.addEventListener("command-palette:open", onOpen);
@@ -178,6 +184,7 @@ export function LazyCommandPalette() {
       clearGoTo();
     };
   }, [
+    view,
     navigateTo,
     togglePrivacyMode,
     triggerAddItem,
@@ -186,16 +193,18 @@ export function LazyCommandPalette() {
     toggleSidebar,
   ]);
 
-  return open ? (
-    <DesktopCommandPaletteDialog
-      open={open}
-      onOpenChange={setOpen}
-      onNavigate={navigateTo}
-      onTogglePrivacy={togglePrivacyMode}
-      onToggleSidebar={toggleSidebar}
-      onRefreshPrices={triggerRefresh}
-      onCreateNew={triggerNewItem}
-      onAddItem={triggerAddItem}
-    />
+  return view ? (
+    <Suspense fallback={null}>
+      <DesktopCommandPaletteDialog
+        accounts={accounts}
+        userId={userId}
+        view={view}
+        onViewChange={setView}
+        onNavigate={navigateTo}
+        onTogglePrivacy={togglePrivacyMode}
+        onToggleSidebar={toggleSidebar}
+        onRefreshPrices={triggerRefresh}
+      />
+    </Suspense>
   ) : null;
 }

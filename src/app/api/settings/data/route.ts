@@ -321,14 +321,15 @@ export const GET = withAuth(
         return failure("Export backup is too large", 413);
       }
 
-      // The download remains a JSON file after the browser decodes this standard
-      // content encoding. Its wire representation stays below Vercel's function
-      // limit, and the settings UI uploads it with the same gzip transport.
+      // The gzip is the payload, not a Content-Encoding: Next (16.5+) drops that
+      // header from route handler responses and its `compress` step then gzips
+      // the body again. application/gzip is never recompressed, the wire stays
+      // below Vercel's function limit, and the settings UI decompresses it into
+      // the .json file it saves, mirroring the gzip upload used for import.
       return new NextResponse(compressed, {
         headers: {
-          "Content-Encoding": "gzip",
-          "Content-Type": "application/json",
-          "Content-Disposition": `attachment; filename="${backupFilename()}"`,
+          "Content-Type": "application/gzip",
+          "Content-Disposition": `attachment; filename="${backupFilename()}.gz"`,
         },
       });
     } catch (error) {

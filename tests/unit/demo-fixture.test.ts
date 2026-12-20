@@ -101,7 +101,7 @@ describe("public Demo fixture", () => {
     });
     // A createdAt of "now" on every snapshot moves the contribution floor to now and
     // books all fixture deposits as market gains (#841).
-    const cronInstant = (date: Date) => date.getTime() - 150 * 60 * 1000;
+    const cronInstant = (date: Date) => date.getTime() - 120 * 60 * 1000;
     for (const snapshot of prepared.snapshots) {
       expect(new Date(snapshot.createdAt!).getTime()).toBe(
         Math.min(cronInstant(new Date(snapshot.date)), today.getTime()),

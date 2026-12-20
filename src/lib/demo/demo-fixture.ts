@@ -284,13 +284,14 @@ export function instantiateDemoFixture(
     note: snapshot.note ?? null,
     // demo-data.json snapshots have no createdAt; instantiatedAt would move the
     // analysis contribution floor to "now" and book every deposit as a gain
-    // (#841). Use the cron's write time for that day (snapshotCronInstant in
-    // app-day.ts, inlined so seed-demo.mjs can load this file without path
-    // aliases), never later than now.
+    // (#841). Use 06:00 Taipei of that day, just after the cron writes it
+    // (snapshotCronInstant in app-day.ts, inlined because seed-demo.mjs loads
+    // this file without path aliases or extensionless imports), never later
+    // than now.
     createdAt: snapshot.createdAt
       ? new Date(snapshot.createdAt)
       : new Date(
-          Math.min(new Date(snapshot.date).getTime() - 150 * 60 * 1000, instantiatedAt.getTime()),
+          Math.min(new Date(snapshot.date).getTime() - 120 * 60 * 1000, instantiatedAt.getTime()),
         ),
   }));
 

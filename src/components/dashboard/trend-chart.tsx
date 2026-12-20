@@ -11,6 +11,7 @@ import {
   Area,
   AreaChart,
   Line,
+  ReferenceDot,
   Customized,
   useActiveTooltipCoordinate,
   useActiveTooltipDataPoints,
@@ -37,6 +38,7 @@ import {
   findChartPoint,
   rangeCutoff,
   trendChartData,
+  trendPeriodChange,
   trendWindow,
 } from "@/components/dashboard/trend-chart-utils";
 
@@ -130,7 +132,8 @@ function TrendTooltip({
           key={i}
           label={entry.name}
           value={formatValue(entry.value)}
-          indicatorColor={entry.color || entry.stroke}
+          // The Area stroke can be a gradient url(); the series is always primary.
+          indicatorColor="var(--primary)"
         />
       ))}
     </ChartTooltipContainer>
@@ -232,8 +235,11 @@ export function TrendChart({
     [privacyMode, isPercentMode],
   );
 
+  // Dashboard only: today's business day, so future-dated snapshots never plot after "now".
+  const todayKey = live ? taiwanCalendarDay(new Date()).toISOString().slice(0, 10) : undefined;
   const filtered = useMemo(() => {
-    if (hideRangeFilter || selectedRange.days === Infinity) return snapshots;
+    const past = todayKey ? snapshots.filter((s) => s.date <= todayKey) : snapshots;
+    if (hideRangeFilter || selectedRange.days === Infinity) return past;
     // Cut on the same business day the snapshots are stamped with. A cutoff
     // built from the viewer's clock lands mid-day against UTC-midnight dates:
     // YTD dropped Jan 1 for anyone west of UTC, and 1M floated between 30 and 31
@@ -244,8 +250,8 @@ export function TrendChart({
     const today = taiwanCalendarDay(new Date());
     const cutoff = rangeCutoff(selectedRange, today, Boolean(live));
     // Dashboard (live) ranges open on the same baseline as its period changes.
-    return trendWindow(snapshots, cutoff, Boolean(live));
-  }, [snapshots, selectedRange, hideRangeFilter, live]);
+    return trendWindow(past, cutoff, Boolean(live));
+  }, [snapshots, selectedRange, hideRangeFilter, live, todayKey]);
 
   // The window always ends on today's business day, so the live balance is the
   // range's true endpoint. Skip it when it matches the last snapshot to the cent.
@@ -307,14 +313,12 @@ export function TrendChart({
     );
   };
 
-  const periodChange = useMemo(() => {
-    if (series.length < 2) return null;
-    const first = series[0].netWorth;
-    const last = series[series.length - 1].netWorth;
-    const delta = last - first;
-    const pct = first !== 0 ? (delta / Math.abs(first)) * 100 : null;
-    return { delta, pct };
-  }, [series]);
+  const periodChange = useMemo(
+    () => trendPeriodChange(filtered, live?.netWorth, todayKey),
+    [filtered, live?.netWorth, todayKey],
+  );
+  // Same precision as the period-changes card: cents only under $1.
+  const badgeAmount = { maxDecimals: Math.abs(periodChange?.delta ?? 0) < 1 ? 2 : 0 };
 
   // Fit the Y-axis to the visible range (with breathing room) instead of
   // anchoring at zero. Net-worth series rarely approach zero, so a 0-based
@@ -353,7 +357,7 @@ export function TrendChart({
               aria-label={
                 privacyMode
                   ? undefined
-                  : `${t("seriesChange")}: ${periodChange.delta >= 0 ? "+" : ""}${formatCurrency(periodChange.delta, baseCurrency)}${periodChange.pct !== null ? ` (${periodChange.delta >= 0 ? "+" : ""}${periodChange.pct.toFixed(1)}%)` : ""}`
+                  : `${t("seriesChange")}: ${periodChange.delta >= 0 ? "+" : ""}${formatCurrency(periodChange.delta, baseCurrency, badgeAmount)}${periodChange.pct !== null ? ` (${periodChange.delta >= 0 ? "+" : ""}${periodChange.pct.toFixed(1)}%)` : ""}`
               }
               aria-hidden={privacyMode || undefined}
               className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-semibold tabular-nums ${
@@ -367,7 +371,7 @@ export function TrendChart({
               ) : (
                 <>
                   {periodChange.delta >= 0 ? "+" : ""}
-                  {formatCurrency(periodChange.delta, baseCurrency)}
+                  {formatCurrency(periodChange.delta, baseCurrency, badgeAmount)}
                   {periodChange.pct !== null && (
                     <span className="text-[11px]">
                       ({periodChange.delta >= 0 ? "+" : ""}
@@ -492,22 +496,19 @@ export function TrendChart({
                       strokeDasharray="4 4"
                       tooltipType="none"
                       isAnimationActive={false}
-                      dot={(props: { cx?: number; cy?: number; index?: number }) =>
-                        props.index === chartData.length - 1 ? (
-                          <circle
-                            key="live-dot"
-                            cx={props.cx}
-                            cy={props.cy}
-                            r={3.5}
-                            fill="var(--card)"
-                            stroke="var(--primary)"
-                            strokeWidth={2}
-                          />
-                        ) : (
-                          <g key={`live-dot-${props.index}`} />
-                        )
-                      }
+                      dot={false}
                       activeDot={false}
+                    />
+                  )}
+                  {hasLive && (
+                    // One node for the live endpoint instead of a dot callback per point.
+                    <ReferenceDot
+                      x={LIVE_DATE}
+                      y={chartData.at(-1)?.liveSegment}
+                      r={3.5}
+                      fill="var(--card)"
+                      stroke="var(--primary)"
+                      strokeWidth={2}
                     />
                   )}
                 </AreaChart>

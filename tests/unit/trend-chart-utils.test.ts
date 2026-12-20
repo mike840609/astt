@@ -5,6 +5,7 @@ import {
   findChartPoint,
   rangeCutoff,
   trendChartData,
+  trendPeriodChange,
   trendWindow,
 } from "@/components/dashboard/trend-chart-utils";
 
@@ -125,5 +126,37 @@ describe("rangeCutoff", () => {
     expect(iso(rangeCutoff(range("1Y"), day("2024-10-01"), false))).toBe("2023-10-03");
     expect(iso(rangeCutoff(range("3M"), day("2024-10-01"), true))).toBe("2024-07-04");
     expect(iso(rangeCutoff(range("YTD"), day("2024-10-01"), true))).toBe("2024-01-01");
+  });
+});
+
+describe("trendPeriodChange", () => {
+  const snap = (date: string, netWorth: number) => ({ date, netWorth });
+
+  it("rounds the delta to cents before the percent, like periodChanges", () => {
+    expect(trendPeriodChange([snap("2026-01-01", 1)], 1.006, "2026-02-01")).toEqual({
+      delta: 0.01,
+      pct: 1,
+    });
+  });
+
+  it("ends at the live balance even when it is within a cent of the last snapshot", () => {
+    const change = trendPeriodChange(
+      [snap("2026-01-01", 100), snap("2026-02-01", 100.499)],
+      100.501,
+      "2026-02-01",
+    );
+    expect(change?.delta).toBe(0.5);
+  });
+
+  it("has no change when the only opening snapshot is today's (new user)", () => {
+    expect(trendPeriodChange([snap("2026-02-01", 100)], 120, "2026-02-01")).toBeNull();
+  });
+
+  it("keeps History's last-snapshot endpoint without a live balance", () => {
+    expect(trendPeriodChange([snap("2026-01-01", 100), snap("2026-02-01", 110)])).toEqual({
+      delta: 10,
+      pct: 10,
+    });
+    expect(trendPeriodChange([snap("2026-01-01", 100)])).toBeNull();
   });
 });

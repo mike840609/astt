@@ -93,3 +93,26 @@ export function rangeCutoff(range: TrendRange, today: Date, calendarYear: boolea
   }
   return new Date(today.getTime() - (range.days - 1) * DAY_MS);
 }
+
+/** Round half away from zero to cents, like periodChanges' toDecimalPlaces(2). */
+function toCents(value: number): number {
+  return (Math.sign(value) * Math.round((Math.abs(value) + Number.EPSILON) * 100)) / 100;
+}
+
+/**
+ * Change shown on the range badge. The end is the live balance when given,
+ * whether or not the dashed segment is drawn. With `today` (dashboard), an
+ * opening snapshot from today or later is no prior balance, as in periodChanges.
+ */
+export function trendPeriodChange(
+  series: readonly { date: string; netWorth: number }[],
+  liveNetWorth?: number,
+  today?: string,
+): { delta: number; pct: number | null } | null {
+  const opening = series[0];
+  if (!opening) return null;
+  if (today !== undefined && opening.date >= today) return null;
+  if (liveNetWorth === undefined && series.length < 2) return null;
+  const delta = toCents((liveNetWorth ?? series[series.length - 1].netWorth) - opening.netWorth);
+  return { delta, pct: opening.netWorth === 0 ? null : (delta / Math.abs(opening.netWorth)) * 100 };
+}

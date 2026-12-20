@@ -55,7 +55,9 @@ export function GoalsMilestoneCard({
         ) : (
           <div className="space-y-2 lg:space-y-3">
             <div className="flex items-center gap-2 min-w-0">
-              {featured.isCompleted && <CheckCircle2 className="h-4 w-4 text-primary shrink-0" />}
+              {featured.isCompleted && !privacyMode && (
+                <CheckCircle2 className="h-4 w-4 text-primary shrink-0" />
+              )}
               <p className="font-medium text-sm truncate">{featured.goal.name}</p>
               <span className="text-xs text-muted-foreground shrink-0 lg:ml-auto lg:text-sm lg:font-semibold lg:tabular-nums lg:text-foreground">
                 {privacyMode ? HIDDEN : `${progressClamped.toFixed(0)}%`}

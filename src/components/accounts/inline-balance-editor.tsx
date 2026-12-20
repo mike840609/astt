@@ -120,6 +120,8 @@ export function InlineBalanceEditor({
           aria-label={t("accountDetail.labelOccurredOn")}
           value={occurredOn}
           onChange={(e) => setOccurredOn(e.target.value)}
+          min="1970-01-01"
+          max={new Date().toLocaleDateString("sv")}
           className="h-11 md:h-8 text-sm"
         />
         <Input

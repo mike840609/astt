@@ -499,6 +499,8 @@ export function TransactionHistory({
             type="date"
             value={editOccurredOn}
             onChange={(e) => setEditOccurredOn(e.target.value)}
+            min="1970-01-01"
+            max={new Date().toLocaleDateString("sv")}
             className="min-h-11 md:min-h-8"
           />
           {isBackdated(editOccurredOn) && (

@@ -1141,3 +1141,25 @@ describe("account name validation", () => {
     expect(result.success && result.data.name).toBe("Chase");
   });
 });
+
+describe("cash occurrenceDate bounds", () => {
+  const parse = (occurrenceDate: string) =>
+    createCashTransactionSchema.safeParse({ type: "DEPOSIT", amount: 50, occurrenceDate }).success;
+  const day = (offset: number) =>
+    new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
+
+  it("accepts today and the next UTC day, rejects later dates and pre-1970", () => {
+    expect(parse(day(0))).toBe(true);
+    expect(parse(day(1))).toBe(true);
+    expect(parse(day(2))).toBe(false);
+    expect(parse("2999-03-01")).toBe(false);
+    expect(parse("1900-01-01")).toBe(false);
+    expect(parse("1970-01-01")).toBe(true);
+  });
+
+  it("applies to edits", () => {
+    expect(updateCashTransactionSchema.safeParse({ occurrenceDate: "2999-03-01" }).success).toBe(
+      false,
+    );
+  });
+});

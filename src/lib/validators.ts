@@ -214,7 +214,14 @@ const cashNoteField = z.string().max(500).optional().nullable();
 // column. Optional: when omitted the analysis pipeline falls back to
 // `createdAt` (see #500). Nullable on update so an edit can clear a
 // backdate and restore the createdAt fallback.
-const cashOccurrenceDateField = z.iso.date("Must be a valid YYYY-MM-DD date");
+// Bounded to 1970 .. tomorrow in UTC, the latest calendar day anywhere on Earth (UTC+14).
+const cashOccurrenceDateField = z.iso
+  .date("Must be a valid YYYY-MM-DD date")
+  .refine((d) => d >= "1970-01-01", "Date is too far in the past")
+  .refine(
+    (d) => d <= new Date(Date.now() + 86_400_000).toISOString().slice(0, 10),
+    "Date cannot be in the future",
+  );
 
 export const createCashTransactionSchema = z.discriminatedUnion("type", [
   z.object({

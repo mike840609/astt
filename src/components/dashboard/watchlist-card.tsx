@@ -135,7 +135,10 @@ export function WatchlistCard({ stocks }: { stocks: SerializedTrackedStock[] }) 
       <CardHeader className="pb-2">
         <div className="flex items-center justify-between gap-3">
           <div className="flex min-w-0 items-center gap-2">
-            <ChartCandlestick className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+            <ChartCandlestick
+              className="size-4 shrink-0 text-primary lg:text-muted-foreground lg:stroke-[1.75]"
+              aria-hidden="true"
+            />
             <CardTitle className="truncate">{t("title")}</CardTitle>
           </div>
           {/* Mobile keeps the watchlist in the Plan hub (/goals). Linking there

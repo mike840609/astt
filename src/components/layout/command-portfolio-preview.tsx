@@ -8,7 +8,9 @@ import type { CommandPreviews } from "@/lib/services/command-preview-service";
 export function CommandPortfolioPreview({
   item,
   previews,
+  retry,
 }: {
+  retry: React.ReactNode;
   item: SearchItem;
   previews: CommandPreviews | null | undefined;
 }) {
@@ -88,9 +90,10 @@ export function CommandPortfolioPreview({
           </dl>
         </>
       ) : (
-        <p className="mt-5 text-sm text-muted-foreground">
-          {previews === undefined ? t("loadingPreview") : t("previewUnavailable")}
-        </p>
+        <div className="mt-5 flex flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground">
+          <span>{previews === undefined ? t("loadingPreview") : t("previewUnavailable")}</span>
+          {retry}
+        </div>
       )}
     </section>
   );

@@ -259,6 +259,7 @@
     "refreshCooldown": "請稍候 {seconds} 秒後再重新整理"
   },
   "quickActions": {
+    "transactions": "查看交易紀錄",
     "search": "搜尋帳戶、持倉或操作…",
     "actions": "快速操作",
     "choose": "選擇帳戶",

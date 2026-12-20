@@ -259,6 +259,7 @@
     "refreshCooldown": "Please wait {seconds}s before refreshing"
   },
   "quickActions": {
+    "transactions": "View transactions",
     "search": "Search accounts, holdings or actions…",
     "actions": "Quick actions",
     "choose": "Choose account",

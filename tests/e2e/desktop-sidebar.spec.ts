@@ -179,3 +179,54 @@ test("desktop command palette keeps shortcuts separate and respects privacy for 
   await expect(dialog).toBeHidden();
   await expect(search).toBeFocused();
 });
+
+test("desktop portfolio search distinguishes destinations and stays local while typing", async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== "chromium");
+  let requests = 0;
+  await page.route("**/api/command-search", (route) => {
+    requests++;
+    return route.fulfill({
+      json: {
+        data: {
+          accounts: [
+            {
+              id: "a1",
+              name: "Brokerage",
+              currency: "USD",
+              holdings: [{ id: "h1", symbol: "AAPL", name: "Apple Inc." }],
+            },
+          ],
+          stocks: [{ id: "s1", symbol: "AAPL", name: "Apple Inc." }],
+          goals: [],
+        },
+      },
+    });
+  });
+  await page.goto("/");
+  const open = page.getByRole("button", { name: "Open command palette" });
+  await open.click();
+  const dialog = page.getByRole("dialog");
+  const input = dialog.getByRole("combobox");
+  const options = dialog.getByRole("option");
+  await input.fill("蘋果");
+  await expect(options).toHaveCount(2);
+  await expect(options.first()).toContainText("Brokerage");
+  await page.keyboard.press("ArrowDown");
+  await expect(options.last()).toHaveAttribute("aria-selected", "true");
+  await expect(options.last()).toContainText("Watchlist");
+  await input.fill("aapl");
+  await expect(options.first()).toHaveAttribute("aria-selected", "true");
+  await expect(options.first().locator("mark")).toHaveText("AAPL");
+  await input.fill("USD");
+  await expect(options).toHaveCount(1);
+  await input.fill("Toggle privacy mode");
+  await page.keyboard.press("Enter");
+  await expect(dialog).toBeHidden();
+  await open.click();
+  await input.fill("AAPL");
+  await expect(options).toHaveCount(0);
+  await expect(dialog.getByRole("status")).toContainText("privacy mode");
+  expect(requests).toBe(1);
+});

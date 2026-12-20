@@ -1,0 +1,77 @@
+import { describe, expect, it } from "vitest";
+import { portfolioDestinations, rankMatches, type SearchItem } from "@/lib/command-search";
+
+const items = portfolioDestinations({
+  accounts: [
+    {
+      id: "1",
+      name: "Yuanta",
+      currency: "TWD",
+      holdings: [
+        { id: "h1", name: "Taiwan Semiconductor", symbol: "2330.TW" },
+        { id: "h2", name: "Apple Inc.", symbol: "AAPL" },
+      ],
+    },
+    {
+      id: "2",
+      name: "Brokerage",
+      currency: "USD",
+      holdings: [{ id: "h3", name: "Apple Inc.", symbol: "AAPL" }],
+    },
+  ],
+  stocks: [{ id: "w1", name: "Apple Inc.", symbol: "AAPL" }],
+  goals: [{ id: "g1", name: "Retirement" }],
+});
+const ids = (query: string, entries: SearchItem[] = items) =>
+  rankMatches(entries, query).map((entry) => entry.id);
+
+describe("desktop command search", () => {
+  it("orders exact symbols, exact names, prefixes, substrings and conservative typos", () => {
+    expect(
+      ids("saldo", [
+        { id: "typo", label: "Salto" },
+        { id: "substring", label: "My Saldo" },
+        { id: "prefix", label: "Saldo account" },
+        { id: "name", label: "Saldo" },
+        { id: "ticker", symbol: "SALDO", label: "Fund" },
+      ]),
+    ).toEqual(["ticker", "name", "prefix", "substring", "typo"]);
+  });
+
+  it("keeps each holding and the watchlist destination distinct", () => {
+    const matches = rankMatches(items, " aapl ");
+    expect(matches.map((item) => item.href)).toEqual([
+      "/accounts/1?focus=holding-h2",
+      "/accounts/2?focus=holding-h3",
+      "/stocks?focus=stock-w1",
+    ]);
+    expect(matches.map((item) => item.context)).toEqual(["Yuanta", "Brokerage", undefined]);
+    for (const term of ["蘋果", "苹果", "Apple", "ＡＡＰＬ"])
+      expect(rankMatches(items, term)).toEqual(matches);
+  });
+
+  it("resolves aliases only to existing securities and matches accounts and goals", () => {
+    for (const term of ["台積電", "台积电", "tsmc", "2330", "2330.tw"])
+      expect(ids(term)).toEqual(["holding-h1"]);
+    expect(ids("輝達")).toEqual([]);
+    expect(ids("元大")).toEqual(["account-1"]);
+    expect(ids("usd")).toEqual(["account-2"]);
+    expect(rankMatches(items, "retire")[0].href).toBe("/goals?focus=goal-g1");
+  });
+
+  it("finds commands across locales without loose subsequence matches", () => {
+    const commands = [
+      { id: "holding", label: "新增持倉" },
+      { id: "account", label: "新增帳戶" },
+      { id: "/settings", label: "設定" },
+      { id: "/analysis", label: "Analysis" },
+      { id: "open", label: "Open command palette" },
+    ];
+    for (const term of ["add", "new", "新增"])
+      expect(ids(term, commands)).toEqual(["holding", "account"]);
+    expect(ids("分析", commands)).toEqual(["/analysis"]);
+    expect(ids("setings", commands)).toEqual(["/settings"]);
+    expect(ids("settigns", commands)).toEqual(["/settings"]);
+    for (const term of ["AAPL", "apl", " ", "[.*"]) expect(ids(term, commands)).toEqual([]);
+  });
+});

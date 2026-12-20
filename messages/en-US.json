@@ -24,6 +24,13 @@
   },
   "commandPalette": {
     "placeholder": "Search pages and actions…",
+    "portfolioPlaceholder": "Search accounts, symbols, goals, or commands…",
+    "results": "Results",
+    "account": "Account",
+    "holding": "Holding",
+    "goal": "Goal",
+    "unavailable": "Portfolio search is unavailable. Pages and actions are still available.",
+    "privateResults": "Portfolio results are hidden in privacy mode.",
     "noResults": "No results found.",
     "groupNavigation": "Navigation",
     "groupShortcuts": "Shortcuts",

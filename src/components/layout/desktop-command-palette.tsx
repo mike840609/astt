@@ -31,7 +31,6 @@ import {
 import { signOut } from "next-auth/react";
 import {
   Command,
-  CommandEmpty,
   CommandGroup,
   CommandItem,
   CommandList,
@@ -39,6 +38,12 @@ import {
 } from "@/components/ui/command";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { CLIENT_STORAGE_KEYS, writeClientStorage } from "@/lib/client-storage";
+import {
+  portfolioDestinations,
+  rankMatches,
+  type PortfolioIndex,
+  type SearchItem,
+} from "@/lib/command-search";
 import { usePrivacyMode } from "./privacy-mode-context";
 
 type View = "search" | "shortcuts";
@@ -52,9 +57,8 @@ interface DesktopCommandPaletteDialogProps {
   onRefreshPrices: () => void;
 }
 
-type Entry = {
-  id: string;
-  label: string;
+type Entry = SearchItem & {
+  category?: string;
   icon: LucideIcon;
   shortcut?: string;
   run: () => void;
@@ -76,6 +80,44 @@ function readRecent(): string[] {
     // Storage can be unavailable or contain invalid JSON.
   }
   return [];
+}
+
+function Highlight({ text, query }: { text: string; query: string }) {
+  if (!query) return text;
+  const start = text.toLowerCase().indexOf(query.toLowerCase());
+  if (start === -1) return text;
+  const end = start + query.length;
+  return (
+    <>
+      {text.slice(0, start)}
+      <mark className="bg-transparent font-semibold text-foreground">{text.slice(start, end)}</mark>
+      {text.slice(end)}
+    </>
+  );
+}
+
+function usePortfolioIndex(enabled: boolean) {
+  const [items, setItems] = useState<ReturnType<typeof portfolioDestinations> | null>();
+  useEffect(() => {
+    if (!enabled || items !== undefined) return;
+    const controller = new AbortController();
+    async function load() {
+      try {
+        const response = await fetch("/api/command-search", {
+          signal: controller.signal,
+          cache: "no-store",
+        });
+        if (!response.ok) throw new Error();
+        const { data }: { data: PortfolioIndex } = await response.json();
+        if (!controller.signal.aborted) setItems(portfolioDestinations(data));
+      } catch {
+        if (!controller.signal.aborted) setItems(null);
+      }
+    }
+    void load();
+    return () => controller.abort();
+  }, [enabled, items]);
+  return items;
 }
 
 function Key({ children }: { children: React.ReactNode }) {
@@ -102,6 +144,10 @@ export function DesktopCommandPaletteDialog({
   const [isMac] = useState(() => navigator.userAgent.includes("Mac"));
   const modifier = isMac ? "⌘" : "Ctrl+";
   const help = view === "shortcuts";
+  const [inputValue, setInputValue] = useState("");
+  const [selected, setSelected] = useState("");
+  const query = inputValue.trim();
+  const portfolio = usePortfolioIndex(!privacyMode && !help && query.length > 0);
   useEffect(() => {
     if (!help) input.current?.focus();
   }, [help]);
@@ -169,7 +215,7 @@ export function DesktopCommandPaletteDialog({
   const recent = privacyMode
     ? []
     : recentIds.flatMap((id) => entries.filter((item) => item.id === id));
-  const groups = [
+  const defaultGroups = [
     { label: t("commandPalette.recent"), items: recent.map((item) => ({ ...item, icon: Clock3 })) },
     { label: t("quickActions.actions"), items: actions.filter((item) => !recent.includes(item)) },
     {
@@ -178,9 +224,39 @@ export function DesktopCommandPaletteDialog({
     },
   ];
 
+  const signOutEntry: Entry = {
+    id: "logout",
+    label: t("commandPalette.signOut"),
+    icon: LogOut,
+    run: () => void signOut({ callbackUrl: "/login" }),
+  };
+  const kinds = {
+    account: { icon: Wallet, category: t("commandPalette.account") },
+    holding: { icon: TrendingUp, category: t("commandPalette.holding") },
+    stock: { icon: ChartCandlestick, category: t("nav.stocks") },
+    goal: { icon: Target, category: t("commandPalette.goal") },
+  };
+  const destinations = query && !privacyMode && portfolio ? portfolio : [];
+  const matches: Entry[] = rankMatches([...destinations, ...entries, signOutEntry], query).map(
+    (item) =>
+      "href" in item ? { ...item, ...kinds[item.kind], run: () => onNavigate(item.href) } : item,
+  );
+  const groups = query ? [{ label: t("commandPalette.results"), items: matches }] : defaultGroups;
+  const visible = query
+    ? matches
+    : [...defaultGroups.flatMap((group) => group.items), signOutEntry];
+  const activeId = visible.find((item) => item.id === selected)?.id ?? visible[0]?.id ?? "";
+  function searchNotice() {
+    if (privacyMode) return matches.length ? null : t("commandPalette.privateResults");
+    if (portfolio === null) return t("commandPalette.unavailable");
+    if (matches.length) return null;
+    return portfolio === undefined ? t("common.loading") : t("commandPalette.noResults");
+  }
+  const status = query && searchNotice();
+
   function select(item: Entry) {
-    if (!privacyMode && item.id !== "privacy") {
-      const ids = [item.id, ...recentIds.filter((id) => id !== item.id)];
+    if (!privacyMode && item.id !== "privacy" && entries.some((entry) => entry.id === item.id)) {
+      const ids = [item.id, ...recent.map((entry) => entry.id).filter((id) => id !== item.id)];
       writeClientStorage(localStorage, recentKey, JSON.stringify(ids.slice(0, recentLimit)));
     }
     onViewChange(null);
@@ -254,6 +330,9 @@ export function DesktopCommandPaletteDialog({
         {/* Keep cmdk mounted so returning from help preserves the filter and active option. */}
         <Command
           label={t("commandPalette.title")}
+          shouldFilter={false}
+          value={activeId}
+          onValueChange={setSelected}
           className={help ? "hidden" : "h-auto min-h-0 p-0"}
         >
           <div className="flex h-13 shrink-0 items-center gap-3 border-b px-4">
@@ -261,11 +340,24 @@ export function DesktopCommandPaletteDialog({
             <CommandPrimitive.Input
               ref={input}
               className="h-full min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-muted-foreground"
-              placeholder={t("commandPalette.placeholder")}
+              value={inputValue}
+              onValueChange={(next) => {
+                setInputValue(next);
+                setSelected("");
+              }}
+              placeholder={
+                privacyMode
+                  ? t("commandPalette.placeholder")
+                  : t("commandPalette.portfolioPlaceholder")
+              }
             />
           </div>
           <CommandList className="max-h-none min-h-0 overscroll-contain p-1 [&_[cmdk-item][aria-selected=true]]:bg-foreground/10">
-            <CommandEmpty>{t("commandPalette.noResults")}</CommandEmpty>
+            {status && (
+              <div role="status" className="px-4 py-4 text-sm text-muted-foreground">
+                {status}
+              </div>
+            )}
             {groups.map(
               ({ label, items }) =>
                 items.length > 0 && (
@@ -277,16 +369,43 @@ export function DesktopCommandPaletteDialog({
                     {items.map((item) => (
                       <CommandItem
                         key={item.id}
-                        value={item.label}
+                        value={item.id}
                         onSelect={() => select(item)}
-                        className="min-h-10 gap-3"
+                        className="min-h-10 gap-3 [&>svg:last-child]:hidden"
                       >
                         <item.icon
                           aria-hidden
                           className="size-4 text-muted-foreground"
                           strokeWidth={1.75}
                         />
-                        {item.label}
+                        {item.symbol && (
+                          <span
+                            className="max-w-1/3 shrink-0 truncate font-mono"
+                            title={item.symbol}
+                          >
+                            <Highlight text={item.symbol} query={query} />
+                          </span>
+                        )}
+                        <span
+                          className={item.symbol ? "truncate text-muted-foreground" : "truncate"}
+                          title={item.label}
+                        >
+                          <Highlight text={item.label} query={query} />
+                        </span>
+                        {item.detail && (
+                          <span className="text-xs text-muted-foreground">
+                            <Highlight text={item.detail} query={query} />
+                          </span>
+                        )}
+                        {item.category && (
+                          <span
+                            className="ml-auto max-w-[45%] shrink-0 truncate text-xs text-muted-foreground"
+                            title={item.context}
+                          >
+                            {item.category}
+                            {item.context && ` · ${item.context}`}
+                          </span>
+                        )}
                         {item.shortcut && (
                           <CommandShortcut className="tracking-normal">
                             <Key>{item.shortcut}</Key>
@@ -297,16 +416,16 @@ export function DesktopCommandPaletteDialog({
                   </CommandGroup>
                 ),
             )}
-            <CommandItem
-              className="mx-1 min-h-10 gap-3"
-              onSelect={() => {
-                onViewChange(null);
-                void signOut({ callbackUrl: "/login" });
-              }}
-            >
-              <LogOut className="size-4 text-muted-foreground" aria-hidden />
-              {t("commandPalette.signOut")}
-            </CommandItem>
+            {!query && (
+              <CommandItem
+                value={signOutEntry.id}
+                className="mx-1 min-h-10 gap-3"
+                onSelect={() => select(signOutEntry)}
+              >
+                <LogOut className="size-4 text-muted-foreground" aria-hidden />
+                {signOutEntry.label}
+              </CommandItem>
+            )}
           </CommandList>
         </Command>
         <div className="flex h-11 shrink-0 items-center gap-4 border-t bg-muted/20 px-4 text-xs text-muted-foreground">

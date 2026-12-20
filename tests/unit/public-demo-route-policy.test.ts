@@ -43,6 +43,7 @@ const expectedPolicies: Record<string, Record<string, DemoPolicy>> = {
   "src/app/api/accounts/reorder/route.ts": { PATCH: "allow" },
   "src/app/api/accounts/route.ts": { DELETE: "allow", GET: "allow", POST: "allow" },
   "src/app/api/analysis/series/route.ts": { GET: "allow" },
+  "src/app/api/command-search/route.ts": { GET: "allow" },
   "src/app/api/portfolio-events/route.ts": { GET: "allow" },
   "src/app/api/projections/route.ts": { GET: "allow" },
   "src/app/api/goals/[id]/route.ts": { DELETE: "allow", PATCH: "allow" },

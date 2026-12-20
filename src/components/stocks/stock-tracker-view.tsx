@@ -1,5 +1,7 @@
 "use client";
 
+import { useCommandTarget } from "@/hooks/use-command-target";
+
 import { UpcomingEvents } from "./upcoming-events";
 import { startTransition, useEffect, useMemo, useState, type CSSProperties } from "react";
 import { useLocale, useTranslations } from "next-intl";
@@ -481,10 +483,12 @@ function StockRow({
 
   return (
     <Card
+      id={`stock-${stock.id}`}
+      tabIndex={-1}
       size="sm"
       style={{ "--i": Math.min(index, STAGGER_CAP) } as CSSProperties}
       className={cn(
-        "overflow-visible transition-colors md:py-2 motion-safe:stagger-rise",
+        "focus:ring-2 focus:ring-ring overflow-visible transition-colors md:py-2 motion-safe:stagger-rise",
         hasDirection
           ? isGain
             ? "border-[var(--gain)]/35 bg-[var(--gain)]/5 hover:border-[var(--gain)]/60 hover:bg-[var(--gain)]/8"
@@ -646,6 +650,8 @@ function ReorderStockItem({ stock }: { stock: SerializedTrackedStock }) {
 
   return (
     <Reorder.Item
+      id={`stock-${stock.id}`}
+      tabIndex={-1}
       value={stock}
       dragListener={false}
       dragControls={dragControls}
@@ -654,7 +660,7 @@ function ReorderStockItem({ stock }: { stock: SerializedTrackedStock }) {
       whileDrag={{ scale: 1.01 }}
       transition={{ type: "spring", stiffness: 520, damping: 38, mass: 0.85 }}
       style={{ willChange: "transform" }}
-      className="flex items-center gap-3 rounded-lg border bg-card px-3 py-2.5"
+      className="focus:ring-2 focus:ring-ring flex items-center gap-3 rounded-lg border bg-card px-3 py-2.5"
     >
       <button
         type="button"
@@ -730,6 +736,7 @@ export function StockTrackerView({ stocks }: { stocks: SerializedTrackedStock[] 
   const t = useTranslations("stocks");
   const common = useTranslations("common");
   const router = useRouter();
+  useCommandTarget("stock");
   const [formOpen, setFormOpen] = useState(false);
   const [editingStock, setEditingStock] = useState<SerializedTrackedStock | null>(null);
   const [deletingStock, setDeletingStock] = useState<SerializedTrackedStock | null>(null);

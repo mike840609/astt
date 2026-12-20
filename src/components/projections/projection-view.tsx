@@ -317,21 +317,33 @@ export function ProjectionView({ projectionData, baseCurrency, hasAccounts }: Pr
     const horizonYear = fireYear != null ? fireYear + 3 : lastHistoricalYear + DEFAULT_HORIZON;
     const historicalYears = new Set(annualSnapshots.map((s) => s.year));
 
+    // The FIRE number is in today's dollars; in nominal terms it grows with inflation.
+    const target = (year: number) =>
+      fireNumber > 0
+        ? fireNumber * (1 + inflation / 100) ** (year - lastHistoricalYear)
+        : undefined;
+    // The projection starts from the live value (points[0]), so join the history there.
     const result: ChartPoint[] = annualSnapshots.map((s) => ({
       year: s.year,
       historical: s.netWorth,
-      projected: s.year === lastHistoricalYear ? s.netWorth : undefined,
-      projectedReal: s.year === lastHistoricalYear ? s.netWorth : undefined,
+      projected: s.year === lastHistoricalYear ? points[0].nominal : undefined,
+      projectedReal: s.year === lastHistoricalYear ? points[0].real : undefined,
+      target: target(s.year),
     }));
 
     for (const p of points) {
       if (historicalYears.has(p.year)) continue;
       if (p.year > horizonYear) break;
-      result.push({ year: p.year, projected: p.nominal, projectedReal: p.real });
+      result.push({
+        year: p.year,
+        projected: p.nominal,
+        projectedReal: p.real,
+        target: target(p.year),
+      });
     }
 
     return result.sort((a, b) => a.year - b.year);
-  }, [annualSnapshots, points, hasData, fireYear, lastHistoricalYear]);
+  }, [annualSnapshots, points, hasData, fireYear, lastHistoricalYear, fireNumber, inflation]);
 
   // Headline projected value (lens-aware), at the FIRE year or the default horizon.
   const horizonYear = fireYear ?? lastHistoricalYear + DEFAULT_HORIZON;

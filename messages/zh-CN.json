@@ -690,7 +690,7 @@
     "indFireNumberDesc": "达成财务自由需要的总资产，计算公式：年支出 ÷ 提取率。4%提取率下等于年支出的25倍。",
     "indFireNumberExample": "例：60000/年 ÷ 4% = 目标150万",
     "indCurrentNW": "当前净资产",
-    "indCurrentNWDesc": "最新每日快照记录的净资产，作为全部预测的起点。",
+    "indCurrentNWDesc": "当前净资产（与仪表板一致），作为全部预测的起点。",
     "indCurrentNWExample": "例：当前累计30万",
     "indProgress": "FIRE进度",
     "indProgressDesc": "当前净资产占FIRE目标金额的百分比，100%代表达成财务自由。",

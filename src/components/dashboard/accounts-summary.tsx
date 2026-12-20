@@ -174,7 +174,7 @@ export function AccountsSummary({ summary }: { summary: NetWorthSummary }) {
     return (
       <div>
         <p
-          className={`text-xs font-semibold uppercase tracking-widest mb-2 px-1 flex items-center gap-1.5 ${accentClass}`}
+          className={`text-xs font-semibold uppercase tracking-widest mb-2 px-1 flex items-center gap-1.5 opacity-70 ${accentClass}`}
         >
           <span className={`w-1.5 h-1.5 rounded-full ${dotClass}`} />
           {label}

@@ -6,7 +6,8 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Fragment } from "react";
+import { useCommandTarget } from "@/hooks/use-command-target";
+import { Fragment, useEffect } from "react";
 import { Badge } from "@/components/ui/badge";
 import { ChevronRight, MoreHorizontal } from "lucide-react";
 import { formatCurrency, formatPrice, formatQuantity } from "@/lib/currencies";
@@ -72,6 +73,19 @@ export function HoldingsTable({
   onEdit,
   onDelete,
 }: HoldingsTableProps) {
+  const target = useCommandTarget("holding");
+  const group =
+    target &&
+    items.find(
+      (item) => item.kind === "group" && item.holdings.some((h) => "holding-" + h.id === target),
+    );
+  const collapsed =
+    group && group.kind === "group" && collapsedGroups.has(group.underlying)
+      ? group.underlying
+      : null;
+  useEffect(() => {
+    if (collapsed) onToggleGroup(collapsed);
+  }, [collapsed, onToggleGroup]);
   const t = useTranslations();
   const { privacyMode } = usePrivacyMode();
   const { density } = useDensity();
@@ -108,7 +122,12 @@ export function HoldingsTable({
     const nameLabel = optionDisplay ? optionDisplay.long : h.name;
 
     return (
-      <tr key={h.id} className="hover:bg-muted/40 transition-colors group">
+      <tr
+        key={h.id}
+        id={`holding-${h.id}`}
+        tabIndex={-1}
+        className="focus:bg-muted focus:outline-1 focus:outline-ring hover:bg-muted/40 transition-colors group"
+      >
         <td
           className={`${nested ? "pl-9 pr-3" : "px-3"} ${tdPy} font-mono font-semibold whitespace-nowrap`}
           title={optionDisplay?.occ}

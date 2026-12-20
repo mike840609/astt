@@ -24,6 +24,13 @@
   },
   "commandPalette": {
     "placeholder": "搜索页面或操作…",
+    "portfolioPlaceholder": "搜索账户、代码、目标或命令…",
+    "results": "搜索结果",
+    "account": "账户",
+    "holding": "持仓",
+    "goal": "目标",
+    "unavailable": "暂时无法搜索投资组合，仍可搜索页面和命令。",
+    "privateResults": "隐私模式已隐藏投资组合搜索结果。",
     "noResults": "未找到结果。",
     "groupNavigation": "导航",
     "groupShortcuts": "快捷键",

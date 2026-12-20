@@ -24,6 +24,13 @@
   },
   "commandPalette": {
     "placeholder": "搜尋頁面或動作…",
+    "portfolioPlaceholder": "搜尋帳戶、代碼、目標或指令…",
+    "results": "搜尋結果",
+    "account": "帳戶",
+    "holding": "持倉",
+    "goal": "目標",
+    "unavailable": "暫時無法搜尋投資組合，仍可搜尋頁面和指令。",
+    "privateResults": "隱私模式已隱藏投資組合搜尋結果。",
     "noResults": "找不到結果。",
     "groupNavigation": "導覽",
     "groupShortcuts": "快捷鍵",

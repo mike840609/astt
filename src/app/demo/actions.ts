@@ -119,7 +119,15 @@ export async function resetPublicDemoAction(
       locale,
       now: new Date(),
     });
-    for (const tag of ["accounts", "net-worth", "history", "goals", "settings", "stocks"]) {
+    for (const tag of [
+      "accounts",
+      "holding-costs",
+      "net-worth",
+      "history",
+      "goals",
+      "settings",
+      "stocks",
+    ]) {
       revalidateTag(`${tag}:${context.principal.userId}`, { expire: 0 });
     }
     return {

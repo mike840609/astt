@@ -12,7 +12,7 @@ vi.mock("@/lib/api-handler", () => ({
       handler(req, ctx, "user1"),
 }));
 vi.mock("@/lib/services/net-worth-service", () => ({
-  fetchUserAccountsWithHoldings: reads.accounts,
+  fetchExactAccountsWithHoldings: reads.accounts,
 }));
 vi.mock("@/lib/services/stock-watch-service", () => ({ getCachedTrackedStocks: reads.stocks }));
 vi.mock("@/lib/prisma", () => ({ prisma: { goal: { findMany: reads.goals } } }));

@@ -368,6 +368,7 @@ describe("snapshot cron route", () => {
 
     expect(response.status).toBe(200);
     expect(h.events).toContain("revalidate:accounts");
+    expect(h.events).toContain("revalidate:holding-costs");
     expect(h.events).toContain("revalidate:net-worth");
     expect(h.events.indexOf("revalidate:net-worth")).toBeLessThan(
       h.events.indexOf("snapshot:user1"),

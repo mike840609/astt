@@ -314,6 +314,7 @@ export const PATCH = withAuth<TxCtx>(
       }
 
       invalidateAccountCaches(userId);
+      revalidateTag(`holding-costs:${userId}`, { expire: 0 });
       return ok(updatedTx);
     }
 
@@ -484,6 +485,7 @@ export const DELETE = withAuth<TxCtx>(
       }
 
       invalidateAccountCaches(userId);
+      revalidateTag(`holding-costs:${userId}`, { expire: 0 });
       return ok({ ok: true });
     }
 

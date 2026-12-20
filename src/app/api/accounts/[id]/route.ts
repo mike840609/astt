@@ -99,6 +99,7 @@ export const PATCH = withAuth<IdCtx>(
     }
 
     invalidateUserCaches(userId);
+    if (accountData.isActive !== undefined) revalidateTag(`holding-costs:${userId}`, { expire: 0 });
     return ok(account);
   },
   { demo: "allow" },

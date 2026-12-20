@@ -105,6 +105,7 @@ export const PATCH = withAuth(
           const { created: posted } = await materializeDueInvestments(new Date(), rule.id);
           if (posted > 0) {
             revalidateTag(`accounts:${userId}`, { expire: 0 });
+            revalidateTag(`holding-costs:${userId}`, { expire: 0 });
             revalidateTag(`net-worth:${userId}`, { expire: 0 });
             revalidateTag(`history:${userId}`, { expire: 0 });
             revalidateTag("prices", { expire: 0 });

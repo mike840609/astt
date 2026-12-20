@@ -80,6 +80,21 @@ describe("unified market refresh route", () => {
     });
   });
 
+  it("refreshes market values without expiring holding costs", async () => {
+    Object.assign(h.priceResult, { outcome: "success", updated: 1, changed: 1, errors: [] });
+    const { POST } = await import("@/app/api/refresh/route");
+    const { revalidateTag } = await import("next/cache");
+    const response = await POST(
+      new Request("http://unit.test/api/refresh", { method: "POST" }),
+      undefined,
+    );
+    expect(response.status).toBe(200);
+    const tags = vi.mocked(revalidateTag).mock.calls.map(([tag]) => tag);
+    expect(tags).toContain("accounts:user-1");
+    expect(tags).not.toContain("holding-costs:user-1");
+    expect(tags).not.toContain("holding-costs");
+  });
+
   it("reports failed symbols independently of provider error messages", async () => {
     Object.assign(h.priceResult, {
       outcome: "partial_success",

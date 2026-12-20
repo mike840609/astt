@@ -188,6 +188,36 @@ test("desktop portfolio search distinguishes destinations and stays local while 
   page,
 }, info) => {
   test.skip(info.project.name !== "chromium");
+  await page.setViewportSize({ width: 1279, height: 720 });
+  let previewRequests = 0;
+  await page.route("**/api/command-search/preview", (route) => {
+    previewRequests++;
+    return route.fulfill({
+      json: {
+        data: {
+          "holding-h1": {
+            kind: "holding",
+            currency: "USD",
+            costCurrency: "USD",
+            quantity: "2",
+            marketValue: "250",
+            price: "125",
+            averageCost: "100",
+            returnRatio: "0.25",
+            multiplier: null,
+          },
+          "account-a1": {
+            kind: "account",
+            currency: "USD",
+            count: 1,
+            cash: "30",
+            invested: "250",
+            total: "280",
+          },
+        },
+      },
+    });
+  });
   let requests = 0;
   await page.route("**/api/command-search", (route) => {
     requests++;
@@ -214,12 +244,36 @@ test("desktop portfolio search distinguishes destinations and stays local while 
   const dialog = page.getByRole("dialog");
   const input = dialog.getByRole("combobox");
   const options = dialog.getByRole("option");
+  const preview = dialog.getByRole("region", { name: "Portfolio preview" });
+  await input.fill("> add");
+  await expect(options).toHaveCount(2);
+  expect(requests).toBe(0);
   await input.fill("蘋果");
   await expect(options).toHaveCount(2);
   await expect(options.first()).toContainText("Brokerage");
+  await expect(preview).toHaveCount(0);
+  expect(previewRequests).toBe(0);
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await expect(preview).toContainText("$250.00");
+  await expect(preview).toContainText("+25.00%");
+  const width = (await dialog.boundingBox())!.width;
+  expect(width).toBeGreaterThanOrEqual(880);
   await page.keyboard.press("ArrowDown");
   await expect(options.last()).toHaveAttribute("aria-selected", "true");
   await expect(options.last()).toContainText("Watchlist");
+  await expect(preview).toHaveCount(0);
+  await expect(dialog).not.toContainText("$250.00");
+  expect((await dialog.boundingBox())!.width).toBe(width);
+  await input.fill("$ aapl");
+  await expect(options).toHaveCount(1);
+  await expect(options.first().locator("mark")).toHaveText("AAPL");
+  await expect(preview).toContainText("Average cost");
+  await input.fill("@");
+  await expect(options).toHaveCount(1);
+  await expect(preview).toContainText("$280.00");
+  await input.fill("#");
+  await expect(preview).toHaveCount(0);
+  await expect(options).toHaveCount(0);
   await input.fill("aapl");
   await expect(options.first()).toHaveAttribute("aria-selected", "true");
   await expect(options.first().locator("mark")).toHaveText("AAPL");
@@ -232,6 +286,10 @@ test("desktop portfolio search distinguishes destinations and stays local while 
   await input.fill("AAPL");
   await expect(options).toHaveCount(0);
   await expect(dialog.getByRole("status")).toContainText("privacy mode");
+  await input.fill("$");
+  await expect(options).toHaveCount(0);
+  await expect(preview).toHaveCount(0);
+  expect(previewRequests).toBe(1);
   expect(requests).toBe(1);
 });
 

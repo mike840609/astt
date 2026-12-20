@@ -900,6 +900,8 @@
     "title": "淨資產趨勢",
     "noData": "尚無資料。新增帳戶後，系統每天會自動記錄你的淨資產。",
     "seriesChange": "淨資產變化",
+    "liveNow": "現在",
+    "pctUnavailable": "期初淨資產為 0，無法計算百分比",
     "seriesName": "淨資產",
     "pctToggleTitle": "切換百分比報酬視圖",
     "absToggleTitle": "顯示絕對數值",

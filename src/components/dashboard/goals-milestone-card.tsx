@@ -55,17 +55,21 @@ export function GoalsMilestoneCard({
         ) : (
           <div className="space-y-2 lg:space-y-3">
             <div className="flex items-center gap-2 min-w-0">
-              {featured.isCompleted && <CheckCircle2 className="h-4 w-4 text-primary shrink-0" />}
+              {featured.isCompleted && !privacyMode && (
+                <CheckCircle2 className="h-4 w-4 text-primary shrink-0" />
+              )}
               <p className="font-medium text-sm truncate">{featured.goal.name}</p>
               <span className="text-xs text-muted-foreground shrink-0 lg:ml-auto lg:text-sm lg:font-semibold lg:tabular-nums lg:text-foreground">
-                {progressClamped.toFixed(0)}%
+                {privacyMode ? HIDDEN : `${progressClamped.toFixed(0)}%`}
               </span>
             </div>
 
             {/* Progress bar */}
             <div
               role="progressbar"
-              aria-valuenow={progressClamped}
+              // Progress against a named target ("Reach $100k") reveals the balance.
+              aria-valuenow={privacyMode ? undefined : progressClamped}
+              aria-valuetext={privacyMode ? HIDDEN : undefined}
               aria-valuemin={0}
               aria-valuemax={100}
               aria-label={featured.goal.name}
@@ -73,7 +77,7 @@ export function GoalsMilestoneCard({
             >
               <div
                 className="h-full origin-left rounded-full bg-primary/80 motion-safe:transition-transform motion-safe:duration-700 motion-safe:ease-out motion-safe:starting:scale-x-0"
-                style={{ width: `${progressClamped}%` }}
+                style={{ width: `${privacyMode ? 0 : progressClamped}%` }}
               />
             </div>
 

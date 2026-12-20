@@ -92,7 +92,11 @@ export function GoalCard({ data, baseCurrency, accounts, defaultCurrency }: Goal
 
   return (
     <>
-      <Card className="border border-border/50 bg-card card-gradient shadow-sm hover:shadow-lg transition-all motion-normal rounded-xl overflow-hidden">
+      <Card
+        id={`goal-${goal.id}`}
+        tabIndex={-1}
+        className="focus:ring-2 focus:ring-ring border border-border/50 bg-card card-gradient shadow-sm hover:shadow-lg transition-all motion-normal rounded-xl overflow-hidden"
+      >
         <CardContent className="p-5 space-y-4">
           {/* Header row */}
           <div className="flex items-start justify-between gap-3">

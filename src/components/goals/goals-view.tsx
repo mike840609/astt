@@ -1,5 +1,7 @@
 "use client";
 
+import { useCommandTarget } from "@/hooks/use-command-target";
+
 import {
   startTransition,
   useEffect,
@@ -64,6 +66,8 @@ function ReorderGoalItem({ data }: { data: GoalWithProgress }) {
 
   return (
     <Reorder.Item
+      id={`goal-${data.goal.id}`}
+      tabIndex={-1}
       value={data}
       dragListener={false}
       dragControls={dragControls}
@@ -72,7 +76,7 @@ function ReorderGoalItem({ data }: { data: GoalWithProgress }) {
       whileDrag={{ scale: 1.01 }}
       transition={{ type: "spring", stiffness: 520, damping: 38, mass: 0.85 }}
       style={{ willChange: "transform" }}
-      className="flex items-center gap-3 rounded-lg border bg-card px-3 py-2.5"
+      className="focus:ring-2 focus:ring-ring flex items-center gap-3 rounded-lg border bg-card px-3 py-2.5"
     >
       <button
         type="button"
@@ -138,6 +142,7 @@ export function GoalsView({
   const tNav = useTranslations("nav");
   const common = useTranslations("common");
   const router = useRouter();
+  useCommandTarget("goal");
   const searchParams = useSearchParams();
   // Mobile requests contain only the requested panel. Rotation must not
   // replace it with desktop Goals, whose data the server intentionally skipped.

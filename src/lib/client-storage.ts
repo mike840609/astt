@@ -22,6 +22,8 @@ export const CLIENT_STORAGE_KEYS = {
   colorSchema: key("color-schema", "asset-tracker:color-schema"),
   sidebarCollapsed: key("sidebar-collapsed", "asset-tracker:sidebar-collapsed"),
   dashboardSummary: key("dashboard-summary", "asset-tracker:dashboard-summary"),
+  recentCommands: (userId: string) =>
+    key(`recent-commands:${userId}`, `asset-tracker:recent-commands:${userId}`),
   density: key("density", "asset-tracker:density"),
   projectionsGuideOpen: key("projections-guide-open", "asset-tracker:projections-guide-open"),
   pwaInstallPromptDismissed: key(

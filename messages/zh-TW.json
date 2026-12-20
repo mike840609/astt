@@ -23,10 +23,16 @@
     "changelog": "更新內容"
   },
   "commandPalette": {
-    "placeholder": "輸入指令或搜尋…",
+    "placeholder": "搜尋頁面或動作…",
+    "portfolioPlaceholder": "搜尋帳戶、代碼、目標或指令…",
+    "results": "搜尋結果",
+    "account": "帳戶",
+    "holding": "持倉",
+    "goal": "目標",
+    "unavailable": "暫時無法搜尋投資組合，仍可搜尋頁面和指令。",
+    "privateResults": "隱私模式已隱藏投資組合搜尋結果。",
     "noResults": "找不到結果。",
     "groupNavigation": "導覽",
-    "groupActions": "動作",
     "groupShortcuts": "快捷鍵",
     "toggleSidebar": "切換側欄收合",
     "openPalette": "開啟指令面板",
@@ -38,7 +44,15 @@
     "createNew": "新增帳戶或持倉（僅限帳戶頁面）",
     "addItem": "新增持倉（僅限帳戶頁面）",
     "signOut": "登出",
-    "searchHint": "搜尋"
+    "searchHint": "搜尋",
+    "recent": "最近使用",
+    "clearRecent": "清除",
+    "removeRecent": "從最近使用移除「{name}」",
+    "removeSelected": "移除選取的最近使用項目",
+    "searchAccounts": "搜尋帳戶…",
+    "navigate": "移動",
+    "select": "選取",
+    "title": "指令面板"
   },
   "common": {
     "showValues": "顯示金額",

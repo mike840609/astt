@@ -117,7 +117,10 @@ async function AuthenticatedMainLayout({
               </MobileMainShell>
               {demoExpiry ? <DemoResponseBoundary /> : null}
               <MobileNav />
-              <LazyCommandPalette />
+              <LazyCommandPalette
+                userId={context.principal.userId}
+                accounts={getQuickAccounts(context.principal.userId)}
+              />
             </PullToRefreshProvider>
           </LargeTitleProvider>
         </PrivacyModeProvider>

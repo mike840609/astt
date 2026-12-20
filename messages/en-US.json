@@ -23,10 +23,16 @@
     "sourceCode": "View source on GitHub"
   },
   "commandPalette": {
-    "placeholder": "Type a command or search…",
+    "placeholder": "Search pages and actions…",
+    "portfolioPlaceholder": "Search accounts, symbols, goals, or commands…",
+    "results": "Results",
+    "account": "Account",
+    "holding": "Holding",
+    "goal": "Goal",
+    "unavailable": "Portfolio search is unavailable. Pages and actions are still available.",
+    "privateResults": "Portfolio results are hidden in privacy mode.",
     "noResults": "No results found.",
     "groupNavigation": "Navigation",
-    "groupActions": "Actions",
     "groupShortcuts": "Shortcuts",
     "toggleSidebar": "Toggle sidebar collapse",
     "openPalette": "Open command palette",
@@ -38,7 +44,15 @@
     "createNew": "New account or holding (Accounts page only)",
     "addItem": "Add holding (Accounts page only)",
     "signOut": "Sign Out",
-    "searchHint": "Search"
+    "searchHint": "Search",
+    "recent": "Recent",
+    "clearRecent": "Clear",
+    "removeRecent": "Remove {name} from Recent",
+    "removeSelected": "Remove selected recent item",
+    "searchAccounts": "Search accounts…",
+    "navigate": "Navigate",
+    "select": "Select",
+    "title": "Command palette"
   },
   "common": {
     "showValues": "Show values",

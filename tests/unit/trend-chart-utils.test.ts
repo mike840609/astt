@@ -3,6 +3,7 @@ import {
   DEFAULT_TREND_RANGE,
   TREND_RANGES,
   findChartPoint,
+  rangeCutoff,
   trendChartData,
   trendWindow,
 } from "@/components/dashboard/trend-chart-utils";
@@ -95,5 +96,34 @@ describe("trendChartData", () => {
 
   it("adds no live segment without a live point", () => {
     expect(trendChartData(series, false, false).some((p) => "liveSegment" in p)).toBe(false);
+  });
+});
+
+describe("rangeCutoff", () => {
+  const range = (label: string) => TREND_RANGES.find((r) => r.label === label)!;
+  const day = (iso: string) => new Date(`${iso}T00:00:00Z`);
+  const iso = (d: Date) => d.toISOString().slice(0, 10);
+
+  it("opens the dashboard 1Y the day after the same date last year, across a leap day", () => {
+    expect(iso(rangeCutoff(range("1Y"), day("2024-10-01"), true))).toBe("2023-10-02");
+    // With the opening close, the baseline is the last snapshot on or before 2023-10-01,
+    // the same one periodChanges' trailing year uses.
+    const snaps = [
+      { date: "2023-10-01", netWorth: 100 },
+      { date: "2023-10-02", netWorth: 140 },
+    ];
+    expect(trendWindow(snaps, rangeCutoff(range("1Y"), day("2024-10-01"), true), true)[0]).toEqual(
+      snaps[0],
+    );
+  });
+
+  it("clamps Feb 29 to Feb 28 of the previous year", () => {
+    expect(iso(rangeCutoff(range("1Y"), day("2024-02-29"), true))).toBe("2023-03-01");
+  });
+
+  it("keeps the fixed-width window for History and other ranges", () => {
+    expect(iso(rangeCutoff(range("1Y"), day("2024-10-01"), false))).toBe("2023-10-03");
+    expect(iso(rangeCutoff(range("3M"), day("2024-10-01"), true))).toBe("2024-07-04");
+    expect(iso(rangeCutoff(range("YTD"), day("2024-10-01"), true))).toBe("2024-01-01");
   });
 });

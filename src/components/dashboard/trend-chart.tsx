@@ -35,6 +35,7 @@ import {
   TREND_RANGES,
   TREND_RANGE_LABELS,
   findChartPoint,
+  rangeCutoff,
   trendChartData,
   trendWindow,
 } from "@/components/dashboard/trend-chart-utils";
@@ -57,7 +58,6 @@ type LivePoint = Pick<SnapshotData, "netWorth" | "totalAssets" | "totalLiabiliti
 const LIVE_DATE = "live";
 
 const PCT_MODES = ["off", "on"] as const;
-const DAY_MS = 24 * 60 * 60 * 1000;
 type PctMode = (typeof PCT_MODES)[number];
 
 function TrendTooltip({
@@ -242,12 +242,10 @@ export function TrendChart({
     // 05:30 Taipei it plots 29 points, the newest day being one the cron has not
     // written yet (the same gap the heatmap paints as an empty past cell).
     const today = taiwanCalendarDay(new Date());
-    const cutoff = selectedRange.ytd
-      ? new Date(Date.UTC(today.getUTCFullYear(), 0, 1))
-      : new Date(today.getTime() - (selectedRange.days - 1) * DAY_MS);
+    const cutoff = rangeCutoff(selectedRange, today, Boolean(live));
     // Dashboard (live) ranges open on the same baseline as its period changes.
     return trendWindow(snapshots, cutoff, Boolean(live));
-  }, [snapshots, selectedRange.days, selectedRange.ytd, hideRangeFilter, live]);
+  }, [snapshots, selectedRange, hideRangeFilter, live]);
 
   // The window always ends on today's business day, so the live balance is the
   // range's true endpoint. Skip it when it matches the last snapshot to the cent.
@@ -262,7 +260,9 @@ export function TrendChart({
     (): ChartDataPoint[] => trendChartData(series, isPercentMode, hasLive),
     [series, hasLive, isPercentMode],
   );
-  const pctUnavailable = isPercentMode && series.length > 0 && series[0].netWorth === 0;
+  // Privacy mode keeps the (blurred, empty) chart: the notice would reveal a zero opening balance.
+  const pctUnavailable =
+    !privacyMode && isPercentMode && series.length > 0 && series[0].netWorth === 0;
   const strokeId = `trend-stroke-${useId().replace(/[^\w-]/g, "")}`;
   // Category points are evenly spaced, so the last segment starts at (n-2)/(n-1).
   const solidUntil = hasLive ? (chartData.length - 2) / (chartData.length - 1) : 1;

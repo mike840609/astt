@@ -1,4 +1,4 @@
-type TrendRange = { label: string; days: number; ytd?: true };
+export type TrendRange = { label: string; days: number; ytd?: true };
 
 /** Selectable windows for the net-worth trend chart, narrowest first. */
 export const TREND_RANGES: TrendRange[] = [
@@ -70,4 +70,26 @@ export function trendChartData<T extends { netWorth: number }>(
       ...(hasLive && i >= series.length - 2 && value !== undefined ? { liveSegment: value } : {}),
     };
   });
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * First business day inside `range`, ending on `today`. `days - 1` makes the
+ * window exactly `days` calendar days wide. With `calendarYear` (dashboard),
+ * 1Y instead opens the day after the same date last year (Feb 29 -> Feb 28),
+ * matching periodChanges' trailing year across leap years.
+ */
+export function rangeCutoff(range: TrendRange, today: Date, calendarYear: boolean): Date {
+  const year = today.getUTCFullYear();
+  const month = today.getUTCMonth();
+  if (range.ytd) return new Date(Date.UTC(year, 0, 1));
+  if (calendarYear && range.days === 365) {
+    const lastYearDay = Math.min(
+      today.getUTCDate(),
+      new Date(Date.UTC(year - 1, month + 1, 0)).getUTCDate(),
+    );
+    return new Date(Date.UTC(year - 1, month, lastYearDay + 1));
+  }
+  return new Date(today.getTime() - (range.days - 1) * DAY_MS);
 }

@@ -615,7 +615,10 @@ export const POST = withAuth(
                   ),
                   label: s.label?.trim() || null,
                   note: s.note?.trim() || null,
-                  createdAt: s.createdAt,
+                  // Older backups have no snapshot createdAt. now() would move the
+                  // analysis contribution floor to the import time (#841); the
+                  // snapshot's own day matches when the daily cron writes it.
+                  createdAt: s.createdAt ?? s.date,
                 };
               }),
             });

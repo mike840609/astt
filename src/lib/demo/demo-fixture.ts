@@ -282,7 +282,9 @@ export function instantiateDemoFixture(
       : { breakdown: remapBreakdown(snapshot.breakdown) as Prisma.InputJsonValue }),
     label: snapshot.label ?? null,
     note: snapshot.note ?? null,
-    createdAt: snapshot.createdAt ? new Date(snapshot.createdAt) : instantiatedAt,
+    // demo-data.json snapshots have no createdAt; instantiatedAt would move the
+    // analysis contribution floor to "now" and book every deposit as a gain (#841).
+    createdAt: new Date(snapshot.createdAt ?? snapshot.date),
   }));
 
   const goals = (source.goals ?? []).map((goal) => ({

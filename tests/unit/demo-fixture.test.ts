@@ -92,6 +92,20 @@ describe("public Demo fixture", () => {
     ).toThrow(/invalid recurringId/);
   });
 
+  it("dates snapshots without createdAt at their own day so analysis keeps deposits", () => {
+    const prepared = instantiateDemoFixture(shiftDemoFixtureDates(source, today), {
+      userId: "demo-user",
+      locale: "en-US",
+      now: today,
+      makeId: sequentialIds(),
+    });
+    // A createdAt of "now" on every snapshot moves the contribution floor to now and
+    // books all fixture deposits as market gains (#841).
+    for (const snapshot of prepared.snapshots) {
+      expect(new Date(snapshot.createdAt!).getTime()).toBe(new Date(snapshot.date).getTime());
+    }
+  });
+
   it("isolates nested snapshot breakdown entries across cached workspaces", () => {
     const first = getPreparedDemoFixture({
       userId: "demo-user-one",

@@ -23,6 +23,7 @@ const h = vi.hoisted(() => ({
   accounts: [] as { id: string; currency: string; type: "ASSET" | "LIABILITY" }[],
   cashTransactions: [] as CashTransactionFixture[],
   rates: new Map<string, number>(),
+  liveNetWorth: null as number | null,
 }));
 
 vi.mock("next/cache", () => ({ cacheTag: () => {}, cacheLife: () => {} }));
@@ -53,6 +54,13 @@ vi.mock("@/lib/prisma", () => ({
 }));
 // Keep resolveRate real (identity path returns 1 for same-currency); only stub
 // the bulk loader so no DB/network is hit.
+vi.mock("@/lib/services/net-worth-service", () => ({
+  getCachedNetWorthSummary: vi.fn(async () =>
+    h.liveNetWorth == null
+      ? Promise.reject(new Error("no live value"))
+      : { netWorth: h.liveNetWorth },
+  ),
+}));
 vi.mock("@/lib/services/exchange-rate-service", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/services/exchange-rate-service")>();
   return { ...actual, getAllExchangeRates: vi.fn(async () => h.rates) };
@@ -66,6 +74,7 @@ describe("getProjectionData annual bucketing", () => {
     h.accounts = [];
     h.cashTransactions = [];
     h.rates = new Map<string, number>();
+    h.liveNetWorth = null;
   });
 
   // Regression for #514: snapshots are stored at UTC-midnight and deduped by
@@ -163,6 +172,31 @@ describe("getProjectionData annual bucketing", () => {
 
     expect(result.latestNetWorth).toBe(500);
     expect(result.annualSnapshots).toEqual([{ year: 2026, netWorth: 500 }]);
+  });
+
+  it("starts from the live net worth the dashboard shows, not the last snapshot (#842)", async () => {
+    h.snapshots = [
+      {
+        id: "s1",
+        date: new Date("2026-03-01T00:00:00.000Z"),
+        createdAt: new Date("2026-02-28T21:30:00.000Z"),
+        netWorth: 64_000,
+        totalAssets: 64_000,
+        totalLiabilities: 0,
+        baseCurrency: "USD",
+        breakdown: null,
+        label: null,
+        note: null,
+      },
+    ];
+    h.accounts = [{ id: "a1", currency: "USD", type: "ASSET" }];
+    h.liveNetWorth = 61_226;
+
+    const result = await getProjectionData("u1", "USD");
+
+    expect(result.latestNetWorth).toBe(61_226);
+    // History keeps the stored snapshot.
+    expect(result.annualSnapshots).toEqual([{ year: 2026, netWorth: 64_000 }]);
   });
 
   it("builds projections from latest-rate mixed-currency breakdown values", async () => {

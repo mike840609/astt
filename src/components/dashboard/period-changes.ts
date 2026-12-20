@@ -1,4 +1,4 @@
-import { Decimal } from "@/generated/prisma/internal/prismaNamespace";
+import Decimal from "decimal.js-light";
 import { taiwanCalendarDay } from "@/lib/app-day";
 import type { NormalizedSnapshot } from "@/lib/services/history-service";
 

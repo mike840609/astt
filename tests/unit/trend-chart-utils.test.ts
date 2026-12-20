@@ -182,6 +182,7 @@ describe("dashboard trend matches the period-changes card", () => {
     [100.499, 100.501],
     [-250.1, 12.345],
     [0, 5],
+    [-24747.1987, 3925.370799999997], // decimal precision mismatch seen in CI
   ];
   for (let i = 0; i < 300; i++) {
     const r = () => Math.round(Math.random() * 1e9) / 1e4;

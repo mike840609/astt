@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { formatCurrency, formatNumber, getCurrencySymbol } from "@/lib/currencies";
-import { maskAmountInput, formatAmountInput } from "@/lib/amount-input";
+import { maskAmountInput, formatAmountInput, parseBoundedAmount } from "@/lib/amount-input";
 import { usePrivacyMode } from "@/components/layout/privacy-mode-context";
 import { CLIENT_STORAGE_KEYS, readClientStorage, writeClientStorage } from "@/lib/client-storage";
 import { useDensity } from "@/components/layout/density-context";
@@ -16,7 +16,6 @@ import { useCountUp } from "@/hooks/use-count-up";
 import type { ProjectionData } from "@/lib/services/projection-service";
 import type { ChartPoint } from "./projection-chart";
 import { LazyProjectionChart } from "./lazy-projection-chart";
-import { parseProjectionAmount } from "./projection-amount";
 import { ProjectionOnboarding } from "./projection-onboarding";
 import {
   buildMilestones,
@@ -82,7 +81,7 @@ function useProjectionAmount(storageKey: string, fallback: number) {
     try {
       const stored = sessionStorage.getItem(storageKey);
       if (!stored) return;
-      const amount = parseProjectionAmount(stored);
+      const amount = parseBoundedAmount(stored, 6);
       if (amount !== null) {
         startTransition(() => setOverride((current) => (current === undefined ? amount : current)));
       }
@@ -123,7 +122,7 @@ function NumberInput({
   const [draft, setDraft] = useState<string | null>(null);
   const display = draft ?? (value == null ? "" : formatAmountInput(value, 6));
   const invalid =
-    draft !== null && draft !== "" && parseProjectionAmount(draft.replaceAll(",", "")) === null;
+    draft !== null && draft !== "" && parseBoundedAmount(draft.replaceAll(",", ""), 6) === null;
   const description = privacyMode
     ? t("privateAssumption")
     : invalid
@@ -142,7 +141,7 @@ function NumberInput({
       onChange(null);
       return;
     }
-    const parsed = parseProjectionAmount(next.replaceAll(",", ""));
+    const parsed = parseBoundedAmount(next.replaceAll(",", ""), 6);
     if (parsed !== null) onChange(parsed);
   }
 

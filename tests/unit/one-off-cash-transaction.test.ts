@@ -1,6 +1,18 @@
 import { describe, expect, it, vi } from "vitest";
 
 describe("submitOneOffCashTransaction", () => {
+  it.each(["0", "0.000000001", "1.234567891", "1e3", "1000000000000000"])(
+    "rejects %s before sending a cash request",
+    async (amount) => {
+      const { submitOneOffCashTransaction } =
+        await import("@/components/accounts/account-stat-cards");
+      const fetcher = vi.fn();
+      await expect(
+        submitOneOffCashTransaction({ accountId: "acc1", type: "DEPOSIT", amount, fetcher }),
+      ).rejects.toThrow("Invalid amount");
+      expect(fetcher).not.toHaveBeenCalled();
+    },
+  );
   it("posts a dated cash transaction and runs success refresh work", async () => {
     const { submitOneOffCashTransaction } =
       await import("@/components/accounts/account-stat-cards");

@@ -235,7 +235,7 @@ export function GoalsView({
   const activeMobilePanelContent =
     desktopRequest && mobileContentEnabled && activeTab !== "goals" ? (
       <NarrowDesktopPanel
-        key={activeTab}
+        key={`${userId}:${baseCurrency}:${activeTab}`}
         userId={userId}
         tab={activeTab}
         baseCurrency={baseCurrency}

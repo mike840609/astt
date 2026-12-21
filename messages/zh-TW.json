@@ -1223,6 +1223,7 @@
     "recordCash": "記錄現金",
     "recordCashTitle": "記錄存款或提款",
     "recordCashSuccess": "現金交易已記錄",
+    "cashPrecision": "整數最多 15 位，小數最多 8 位。",
     "recordCashFailed": "記錄現金交易失敗",
     "editAccount": "編輯帳戶",
     "accountUpdated": "帳戶已更新",

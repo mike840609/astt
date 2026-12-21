@@ -21,7 +21,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useIsMobile } from "@/hooks/use-is-mobile";
-import { maskAmountInput, parseAmountInput, formatAmountInput } from "@/lib/amount-input";
+import { maskAmountInput, parseBoundedAmount, formatAmountInput } from "@/lib/amount-input";
 import { isBackdated } from "@/lib/transaction-dates";
 import { Plus } from "lucide-react";
 import { toast } from "sonner";
@@ -52,8 +52,8 @@ export async function submitOneOffCashTransaction({
   fetcher?: CashTransactionFetcher;
   onSuccess?: () => void;
 }) {
-  const parsedAmount = parseAmountInput(amount.replace(/,/g, ""));
-  if (!Number.isFinite(parsedAmount) || parsedAmount <= 0) {
+  const parsedAmount = parseBoundedAmount(amount.replaceAll(",", ""), 8);
+  if (parsedAmount === null || parsedAmount <= 0) {
     throw new Error("Invalid amount");
   }
 
@@ -116,11 +116,11 @@ export function AccountStatCards({
   // first and only posts on the second press. Liabilities can legitimately go
   // either way, so they are not checked.
   const [overdraftConfirmed, setOverdraftConfirmed] = useState(false);
-  const parsedCashAmount = parseAmountInput(cashAmount);
+  const parsedCashAmount = parseBoundedAmount(cashAmount.replaceAll(",", ""), 8);
   const wouldOverdraw =
     !isLiability &&
     cashType === "WITHDRAWAL" &&
-    Number.isFinite(parsedCashAmount) &&
+    parsedCashAmount !== null &&
     parsedCashAmount > account.cashBalance;
 
   function resetCashForm() {
@@ -148,15 +148,12 @@ export function AccountStatCards({
   }
 
   function handleCashAmountBlur() {
-    const raw = cashAmount.replace(/,/g, "");
-    if (!raw) return;
-    const parsed = parseAmountInput(raw);
-    if (Number.isFinite(parsed)) setCashAmount(formatAmountInput(parsed, 2));
+    if (parsedCashAmount !== null) setCashAmount(formatAmountInput(parsedCashAmount, 8));
   }
 
   async function handleCashSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (!Number.isFinite(parsedCashAmount) || parsedCashAmount <= 0) {
+    if (parsedCashAmount === null || parsedCashAmount <= 0) {
       setCashAmountError(true);
       cashAmountInput.current?.focus();
       return;
@@ -239,7 +236,9 @@ export function AccountStatCards({
           </div>
           {cashAmountError && (
             <p id="one-off-cash-error" role="alert" className="text-xs text-destructive">
-              {t("recurringCash.amountInvalid")}
+              {parsedCashAmount === null
+                ? t("accountDetail.cashPrecision")
+                : t("recurringCash.amountInvalid")}
             </p>
           )}
         </div>

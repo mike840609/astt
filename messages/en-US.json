@@ -1223,6 +1223,7 @@
     "recordCash": "Record cash",
     "recordCashTitle": "Record deposit or withdrawal",
     "recordCashSuccess": "Cash transaction recorded",
+    "cashPrecision": "Use up to 15 whole digits and 8 decimal places.",
     "recordCashFailed": "Failed to record cash transaction",
     "editAccount": "Edit Account",
     "accountUpdated": "Account updated",

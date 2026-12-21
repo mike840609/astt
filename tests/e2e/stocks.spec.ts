@@ -123,6 +123,43 @@ test.describe("stock tracker", () => {
     await search.press("Enter");
     await expect(search).toBeVisible();
     await expect(page.getByRole("button", { name: "Save stock" })).toBeDisabled();
+    // The quote can resolve an unrecognized alias to an already-tracked symbol.
+    await page.route("**/api/search**", (route) =>
+      route.fulfill({
+        json: {
+          data: [
+            {
+              symbol: "APPLE",
+              name: "Apple Inc.",
+              exchange: "NASDAQ",
+              type: "STOCK",
+              currency: "USD",
+            },
+          ],
+        },
+      }),
+    );
+    await page.route("**/api/stocks/quote?symbol=APPLE", (route) =>
+      route.fulfill({
+        json: {
+          data: {
+            symbol: "AAPL",
+            name: "Apple Inc.",
+            exchange: "NASDAQ",
+            currency: "USD",
+            price: 210,
+          },
+        },
+      }),
+    );
+    await search.fill("APPLE");
+    await page.getByRole("option", { name: /^APPLE / }).click();
+    await expect(
+      page.getByRole("alert").filter({ hasText: "This stock is already tracked." }),
+    ).toBeVisible();
+    await expect(page.getByRole("button", { name: "Save stock" })).toBeDisabled();
+    await page.getByRole("button", { name: "Change", exact: true }).click();
+    await expect(page.locator("#stock-record-price")).toHaveValue("");
     await page.getByRole("button", { name: "Cancel", exact: true }).click();
 
     const duplicateRes = await page.request.post("/api/stocks", {

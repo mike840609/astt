@@ -12,6 +12,7 @@ test("private projection amounts stay out of the inputs without losing edits", a
   test.skip(!hasAnalysisFixtureDatabase());
   const fixture = await seedAnalysisFixture(
     `e2e-private-${info.project.name.replaceAll(" ", "-").toLowerCase()}@preview.local`,
+    1,
   );
   try {
     await authenticateAnalysisFixture(page.context(), fixture);
@@ -28,6 +29,8 @@ test("private projection amounts stay out of the inputs without losing edits", a
     };
     await expect(savings).toBeEditable();
     const estimate = await savings.inputValue();
+    // A one-year history cannot draw a line, but must still have a visible marker.
+    await expect(page.locator(".recharts-line-dot")).toBeVisible();
     await toggle(false);
     for (const field of [savings, expenses]) {
       await expect(field).toHaveValue("");

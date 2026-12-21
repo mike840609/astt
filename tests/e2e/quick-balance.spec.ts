@@ -46,12 +46,29 @@ test("a zero cash amount gets an inline error and correction clears it", async (
     await page.goto(`/accounts/${id}?quick=cash`);
     const dialog = page.getByRole("dialog", { name: "Record deposit or withdrawal" });
     const amount = dialog.locator("#one-off-cash-amount");
+    const posts: string[] = [];
+    await page.route(`**/api/accounts/${id}/cash-transactions`, async (route) => {
+      if (route.request().method() === "POST") posts.push(route.request().postData() ?? "");
+      await route.fulfill({ status: 400, json: {} });
+    });
     await amount.fill("0");
     await dialog.getByRole("button", { name: "Save", exact: true }).click();
     await expect(amount).toHaveAttribute("aria-invalid", "true");
     await expect(amount).toHaveAccessibleDescription("Enter an amount greater than 0.");
     await expect(amount).toBeFocused();
-    await amount.fill("25");
+    await amount.press("Enter");
+    await expect(amount).toHaveAttribute("aria-invalid", "true");
+    await amount.fill("0.000000001");
+    await amount.press("Enter");
+    await expect(amount).toHaveAccessibleDescription(
+      "Use up to 15 whole digits and 8 decimal places.",
+    );
+    await dialog.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(amount).toHaveValue("0.000000001");
+    expect(posts).toEqual([]);
+    await amount.fill("0.00000001");
+    await amount.blur();
+    await expect(amount).toHaveValue("0.00000001");
     await expect(amount).not.toHaveAttribute("aria-invalid", "true");
     await expect(dialog.getByRole("alert")).toHaveCount(0);
   } finally {

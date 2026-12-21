@@ -113,6 +113,55 @@ test.describe("stock tracker", () => {
       ).toBeVisible();
     }).toPass({ timeout: 30_000, intervals: [1500, 2000, 2500] });
 
+    await page.getByRole("button", { name: "Add stock" }).first().click();
+    const search = page.getByRole("combobox", { name: "Search stock" });
+    await search.fill("Apple");
+    const tracked = page.getByRole("option", { name: /AAPL/i });
+    await expect(tracked).toHaveAttribute("aria-disabled", "true");
+    await expect(tracked).toContainText("Tracked");
+    await search.press("ArrowDown");
+    await search.press("Enter");
+    await expect(search).toBeVisible();
+    await expect(page.getByRole("button", { name: "Save stock" })).toBeDisabled();
+    // The quote can resolve an unrecognized alias to an already-tracked symbol.
+    await page.route("**/api/search**", (route) =>
+      route.fulfill({
+        json: {
+          data: [
+            {
+              symbol: "APPLE",
+              name: "Apple Inc.",
+              exchange: "NASDAQ",
+              type: "STOCK",
+              currency: "USD",
+            },
+          ],
+        },
+      }),
+    );
+    await page.route("**/api/stocks/quote?symbol=APPLE", (route) =>
+      route.fulfill({
+        json: {
+          data: {
+            symbol: "AAPL",
+            name: "Apple Inc.",
+            exchange: "NASDAQ",
+            currency: "USD",
+            price: 210,
+          },
+        },
+      }),
+    );
+    await search.fill("APPLE");
+    await page.getByRole("option", { name: /^APPLE / }).click();
+    await expect(
+      page.getByRole("alert").filter({ hasText: "This stock is already tracked." }),
+    ).toBeVisible();
+    await expect(page.getByRole("button", { name: "Save stock" })).toBeDisabled();
+    await page.getByRole("button", { name: "Change", exact: true }).click();
+    await expect(page.locator("#stock-record-price")).toHaveValue("");
+    await page.getByRole("button", { name: "Cancel", exact: true }).click();
+
     const duplicateRes = await page.request.post("/api/stocks", {
       data: {
         symbol: "AAPL",

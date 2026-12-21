@@ -33,6 +33,7 @@ async function ProjectionsContent() {
         <LargeTitleHeading>{t("title")}</LargeTitleHeading>
 
         <ProjectionView
+          userId={userId}
           projectionData={projectionData}
           baseCurrency={settings.baseCurrency}
           hasAccounts={accountCount > 0}

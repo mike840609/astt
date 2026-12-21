@@ -107,7 +107,7 @@ export function ProjectionChart({
 
   const projectedKey = lens === "real" ? "projectedReal" : "projected";
   const projectedName = lens === "real" ? t("chartReal") : t("chartProjected");
-  const hasHistorical = data.some((d) => d.historical != null);
+  const historyCount = data.filter((d) => d.historical != null).length;
   const hasProjected = data.some((d) => d[projectedKey] != null);
 
   // Value of the projected series at the FIRE crossing, for the marker dot.
@@ -206,14 +206,16 @@ export function ProjectionChart({
             />
           )}
 
-          {hasHistorical && (
+          {historyCount > 0 && (
             <Line
               type="monotone"
               dataKey="historical"
               name={t("chartHistorical")}
               stroke="var(--chart-1)"
               strokeWidth={2.5}
-              dot={false}
+              dot={
+                historyCount === 1 ? { r: 4, fill: "var(--chart-1)", stroke: "var(--card)" } : false
+              }
               activeDot={{ r: 4, strokeWidth: 0 }}
               connectNulls={false}
               isAnimationActive={false}

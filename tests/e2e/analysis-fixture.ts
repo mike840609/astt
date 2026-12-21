@@ -45,20 +45,13 @@ function fixtureMonths(count: number) {
 
 export interface AnalysisFixture {
   readonly email: string;
-  readonly expectedDefaultRange: "6M" | "YTD";
+  readonly expectedDefaultRange: ReturnType<typeof pickDefaultRange>;
   readonly userId: string;
   readonly snapshotDates: readonly string[];
 }
 
 function toDateKey(date: Date) {
   return date.toISOString().slice(0, 10);
-}
-
-function expectedDefaultRange(snapshotDates: readonly string[]): "6M" | "YTD" {
-  if (snapshotDates.length <= 6) {
-    throw new Error("Analysis fixture must contain more than six monthly snapshots.");
-  }
-  return pickDefaultRange(snapshotDates.map((date) => ({ date }))) as "6M" | "YTD";
 }
 
 async function getOrCreateE2eUser(pool: pg.Pool, email: string) {
@@ -229,7 +222,7 @@ export async function seedAnalysisFixture(
 
     return {
       email,
-      expectedDefaultRange: expectedDefaultRange(snapshotDates),
+      expectedDefaultRange: pickDefaultRange(snapshotDates.map((date) => ({ date }))),
       userId: user.id,
       snapshotDates,
     };

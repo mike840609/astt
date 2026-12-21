@@ -50,6 +50,7 @@ const ProjectionView = dynamic(
 );
 
 interface GoalsViewProps {
+  userId: string;
   desktopRequest: boolean;
   requestedTab?: MobilePlanTab;
   goalsWithProgress?: GoalWithProgress[];
@@ -130,6 +131,7 @@ function ManageGoalsList({
 }
 
 export function GoalsView({
+  userId,
   desktopRequest,
   requestedTab,
   goalsWithProgress,
@@ -233,7 +235,8 @@ export function GoalsView({
   const activeMobilePanelContent =
     desktopRequest && mobileContentEnabled && activeTab !== "goals" ? (
       <NarrowDesktopPanel
-        key={activeTab}
+        key={`${userId}:${baseCurrency}:${activeTab}`}
+        userId={userId}
         tab={activeTab}
         baseCurrency={baseCurrency}
         refreshKey={goalsWithProgress}
@@ -248,7 +251,11 @@ export function GoalsView({
           ),
         projections: () =>
           hasLoadedActivePanel && projectionData ? (
-            <ProjectionView projectionData={projectionData} baseCurrency={baseCurrency} />
+            <ProjectionView
+              userId={userId}
+              projectionData={projectionData}
+              baseCurrency={baseCurrency}
+            />
           ) : (
             <MobilePlanLoading />
           ),
@@ -464,10 +471,12 @@ function MobilePlanLoading() {
 // A narrow desktop (including iPadOS) enters Plan after hydration. Fetch only its
 // visible panel. A router.refresh after stock edits supplies fresh server props.
 function NarrowDesktopPanel({
+  userId,
   tab,
   baseCurrency,
   refreshKey,
 }: {
+  userId: string;
   tab: "watchlist" | "projections";
   baseCurrency: string;
   refreshKey: GoalsViewProps["goalsWithProgress"];
@@ -496,6 +505,12 @@ function NarrowDesktopPanel({
   if (error) throw error;
   if (panel.stocks) return <StockTrackerView stocks={panel.stocks} />;
   if (panel.projectionData)
-    return <ProjectionView projectionData={panel.projectionData} baseCurrency={baseCurrency} />;
+    return (
+      <ProjectionView
+        userId={userId}
+        projectionData={panel.projectionData}
+        baseCurrency={baseCurrency}
+      />
+    );
   return <MobilePlanLoading />;
 }

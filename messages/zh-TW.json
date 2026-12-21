@@ -25,6 +25,8 @@
     "changelog": "更新內容"
   },
   "commandPalette": {
+    "removeScope": "移除「{scope}」篩選條件",
+    "filterScope": "輸入關鍵字篩選…",
     "scopeAccounts": "搜尋帳戶",
     "previewHint": "選取資產或目標即可預覽明細。",
     "watchlist": "自選股",

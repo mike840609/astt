@@ -266,6 +266,13 @@ test("desktop portfolio search distinguishes destinations and stays local while 
   await input.fill("> add");
   await expect(options).toHaveCount(2);
   expect(requests).toBe(0);
+  const removeScope = (name: string) =>
+    dialog.getByRole("button", { name: `Remove ${name} filter` });
+  await expect(input).toHaveValue("add");
+  await expect(dialog.locator("[cmdk-group-heading]")).toHaveCount(0);
+  await removeScope("Actions").click();
+  await expect(input).toBeFocused();
+  await expect(input).toHaveValue("add");
   await input.fill("蘋果");
   await expect(options).toHaveCount(2);
   await expect(options.first()).toContainText("Brokerage");
@@ -290,14 +297,25 @@ test("desktop portfolio search distinguishes destinations and stays local while 
   await expect(dialog).not.toContainText("$250.00");
   expect((await dialog.boundingBox())!.height).toBe(height);
   expect((await dialog.boundingBox())!.width).toBe(width);
-  await input.fill("$ aapl");
+  await input.fill("＄ aapl");
+  await expect(input).toHaveValue("aapl");
+  await expect(removeScope("Holdings")).toBeVisible();
+  await expect(dialog.locator("[cmdk-group-heading]")).toHaveCount(0);
   await expect(options).toHaveCount(1);
   await expect(options.first().locator("mark")).toHaveText("AAPL");
   await expect(preview).toContainText("Average cost");
+  await removeScope("Holdings").focus();
+  await page.keyboard.press("Enter");
+  await expect(input).toBeFocused();
+  await expect(input).toHaveValue("aapl");
+  await expect(options).toHaveCount(2);
   await input.fill("@");
+  await expect(removeScope("Accounts")).toBeVisible();
+  await expect(input).toHaveValue("");
   await expect(options).toHaveCount(1);
   await expect(preview).toContainText("$280.00");
   await input.fill("#");
+  await expect(removeScope("Goals")).toBeVisible();
   await expect(options).toHaveCount(1);
   await expect(preview).toContainText("Retirement");
   await expect(preview).toContainText("40.0%");
@@ -305,15 +323,24 @@ test("desktop portfolio search distinguishes destinations and stays local while 
   for (const amount of ["$4,000.00", "$10,000.00", "$6,000.00"])
     await expect(preview).toContainText(amount);
   await expect(preview.locator("time")).toHaveCount(0);
+  const searchX = (await dialog.boundingBox())!.x;
+  await input.press("Backspace");
+  await expect(removeScope("Goals")).toHaveCount(0);
+  await input.fill("aapl");
+  await expect(preview).toContainText("Average cost");
   const inputX = (await input.boundingBox())!.x;
   for (const term of ["AAPLZZ", "History", "> sync", "# nothing"]) {
     await input.fill(term);
     await expect(preview).toHaveCount(0);
     expect((await dialog.boundingBox())!.width).toBe(width);
-    expect((await input.boundingBox())!.x).toBe(inputX);
+    expect((await dialog.boundingBox())!.x).toBe(searchX);
+    if (term === "AAPLZZ" || term === "History")
+      expect((await input.boundingBox())!.x).toBe(inputX);
   }
   await expect(options).toHaveCount(0);
   await input.clear();
+  await expect(removeScope("Goals")).toBeVisible();
+  await input.press("Backspace");
   expect((await dialog.boundingBox())!.width).toBeLessThan(width);
   await input.fill("aapl");
   await expect(options.first()).toHaveAttribute("aria-selected", "true");
@@ -431,14 +458,16 @@ test("desktop search retries index and preview failures independently without lo
   await input.fill("@ Broker");
   await retry.click();
   await expect(input).toBeFocused();
-  await expect(input).toHaveValue("@ Broker");
+  await expect(input).toHaveValue("Broker");
+  await expect(dialog.getByRole("button", { name: "Remove Accounts filter" })).toBeVisible();
   const preview = dialog.getByRole("region", { name: "Portfolio preview" });
   const retryPreview = preview.getByRole("button", { name: "Try again" });
   await retryPreview.focus();
   await page.keyboard.press("Enter");
   await expect(preview).toContainText("$125.00");
   await expect(input).toBeFocused();
-  await expect(input).toHaveValue("@ Broker");
+  await expect(input).toHaveValue("Broker");
+  await expect(dialog.getByRole("button", { name: "Remove Accounts filter" })).toBeVisible();
   await expect(retry).toHaveCount(0);
   expect([indexCalls, previewCalls]).toEqual([2, 2]);
 });
@@ -462,6 +491,12 @@ test("the transactions command opens the chosen account's transaction history", 
     await input.fill("> transactions");
     await dialog.getByRole("option", { name: /View transactions/ }).click();
     await expect(input).toHaveValue("");
+    await expect(dialog.getByRole("button", { name: "Remove Actions filter" })).toHaveCount(0);
+    await input.press("Escape");
+    await expect(input).toHaveValue("transactions");
+    await expect(dialog.getByRole("button", { name: "Remove Actions filter" })).toBeVisible();
+    await input.press("Enter");
+    await expect(input).toHaveValue("");
     await input.fill(name);
     await dialog.getByRole("option").filter({ hasText: name }).click();
     await expect(page).toHaveURL(`/accounts/${account.id}`);
@@ -471,4 +506,34 @@ test("the transactions command opens the chosen account's transaction history", 
   } finally {
     await request.delete(`/api/accounts/${account.id}`);
   }
+});
+
+test("desktop scope chips support keyboard editing, shortcuts and IME composition", async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== "chromium");
+  await page.goto("/");
+  await page.getByRole("button", { name: "Open command palette" }).click();
+  const dialog = page.getByRole("dialog");
+  const input = dialog.getByRole("combobox");
+  const chip = dialog.getByRole("button", { name: "Remove Actions filter" });
+  await expect(input).toBeFocused();
+  await page.keyboard.type("> add holding");
+  await expect(input).toHaveValue("add holding");
+  await expect(chip).toBeVisible();
+  await expect(dialog.getByRole("option")).toHaveCount(1);
+  await page.keyboard.press("?");
+  await dialog.getByRole("button", { name: "Back" }).click();
+  await expect(input).toHaveValue("add holding");
+  await expect(chip).toBeVisible();
+  await input.fill("a");
+  await input.press("Backspace");
+  await expect(input).toHaveValue("");
+  await expect(chip).toBeVisible();
+  await input.dispatchEvent("keydown", { key: "Backspace", code: "Backspace", isComposing: true });
+  await expect(chip).toBeVisible();
+  await input.press("Backspace");
+  await expect(chip).toHaveCount(0);
+  await expect(input).toBeFocused();
+  await expect(dialog.getByText("Quick actions", { exact: true })).toBeVisible();
 });

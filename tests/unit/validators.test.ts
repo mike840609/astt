@@ -1173,8 +1173,12 @@ describe("cash occurrenceDate bounds", () => {
 describe("watchlist recordDate bounds", () => {
   const base = { symbol: "AAPL", name: "Apple", recordPrice: 100 };
   it("rejects a future record date on create and update", () => {
-    expect(createStockWatchItemSchema.safeParse({ ...base, recordDate: "2999-01-01" }).success).toBe(false);
-    expect(createStockWatchItemSchema.safeParse({ ...base, recordDate: "2026-01-02" }).success).toBe(true);
+    expect(
+      createStockWatchItemSchema.safeParse({ ...base, recordDate: "2999-01-01" }).success,
+    ).toBe(false);
+    expect(
+      createStockWatchItemSchema.safeParse({ ...base, recordDate: "2026-01-02" }).success,
+    ).toBe(true);
     expect(updateStockWatchItemSchema.safeParse({ recordDate: "2999-01-01" }).success).toBe(false);
   });
 });

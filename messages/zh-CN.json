@@ -1030,6 +1030,7 @@
     "cashLabel": "现金"
   },
   "accountForm": {
+    "invalidAmount": "请输入有效金额",
     "title": "新增账户",
     "labelName": "名称",
     "labelType": "类型",

@@ -1030,6 +1030,7 @@
     "cashLabel": "現金"
   },
   "accountForm": {
+    "invalidAmount": "請輸入有效金額",
     "title": "新增帳戶",
     "labelName": "名稱",
     "labelType": "類型",

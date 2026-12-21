@@ -16,6 +16,7 @@ import {
 } from "@/components/ui/select";
 import { CURRENCIES } from "@/lib/currencies";
 import { maskAmountInput, parseAmountInput, formatAmountInput } from "@/lib/amount-input";
+import { assertOk, errorText } from "@/lib/api-error";
 import { ACCOUNT_CATEGORIES } from "@/lib/enums";
 import { useIsMobile } from "@/hooks/use-is-mobile";
 import { useDiscardGuard } from "@/hooks/use-discard-guard";
@@ -84,8 +85,9 @@ export function AccountForm({
       return;
     }
     const parsed = parseAmountInput(val);
-    if (isNaN(parsed)) {
-      setCashBalanceError(t("accountForm.invalidAmount", { defaultValue: "Invalid amount" }));
+    // Past the API's 1e15 bound a double can't hold the typed digits: flag it, keep the text.
+    if (isNaN(parsed) || Math.abs(parsed) >= 1e15) {
+      setCashBalanceError(t("accountForm.invalidAmount"));
       return;
     }
     setCashBalanceError("");
@@ -109,16 +111,13 @@ export function AccountForm({
         }),
       });
 
-      if (!res.ok) {
-        const err = await res.json();
-        throw new Error(err.error?.issues?.fieldErrors?.name?.[0] || t("accountForm.createFailed"));
-      }
+      await assertOk(res, t("common.sessionExpired"));
 
       toast.success(t("accountForm.created"));
       handleClose();
       router.refresh();
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : t("accountForm.createFailed"));
+      toast.error(errorText(error, t("accountForm.createFailed")));
     } finally {
       setLoading(false);
     }

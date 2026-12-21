@@ -1030,6 +1030,7 @@
     "cashLabel": "cash"
   },
   "accountForm": {
+    "invalidAmount": "Invalid amount",
     "title": "Add Account",
     "labelName": "Name",
     "labelType": "Type",

@@ -31,7 +31,26 @@ test("appearance applies independently of pending currency and language settings
   );
   await save.click();
   expect((await request).postDataJSON()).toEqual({ locale: "zh-TW" });
-  await expect(page.getByText("Failed to update settings")).toBeVisible();
+  const region = page.getByRole("region", { name: /^Notifications alt\+t$/i });
+  const error = region.getByText("Failed to update settings");
+  await expect(error).toBeVisible();
+
+  // Exercise HtmlLangSync's DOM change without a navigation. Keep references
+  // to both nodes so replacing a live toast with identical text would fail.
+  const original = await error.evaluateHandle((node) => ({
+    error: node,
+    region: node.closest("section"),
+  }));
+  await page.evaluate(() => {
+    document.documentElement.lang = "zh-TW";
+  });
+  await expect(page.getByRole("region", { name: /^通知 alt\+t$/i })).toHaveCount(1);
+  expect(
+    await original.evaluate(
+      ({ error, region }) => error.isConnected && region?.isConnected && region.contains(error),
+    ),
+  ).toBe(true);
+  await original.dispose();
   await expect(page.locator("#language-select [data-slot=select-value]")).toHaveText("繁體中文");
   await expect(save).toBeEnabled();
 });

@@ -155,7 +155,7 @@ test.describe("stock tracker", () => {
     const addButton = page.getByRole("button", { name: "Add stock" }).first();
     await expect(addButton).toBeVisible();
 
-    const nav = page.locator("nav").filter({ has: page.getByRole("button", { name: "Accounts" }) });
+    const nav = page.getByRole("navigation", { name: "Tab bar" });
     await expect(nav).toBeVisible();
 
     const buttonBox = await addButton.boundingBox();

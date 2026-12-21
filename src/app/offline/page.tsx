@@ -9,7 +9,7 @@ import { buttonVariants } from "@/components/ui/button-variants";
 import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = {
-  title: "Offline — astt",
+  title: null, // localized <title> below
   robots: { index: false },
 };
 
@@ -31,17 +31,20 @@ async function OfflineContent() {
 
   return (
     <>
-      <h1 className="text-lg font-semibold">{t("offline.title")}</h1>
-      <p className="mt-2 text-sm text-muted-foreground">{t("offline.description")}</p>
-      <div className="mt-6 flex flex-wrap justify-center gap-2">
-        {/* An empty URL retries the current document, including its query, without hydration. */}
-        <a href="" className={cn(buttonVariants(), "h-11 md:h-8")}>
-          {t("offline.retry")}
-        </a>
-        <Link href="/" className={cn(buttonVariants({ variant: "outline" }), "h-11 md:h-8")}>
-          {t("errors.backHome")}
-        </Link>
-      </div>
+      <title>{`${t("offline.title")} · astt`}</title>
+      <>
+        <h1 className="text-lg font-semibold">{t("offline.title")}</h1>
+        <p className="mt-2 text-sm text-muted-foreground">{t("offline.description")}</p>
+        <div className="mt-6 flex flex-wrap justify-center gap-2">
+          {/* An empty URL retries the current document, including its query, without hydration. */}
+          <a href="" className={cn(buttonVariants(), "h-11 md:h-8")}>
+            {t("offline.retry")}
+          </a>
+          <Link href="/" className={cn(buttonVariants({ variant: "outline" }), "h-11 md:h-8")}>
+            {t("errors.backHome")}
+          </Link>
+        </div>
+      </>
     </>
   );
 }

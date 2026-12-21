@@ -4,6 +4,7 @@ type NavKey =
   | "dashboard"
   | "accounts"
   | "goals"
+  | "plan"
   | "stocks"
   | "analysis"
   | "history"

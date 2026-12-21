@@ -77,9 +77,9 @@ export async function ChangelogTimeline({
             />
 
             <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
-              <h3 className="font-mono text-base font-semibold tabular-nums tracking-tight text-foreground">
+              <h2 className="font-mono text-base font-semibold tabular-nums tracking-tight text-foreground">
                 v{release.version}
-              </h3>
+              </h2>
               {isLatest && (
                 <span className="inline-flex h-5 items-center rounded-full bg-primary px-2 text-[11px] font-semibold tracking-wide text-primary-foreground">
                   {t("latest")}

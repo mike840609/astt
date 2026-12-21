@@ -6,14 +6,12 @@ test.describe("mobile Plan hub", () => {
 
     await page.goto("/accounts");
 
-    const bottomNav = page
-      .locator("nav")
-      .filter({ has: page.getByRole("button", { name: "Accounts" }) });
+    const bottomNav = page.getByRole("navigation", { name: "Tab bar" });
     await expect(bottomNav).toBeVisible();
-    await expect(bottomNav.getByRole("button", { name: "Plan" })).toBeVisible();
-    await expect(bottomNav.getByRole("button", { name: "Goals" })).toHaveCount(0);
+    await expect(bottomNav.getByRole("link", { name: "Plan" })).toBeVisible();
+    await expect(bottomNav.getByRole("link", { name: "Goals" })).toHaveCount(0);
 
-    await bottomNav.getByRole("button", { name: "Plan" }).click();
+    await bottomNav.getByRole("link", { name: "Plan" }).click();
     await expect(page).toHaveURL(/\/goals$/);
     await expect(page.getByRole("heading", { name: "Plan" })).toBeVisible();
 

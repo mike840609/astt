@@ -5,6 +5,9 @@
     "subtitleMobile": "净资产"
   },
   "nav": {
+    "primary": "主要导航",
+    "tabBar": "标签栏",
+    "notifications": "通知",
     "profileMenu": "个人菜单",
     "keyboardShortcuts": "键盘快捷键",
     "profileChangelog": "更新记录",
@@ -84,6 +87,7 @@
     "title": "命令面板"
   },
   "common": {
+    "actions": "操作",
     "showValues": "显示金额",
     "hideValues": "隐藏金额",
     "edit": "编辑",
@@ -194,7 +198,7 @@
     "noRateUpdate": "尚未更新汇率",
     "colorSchemas": {
       "emerald": "翠绿色",
-      "anthropic": "Anthropic",
+      "anthropic": "陶土",
       "ocean": "海洋蓝",
       "violet": "紫罗兰",
       "amber": "琥珀金",

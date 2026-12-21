@@ -5,6 +5,9 @@
     "subtitleMobile": "淨資產"
   },
   "nav": {
+    "primary": "主要導覽",
+    "tabBar": "分頁列",
+    "notifications": "通知",
     "profileMenu": "個人選單",
     "keyboardShortcuts": "鍵盤快捷鍵",
     "profileChangelog": "更新紀錄",
@@ -84,6 +87,7 @@
     "title": "指令面板"
   },
   "common": {
+    "actions": "操作",
     "showValues": "顯示金額",
     "hideValues": "隱藏金額",
     "edit": "編輯",
@@ -194,7 +198,7 @@
     "noRateUpdate": "尚未更新匯率",
     "colorSchemas": {
       "emerald": "翠綠",
-      "anthropic": "Anthropic",
+      "anthropic": "陶土",
       "ocean": "海洋藍",
       "violet": "紫羅蘭",
       "amber": "琥珀金",

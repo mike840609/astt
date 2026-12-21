@@ -7,7 +7,7 @@ import type { Metadata } from "next";
 import { ShieldCheck } from "lucide-react";
 
 export const metadata: Metadata = {
-  title: "Privacy Policy | astt",
+  title: null, // localized <title> below
   description: "How astt collects, uses, and protects your data.",
 };
 
@@ -35,53 +35,56 @@ async function PrivacyContent() {
   ];
 
   return (
-    <main className="flex h-dvh w-full items-start justify-center overflow-x-hidden overflow-y-auto bg-background px-4 py-6 sm:py-12">
-      <article className="w-full max-w-2xl space-y-7 rounded-xl border border-border/50 bg-card p-6 text-card-foreground shadow-sm sm:space-y-8 sm:p-10">
-        <div className="flex flex-col space-y-3 text-center">
-          <div
-            className="mx-auto flex h-16 w-16 items-center justify-center rounded-xl shadow-lg"
-            style={{ background: "linear-gradient(135deg, #34d399 0%, #065f46 100%)" }}
-          >
-            <ShieldCheck className="h-7 w-7 text-white" strokeWidth={2} />
-          </div>
-          <h1 className="text-3xl font-bold text-foreground">{t("title")}</h1>
-          <p className="text-sm font-medium text-muted-foreground">{t("subtitle")}</p>
-        </div>
-
-        <div className="space-y-6">
-          {sections.map((section) => (
-            <div key={section.title} className="space-y-1.5">
-              <h2 className="text-sm font-semibold text-foreground">{section.title}</h2>
-              <p className="text-base leading-7 text-muted-foreground sm:text-sm sm:leading-relaxed">
-                {section.body}
-                {section.link ? (
-                  <>
-                    {" "}
-                    <a
-                      href={section.link.href}
-                      className="font-medium text-foreground underline underline-offset-4 transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
-                    >
-                      {section.link.label}
-                    </a>
-                  </>
-                ) : null}
-              </p>
+    <>
+      <title>{`${t("title")} · astt`}</title>
+      <main className="flex h-dvh w-full items-start justify-center overflow-x-hidden overflow-y-auto bg-background px-4 py-6 sm:py-12">
+        <article className="w-full max-w-2xl space-y-7 rounded-xl border border-border/50 bg-card p-6 text-card-foreground shadow-sm sm:space-y-8 sm:p-10">
+          <div className="flex flex-col space-y-3 text-center">
+            <div
+              className="mx-auto flex h-16 w-16 items-center justify-center rounded-xl shadow-lg"
+              style={{ background: "linear-gradient(135deg, #34d399 0%, #065f46 100%)" }}
+            >
+              <ShieldCheck className="h-7 w-7 text-white" strokeWidth={2} />
             </div>
-          ))}
-        </div>
+            <h1 className="text-3xl font-bold text-foreground">{t("title")}</h1>
+            <p className="text-sm font-medium text-muted-foreground">{t("subtitle")}</p>
+          </div>
 
-        <div className="flex flex-col items-start gap-3 border-t border-border/50 pt-2 sm:flex-row sm:items-center sm:justify-between">
-          <p className="text-xs text-muted-foreground">{t("lastUpdated")}</p>
-          <Link
-            href="/login"
-            prefetch={false}
-            className="inline-flex min-h-11 items-center rounded-md text-xs font-medium text-muted-foreground underline underline-offset-4 transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
-          >
-            {t("backToLogin")}
-          </Link>
-        </div>
-      </article>
-    </main>
+          <div className="space-y-6">
+            {sections.map((section) => (
+              <div key={section.title} className="space-y-1.5">
+                <h2 className="text-sm font-semibold text-foreground">{section.title}</h2>
+                <p className="text-base leading-7 text-muted-foreground sm:text-sm sm:leading-relaxed">
+                  {section.body}
+                  {section.link ? (
+                    <>
+                      {" "}
+                      <a
+                        href={section.link.href}
+                        className="font-medium text-foreground underline underline-offset-4 transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+                      >
+                        {section.link.label}
+                      </a>
+                    </>
+                  ) : null}
+                </p>
+              </div>
+            ))}
+          </div>
+
+          <div className="flex flex-col items-start gap-3 border-t border-border/50 pt-2 sm:flex-row sm:items-center sm:justify-between">
+            <p className="text-xs text-muted-foreground">{t("lastUpdated")}</p>
+            <Link
+              href="/login"
+              prefetch={false}
+              className="inline-flex min-h-11 items-center rounded-md text-xs font-medium text-muted-foreground underline underline-offset-4 transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+            >
+              {t("backToLogin")}
+            </Link>
+          </div>
+        </article>
+      </main>
+    </>
   );
 }
 

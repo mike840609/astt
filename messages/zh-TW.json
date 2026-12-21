@@ -754,9 +754,9 @@
     "worstDay": "最大跌幅",
     "moveHint": "兩筆快照間的最大變化",
     "upDownDays": "上漲 / 下跌天數",
-    "fromHigh": "距歷史新高",
-    "atHigh": "正處於歷史新高",
-    "current": "目前",
+    "fromHigh": "距快照歷史高點",
+    "atHigh": "快照達歷史新高",
+    "current": "最新快照",
     "trackingSince": "自 {date} 起追蹤",
     "snapshotsCount": "{count} 筆快照",
     "reconciliation": {

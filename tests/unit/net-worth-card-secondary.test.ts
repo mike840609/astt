@@ -1,3 +1,4 @@
+import type { NetWorthSummary } from "@/lib/types";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -24,7 +25,7 @@ const summary = {
   baseCurrency: "USD",
   currencyExposure: [],
   accounts: [{ type: "ASSET", id: "a" }],
-} as never;
+} as unknown as NetWorthSummary;
 
 describe("NetWorthCard secondary currency", () => {
   beforeEach(() => {
@@ -72,6 +73,53 @@ describe("NetWorthCard secondary currency", () => {
     expect(html).toContain("83.3%");
     expect(html).not.toMatch(/<details|<summary|<button/);
     expect(html).not.toContain("sinceSnapshot");
+  });
+
+  it.each([80, 80.001, 79.999])(
+    "shows a neutral change when both values round to zero from %s",
+    (previousNetWorth) => {
+      const html = renderToStaticMarkup(createElement(NetWorthCard, { summary, previousNetWorth }));
+      expect(html).toContain('title="$0"');
+      expect(html).toContain(">0.00%<");
+      expect(html).toContain("hero-mesh-neutral");
+      expect(html).toContain("lucide-minus");
+      expect(html).not.toMatch(/[+-](?:\$0|0\.00%)/);
+    },
+  );
+
+  it.each([
+    [80.25, "-$0.25", "-0.31%", "negative"],
+    [79.75, "+$0.25", "+0.31%", "positive"],
+    [80.5, "-$1", "-0.62%", "negative"],
+    [-80, "+$160", "+200.00%", "positive"],
+  ] as const)(
+    "keeps visible changes from %s directional",
+    (previousNetWorth, amount, percentage, direction) => {
+      const html = renderToStaticMarkup(createElement(NetWorthCard, { summary, previousNetWorth }));
+      expect(html).toContain(`title="${amount}"`);
+      expect(html).toContain(`>${percentage}<`);
+      expect(html).toContain(`hero-mesh-${direction}`);
+    },
+  );
+
+  it("keeps a visible loss when only the percentage rounds to zero", () => {
+    const html = renderToStaticMarkup(
+      createElement(NetWorthCard, {
+        summary: { ...summary, netWorth: 99_999 },
+        previousNetWorth: 100_000,
+      }),
+    );
+    expect(html).toContain('title="-$1"');
+    expect(html).toContain(">0.00%<");
+    expect(html).toContain("hero-mesh-negative");
+  });
+
+  it("does not imply a measurable percentage from a zero baseline", () => {
+    const html = renderToStaticMarkup(
+      createElement(NetWorthCard, { summary, previousNetWorth: 0 }),
+    );
+    expect(html).not.toContain("delta-trigger");
+    expect(html).toContain("hero-mesh-neutral");
   });
 
   it.each([60, 100])(

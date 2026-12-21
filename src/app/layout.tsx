@@ -121,7 +121,6 @@ async function LocaleProviders({ children }: { children: React.ReactNode }) {
       <PwaInstallPrompt />
       <PwaInstallHint />
       {children}
-      <LazyToaster />
     </NextIntlClientProvider>
   );
 }
@@ -162,6 +161,7 @@ export default function RootLayout({
             <Suspense fallback={<AppLaunch />}>
               <LocaleProviders>{children}</LocaleProviders>
             </Suspense>
+            <LazyToaster />
             {enableVercelInsights ? (
               <>
                 <Analytics />

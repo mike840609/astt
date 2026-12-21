@@ -329,7 +329,7 @@ export function RecurringCashTransactions({
   return (
     <section aria-label={t("sectionLabel")}>
       <div className="flex items-center justify-between gap-3 mb-3">
-        <h4 className="text-sm font-medium">{t("sectionLabel")}</h4>
+        <h3 className="text-sm font-medium">{t("sectionLabel")}</h3>
         <Button
           size="sm"
           variant="ghost"

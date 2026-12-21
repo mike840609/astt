@@ -380,25 +380,20 @@ export function AccountDetail({
               />
             </div>
           ) : (
-            <h2
-              className="group inline-flex items-center gap-1.5 text-2xl font-bold tracking-tight cursor-pointer hover:text-primary hover:bg-accent/50 rounded-md px-1.5 -mx-1.5 py-0.5 transition-colors"
-              onClick={startEditingName}
-              role="button"
-              tabIndex={0}
-              aria-label={t("accountDetail.editName")}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" || e.key === " ") {
-                  e.preventDefault();
-                  startEditingName();
-                }
-              }}
-            >
-              <span className="truncate">{account.name}</span>
-              <Pencil
-                aria-hidden
-                className="h-3.5 w-3.5 opacity-0 group-hover:opacity-60 transition-opacity shrink-0"
-              />
-            </h2>
+            <h1 className="text-2xl font-bold tracking-tight">
+              <button
+                type="button"
+                className="group inline-flex max-w-full items-center gap-1.5 cursor-pointer hover:text-primary hover:bg-accent/50 rounded-md px-1.5 -mx-1.5 py-0.5 transition-colors"
+                onClick={startEditingName}
+              >
+                <span className="truncate">{account.name}</span>
+                <span className="sr-only">, {t("accountDetail.editName")}</span>
+                <Pencil
+                  aria-hidden
+                  className="h-3.5 w-3.5 opacity-0 group-hover:opacity-60 transition-opacity shrink-0"
+                />
+              </button>
+            </h1>
           )}
           <div className="flex items-center gap-2 mt-1.5">
             <Badge variant={account.type === "ASSET" ? "default" : "destructive"}>
@@ -436,14 +431,14 @@ export function AccountDetail({
           {/* Use compact rows when the two sidebars leave too little room for a table. */}
           <div className="@min-[46rem]/account:hidden mt-8">
             <div className="flex items-center justify-between mb-3">
-              <h3 className="font-medium text-sm">
+              <h2 className="font-medium text-sm">
                 {t("accountDetail.holdingsCount")}
                 {filteredSortedHoldings.length > 0 && (
                   <span className="ml-1.5 text-muted-foreground font-normal">
                     ({filteredSortedHoldings.length})
                   </span>
                 )}
-              </h3>
+              </h2>
               <Button
                 size="sm"
                 variant="ghost"
@@ -567,14 +562,14 @@ export function AccountDetail({
           {/* Desktop: data table */}
           <div className="hidden @min-[46rem]/account:block">
             <div className="flex items-center justify-between mb-3">
-              <h3 className="font-medium text-sm">
+              <h2 className="font-medium text-sm">
                 {t("accountDetail.holdingsCount")}
                 {filteredSortedHoldings.length > 0 && (
                   <span className="ml-1.5 text-muted-foreground font-normal">
                     ({filteredSortedHoldings.length})
                   </span>
                 )}
-              </h3>
+              </h2>
               <Button size="sm" onClick={() => setShowHoldingForm(true)}>
                 {t("accountDetail.addHolding")}
               </Button>

@@ -23,7 +23,7 @@ import { useContainerSize } from "@/hooks/use-container-size";
 import { useTranslations, useLocale } from "next-intl";
 import { usePrivacyMode } from "@/components/layout/privacy-mode-context";
 import { formatCurrency, getCurrencySymbol } from "@/lib/currencies";
-import { formatChartTick, niceTicks } from "@/lib/chart-formatters";
+import { formatChartTick, pctDecimals, signedPct, niceTicks } from "@/lib/chart-formatters";
 import { useChartAnimation } from "@/hooks/use-chart-animation";
 import { ChartTooltipContainer, ChartTooltipRow } from "@/components/ui/chart-tooltip";
 import { SegmentedControl } from "@/components/ui/segmented-control";
@@ -109,7 +109,7 @@ function TrendTooltip({
 
   const formatValue = (v: number) => {
     if (privacyMode) return "***";
-    if (isPercentMode) return `${v >= 0 ? "+" : ""}${v.toFixed(2)}%`;
+    if (isPercentMode) return signedPct(v, 2);
     return formatCurrency(v, baseCurrency);
   };
 
@@ -229,7 +229,7 @@ export function TrendChart({
   const yTickFormatter = useCallback(
     (v: number, step?: number) => {
       if (privacyMode) return "";
-      if (isPercentMode) return `${v >= 0 ? "+" : ""}${v.toFixed(1)}%`;
+      if (isPercentMode) return signedPct(v, pctDecimals(step));
       return formatChartTick(v, step);
     },
     [privacyMode, isPercentMode],
@@ -343,10 +343,30 @@ export function TrendChart({
   }, [series, isPercentMode]);
   // Round the padded domain out to nice ticks; recharts would otherwise split the
   // raw range into fractions that format to duplicate labels (2.0M, 2.0M).
-  const yAxisTicks = useMemo(
-    () => (yDomain ? niceTicks(yDomain[0], yDomain[1]) : undefined),
-    [yDomain],
-  );
+  const yAxisTicks = useMemo(() => {
+    if (yDomain) return niceTicks(yDomain[0], yDomain[1]);
+    if (!isPercentMode) return undefined;
+    // Percent mode: nice ticks over the baseline and the data, so labels can carry
+    // as many decimals as the step needs instead of repeating "+0.1%".
+    let min = 0;
+    let max = 0;
+    for (const d of chartData) {
+      const v = d.netWorthPct;
+      if (v === undefined || !Number.isFinite(v)) continue;
+      if (v < min) min = v;
+      if (v > max) max = v;
+    }
+    return max > min ? niceTicks(min, max) : { ticks: [-1, 0, 1], step: 1 };
+  }, [yDomain, isPercentMode, chartData]);
+  // Fit the axis to its longest label (~7px a character at 12px, plus tick and margin).
+  const yAxisWidth =
+    isPercentMode && yAxisTicks && !privacyMode
+      ? Math.max(
+          42,
+          8 +
+            7 * Math.max(...yAxisTicks.ticks.map((v) => yTickFormatter(v, yAxisTicks.step).length)),
+        )
+      : 42;
 
   return (
     <Card className="relative h-full flex flex-col pb-0">
@@ -447,7 +467,7 @@ export function TrendChart({
                     tickFormatter={xTickFormatter}
                   />
                   <YAxis
-                    width={42}
+                    width={yAxisWidth}
                     tick={{ fontSize: 12 }}
                     tickFormatter={(v: number) => yTickFormatter(v, yAxisTicks?.step)}
                     ticks={yAxisTicks?.ticks}

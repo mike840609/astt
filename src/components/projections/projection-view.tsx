@@ -460,7 +460,10 @@ export function ProjectionView({ projectionData, baseCurrency, hasAccounts }: Pr
       {/* Cockpit: assumptions rail + projection chart side by side */}
       <div className="grid gap-4 lg:grid-cols-[340px_minmax(0,1fr)] lg:items-start lg:gap-6">
         {/* Assumptions rail */}
-        <aside className="order-last lg:order-none lg:sticky lg:top-6">
+        <aside
+          aria-label={t("assumptions")}
+          className="order-last lg:order-none lg:sticky lg:top-6"
+        >
           <Card>
             <CardContent className="space-y-4">
               <h2 className="text-sm font-semibold tracking-tight">{t("assumptions")}</h2>

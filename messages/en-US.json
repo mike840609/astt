@@ -5,6 +5,8 @@
     "subtitleMobile": "Net Worth"
   },
   "nav": {
+    "primary": "Primary",
+    "tabBar": "Tab bar",
     "profileMenu": "Profile menu",
     "keyboardShortcuts": "Keyboard shortcuts",
     "profileChangelog": "Changelog",
@@ -84,6 +86,7 @@
     "title": "Command palette"
   },
   "common": {
+    "actions": "Actions",
     "showValues": "Show values",
     "hideValues": "Hide values",
     "edit": "Edit",
@@ -186,7 +189,7 @@
     "densityCompact": "Compact",
     "theme": "Appearance",
     "themeDescription": "Choose light, dark, or follow your system preference",
-    "colorSchema": "Color Schema",
+    "colorSchema": "Color scheme",
     "colorSchemaDescription": "Choose an accent color for light and dark mode",
     "syncMarketDataTitle": "Market data",
     "syncMarketDataDesc": "Update asset prices and exchange rates together.",
@@ -194,7 +197,7 @@
     "noRateUpdate": "Rates not refreshed yet",
     "colorSchemas": {
       "emerald": "Emerald",
-      "anthropic": "Anthropic",
+      "anthropic": "Clay",
       "ocean": "Ocean",
       "violet": "Violet",
       "amber": "Amber",
@@ -1030,6 +1033,7 @@
     "cashLabel": "cash"
   },
   "accountForm": {
+    "invalidAmount": "Invalid amount",
     "title": "Add Account",
     "labelName": "Name",
     "labelType": "Type",
@@ -1271,7 +1275,7 @@
     "cancel": "Cancel",
     "importErrorTitle": "Import Failed",
     "close": "Close",
-    "parseError": "JSON Syntax Error: The file you uploaded is not a valid JSON. Please check the file content.",
+    "parseError": "This file isn't valid JSON. Check that it's an unmodified astt backup.",
     "importSuccessTitle": "Import Successful",
     "importSuccessMessage": "Your data has been restored successfully.",
     "importSuccessNextStep": "Review the Dashboard trend and Analysis panels to confirm the restored history looks right.",
@@ -1698,7 +1702,7 @@
     "typeWithdrawal": "Withdrawal",
     "typeDepositLiability": "Charge",
     "typeWithdrawalLiability": "Payment",
-    "typeEdit": "Edit",
+    "typeEdit": "Adjustment",
     "editTitle": "Edit Transaction",
     "deleteTitle": "Delete Transaction",
     "labelType": "Type",

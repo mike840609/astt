@@ -22,7 +22,7 @@ export async function InstallAppCard() {
 
   return (
     <section className="space-y-3 w-full">
-      <h3 className="text-lg font-semibold text-foreground">{t("title")}</h3>
+      <h2 className="text-lg font-semibold text-foreground">{t("title")}</h2>
       <Card className="overflow-hidden p-0">
         <CardContent className="p-4 space-y-4">
           <div className="space-y-1">

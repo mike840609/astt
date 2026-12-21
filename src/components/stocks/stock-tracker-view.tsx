@@ -310,6 +310,8 @@ function StockForm({
             type="date"
             value={recordDate}
             onChange={(event) => setRecordDate(event.target.value)}
+            min="1970-01-01"
+            max={new Date().toLocaleDateString("sv")}
             required
           />
         </div>

@@ -9,7 +9,7 @@ import { buttonVariants } from "@/components/ui/button-variants";
 import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = {
-  title: "Offline — astt",
+  title: null, // localized <title> below
   robots: { index: false },
 };
 
@@ -31,6 +31,7 @@ async function OfflineContent() {
 
   return (
     <>
+      <title>{`${t("offline.title")} · astt`}</title>
       <h1 className="text-lg font-semibold">{t("offline.title")}</h1>
       <p className="mt-2 text-sm text-muted-foreground">{t("offline.description")}</p>
       <div className="mt-6 flex flex-wrap justify-center gap-2">

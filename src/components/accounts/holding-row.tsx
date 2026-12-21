@@ -79,7 +79,7 @@ export function HoldingRow({
             {symbolLabel}
           </span>
           <Badge variant="secondary" className="text-[10px] px-1.5 py-0 h-4 rounded-sm">
-            {h.assetType}
+            {t(`holdingSearch.assetType.${h.assetType}`)}
           </Badge>
           <Badge variant="outline" className="text-[10px] px-1.5 py-0 h-4 rounded-sm">
             {h.currency || "USD"}

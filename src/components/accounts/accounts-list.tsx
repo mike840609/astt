@@ -478,9 +478,9 @@ export function AccountsList({
       {accounts.length > 0 && (
         <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between md:pb-6 md:border-b md:border-border/60">
           <div className="flex flex-col gap-1">
-            <h3 className="text-sm font-medium text-muted-foreground">
+            <h2 className="text-sm font-medium text-muted-foreground">
               {t("accountsList.totalNetWorth", { defaultValue: "Total Net Worth" })}
-            </h3>
+            </h2>
             <div className="flex items-baseline gap-2">
               <span
                 className="text-3xl md:text-4xl font-bold tabular-nums tracking-tight text-foreground"
@@ -577,7 +577,9 @@ export function AccountsList({
                     <th className="hidden lg:table-cell px-4 py-3 text-right font-semibold w-24">
                       {t("accountsList.colAllocation")}
                     </th>
-                    <th className="w-12 px-4 py-3" />
+                    <th className="w-12 px-4 py-3">
+                      <span className="sr-only">{t("common.actions")}</span>
+                    </th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border/60">

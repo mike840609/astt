@@ -267,4 +267,12 @@ describe("getProjectionData annual bucketing", () => {
 
     expect(result.trailing12mSavings).toBe(-100);
   });
+
+  it("leaves future-dated cash rows out of trailing savings", async () => {
+    const { prisma } = await import("@/lib/prisma");
+    await getProjectionData("u1", "USD");
+    const where = vi.mocked(prisma.cashTransaction.findMany).mock.calls.at(-1)![0]!.where!;
+    const dated = (where.OR as { occurrenceDate?: { lte?: Date } }[])[0].occurrenceDate!;
+    expect(dated.lte!.getTime()).toBeLessThanOrEqual(Date.now());
+  });
 });

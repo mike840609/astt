@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useSyncExternalStore } from "react";
+import { useId, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import { purgeNavCache } from "@/lib/nav-cache";
 import { Card, CardContent } from "@/components/ui/card";
@@ -40,6 +40,7 @@ import { Check, ChevronsUpDown, Clock, RefreshCw, Save } from "lucide-react";
 
 const COLOR_SCHEMAS: Array<{ id: ColorSchema; light: string; dark: string }> = [
   { id: "emerald", light: "#22c55e", dark: "#4ade80" },
+  // ponytail: id kept for saved preferences; shown as "Clay".
   { id: "anthropic", light: "#d97757", dark: "#e8916e" },
   { id: "ocean", light: "#3b82f6", dark: "#60a5fa" },
   { id: "violet", light: "#8b5cf6", dark: "#a78bfa" },
@@ -72,7 +73,9 @@ function CurrencyPicker({
   exclude,
   allowNone,
   onNoneChange,
+  labelledBy,
 }: {
+  labelledBy: string;
   value: string;
   locale: Locale;
   onChange: (value: string) => void;
@@ -82,6 +85,7 @@ function CurrencyPicker({
 }) {
   const t = useTranslations("settings");
   const [open, setOpen] = useState(false);
+  const valueId = useId();
   const selectedCurrency = CURRENCIES.find((currency) => currency.code === value);
   const defaultCode = getLocaleDefaultCurrency(locale);
   const available = CURRENCIES.filter((currency) => currency.code !== exclude);
@@ -115,9 +119,10 @@ function CurrencyPicker({
         variant="outline"
         onClick={() => setOpen(true)}
         aria-haspopup="dialog"
+        aria-labelledby={`${labelledBy} ${valueId}`}
         className="h-11 md:h-8 w-full max-w-full justify-between gap-3 sm:w-[200px]"
       >
-        <span className="min-w-0 truncate text-left font-normal">
+        <span id={valueId} className="min-w-0 truncate text-left font-normal">
           {selectedCurrency
             ? formatCurrencyLabel(selectedCurrency)
             : value || t("secondaryCurrencyOff")}
@@ -173,9 +178,9 @@ export function AppearanceSettings() {
   return (
     <section className="space-y-3" aria-labelledby="appearance-title">
       <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-        <h3 id="appearance-title" className="text-lg font-semibold">
+        <h2 id="appearance-title" className="text-lg font-semibold">
           {t("settings.appearanceTitle")}
-        </h3>
+        </h2>
         <span className="text-sm text-muted-foreground">{t("settings.applyImmediately")}</span>
       </div>
       <Card className="overflow-hidden p-0">
@@ -324,20 +329,23 @@ export function SettingsForm({
 
   return (
     <section className="space-y-3" aria-labelledby="preferences-title">
-      <h3 id="preferences-title" className="text-lg font-semibold">
+      <h2 id="preferences-title" className="text-lg font-semibold">
         {t("settings.preferencesTitle")}
-      </h3>
+      </h2>
       <Card className="overflow-hidden p-0">
         <CardContent className="p-0">
           {/* Currency Row */}
           <div className="flex flex-col sm:flex-row sm:items-center justify-between p-4 border-b gap-4">
             <div className="min-w-0 flex-1 space-y-1">
-              <p className="text-sm font-medium">{t("settings.baseCurrency")}</p>
+              <p id="base-currency-label" className="text-sm font-medium">
+                {t("settings.baseCurrency")}
+              </p>
               <p className="text-sm text-muted-foreground">
                 {t("settings.baseCurrencyDescription")}
               </p>
             </div>
             <CurrencyPicker
+              labelledBy="base-currency-label"
               value={currency}
               locale={locale}
               onChange={(value) => {
@@ -349,13 +357,16 @@ export function SettingsForm({
 
           <div className="flex flex-col sm:flex-row sm:items-center justify-between p-4 border-b gap-4">
             <div className="min-w-0 flex-1 space-y-1">
-              <p className="text-sm font-medium">{t("settings.secondaryCurrency")}</p>
+              <p id="secondary-currency-label" className="text-sm font-medium">
+                {t("settings.secondaryCurrency")}
+              </p>
               <p className="text-sm text-muted-foreground">
                 {t("settings.secondaryCurrencyDescription")}
               </p>
             </div>
             <div className="w-full min-w-0 sm:w-[200px] sm:shrink-0">
               <CurrencyPicker
+                labelledBy="secondary-currency-label"
                 value={secondaryCurrency ?? ""}
                 locale={locale}
                 exclude={currency}
@@ -466,9 +477,9 @@ export function MarketDataSettings({ freshness }: { freshness: MarketFreshness }
 
   return (
     <section className="space-y-3">
-      <h3 className="text-lg font-semibold text-foreground">
+      <h2 className="text-lg font-semibold text-foreground">
         {t("settings.synchronizationTitle")}
-      </h3>
+      </h2>
       <Card className="overflow-hidden p-0">
         <CardContent className="p-0">
           <div className="flex flex-col gap-4 p-4 sm:flex-row sm:items-center sm:justify-between">

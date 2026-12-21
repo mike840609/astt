@@ -49,7 +49,7 @@ export const createAccountSchema = z.object({
 });
 
 // Bounded to 1970 .. tomorrow in UTC, the latest calendar day anywhere on Earth (UTC+14).
-const cashOccurrenceDateField = z.iso
+const pastCalendarDay = z.iso
   .date("Must be a valid YYYY-MM-DD date")
   .refine((d) => d >= "1970-01-01", "Date is too far in the past")
   .refine(
@@ -67,7 +67,7 @@ export const updateAccountSchema = createAccountSchema
     // Calendar day (YYYY-MM-DD) stamped onto the EDIT cash transaction a
     // manual balance change creates — lets the inline balance editor backdate
     // the cash flow (#500). Ignored when the balance is not changing.
-    occurrenceDate: cashOccurrenceDateField.optional(),
+    occurrenceDate: pastCalendarDay.optional(),
   })
   .partial();
 
@@ -229,19 +229,19 @@ export const createCashTransactionSchema = z.discriminatedUnion("type", [
     type: z.literal("DEPOSIT"),
     amount: positiveCashAmount,
     note: cashNoteField,
-    occurrenceDate: cashOccurrenceDateField.optional(),
+    occurrenceDate: pastCalendarDay.optional(),
   }),
   z.object({
     type: z.literal("WITHDRAWAL"),
     amount: positiveCashAmount,
     note: cashNoteField,
-    occurrenceDate: cashOccurrenceDateField.optional(),
+    occurrenceDate: pastCalendarDay.optional(),
   }),
   z.object({
     type: z.literal("EDIT"),
     amount: nonZeroCashAdjustment,
     note: cashNoteField,
-    occurrenceDate: cashOccurrenceDateField.optional(),
+    occurrenceDate: pastCalendarDay.optional(),
   }),
 ]);
 
@@ -252,7 +252,7 @@ export const updateCashTransactionSchema = z
     amount: crudDecimalNumber.optional(),
     note: cashNoteField,
     createdAt: z.iso.datetime().optional(),
-    occurrenceDate: cashOccurrenceDateField.optional().nullable(),
+    occurrenceDate: pastCalendarDay.optional().nullable(),
   })
   .superRefine((data, ctx) => {
     if (data.type === "DEPOSIT" || data.type === "WITHDRAWAL") {
@@ -375,7 +375,7 @@ const stockWatchItemFields = {
   exchange: z.string().max(80).default(""),
   currency: z.string().length(3).default("USD"),
   recordPrice: crudDecimalNumber.positive("Record price must be positive"),
-  recordDate: z.iso.date("Must be a valid YYYY-MM-DD date"),
+  recordDate: pastCalendarDay,
   note: z.string().max(2000).optional().nullable(),
 };
 

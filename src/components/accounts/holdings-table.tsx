@@ -139,7 +139,7 @@ export function HoldingsTable({
         </td>
         <td className={`px-3 ${tdPy} hidden lg:table-cell`}>
           <Badge variant="secondary" className="text-[10px] px-1.5 py-0 h-4 rounded-sm">
-            {h.assetType}
+            {t(`holdingSearch.assetType.${h.assetType}`)}
           </Badge>
         </td>
         <td
@@ -186,6 +186,7 @@ export function HoldingsTable({
             {COLUMNS.map((col, i) => {
               const isSorted = !!col.field && sortField === col.field;
               const label = col.labelKey ? t(`accountDetail.${col.labelKey}`) : "";
+              const srOnly = col.labelKey ? null : t("common.actions");
               return (
                 <th
                   key={i}
@@ -211,7 +212,7 @@ export function HoldingsTable({
                       )}
                     </button>
                   ) : (
-                    label
+                    label || <span className="sr-only">{srOnly}</span>
                   )}
                 </th>
               );

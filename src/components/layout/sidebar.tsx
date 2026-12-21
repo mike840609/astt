@@ -168,7 +168,7 @@ export function Sidebar({
               className="size-8 shrink-0 drop-shadow-lg dark:drop-shadow-[0_4px_12px_rgba(52,211,153,0.25)]"
             />
             <div className="min-w-0 flex-1">
-              <h1 className="text-xl font-bold tracking-tight text-foreground">{t("app.name")}</h1>
+              <p className="text-xl font-bold tracking-tight text-foreground">{t("app.name")}</p>
               <p className="truncate text-xs text-muted-foreground mt-0.5 font-medium">
                 {t("app.subtitle")}
               </p>
@@ -232,6 +232,7 @@ export function Sidebar({
         </SidebarTooltip>
       </div>
       <nav
+        aria-label={t("nav.primary")}
         className={cn(
           "flex min-h-0 flex-1 flex-col gap-1 mt-4 pb-2 [@media(max-height:669px)]:gap-0 [@media(max-height:669px)]:mt-2 overflow-y-auto overflow-x-hidden",
           collapsed ? "px-2" : "px-3",
@@ -329,7 +330,7 @@ export function MobileNav() {
   // for one frame after the first measurement so the pill places itself on mount
   // without sliding in from the left edge. Routes outside the tab bar (e.g.
   // /settings) leave activeIndex at -1, hiding the pill.
-  const itemRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  const itemRefs = useRef<(HTMLAnchorElement | null)[]>([]);
   const [indicator, setIndicator] = useState<{
     x: number;
     w: number;
@@ -373,6 +374,7 @@ export function MobileNav() {
   // iPhone (--mobile-dock-offset), and a 37px active pill inset within its cell.
   return (
     <nav
+      aria-label={t("nav.tabBar")}
       className={cn(
         "md:hidden fixed left-1/2 -translate-x-1/2 bottom-[var(--mobile-dock-offset)] z-50 h-[49px] w-[calc(100%-1.5rem)] max-w-md flex items-stretch px-1 rounded-full border border-border/60 bg-background dark:bg-card shadow-[0_-4px_24px_-4px_rgba(0,0,0,0.15),0_4px_12px_-4px_rgba(0,0,0,0.1)] dark:shadow-[0_-6px_28px_-4px_rgba(0,0,0,0.5),0_4px_12px_-4px_rgba(0,0,0,0.3)] transition-transform motion-normal will-change-transform",
         hidden && "translate-y-[calc(100%+var(--mobile-dock-offset)+1rem)]",
@@ -403,16 +405,27 @@ export function MobileNav() {
         const isActive = resolveActive(item.href);
         const Icon = item.icon;
         return (
-          <button
+          <Link
             key={item.href}
+            href={item.href}
+            prefetch={false}
             ref={(el) => {
               itemRefs.current[i] = el;
             }}
-            type="button"
             onTouchStart={() => {
               if (!isActive && canWarmMobileRoutes()) router.prefetch(item.href);
             }}
-            onClick={() => {
+            onClick={(event) => {
+              // Real links (new tab, URL preview); plain clicks keep the in-app transition.
+              if (
+                event.metaKey ||
+                event.ctrlKey ||
+                event.shiftKey ||
+                event.altKey ||
+                event.button !== 0
+              )
+                return;
+              event.preventDefault();
               if (isPending && isActive) return;
               if (pathname === item.href) {
                 document.querySelector("main")?.scrollTo({
@@ -447,7 +460,7 @@ export function MobileNav() {
                 )}
               />
             </span>
-          </button>
+          </Link>
         );
       })}
     </nav>

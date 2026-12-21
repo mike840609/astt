@@ -142,7 +142,7 @@ export default async function GoalsPage({ searchParams }: GoalsPageProps) {
 
   return (
     <NextIntlClientProvider messages={pickMessages(messages, CLIENT_NAMESPACES)}>
-      <DocumentTitle navKey="goals" />
+      <DocumentTitle navKey={isMobile ? "plan" : "goals"} />
       <div className="space-y-4 md:space-y-8 animate-in fade-in duration-200">
         <LargeTitleHeading>
           {isMobile ? (

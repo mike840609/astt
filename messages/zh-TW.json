@@ -5,6 +5,8 @@
     "subtitleMobile": "淨資產"
   },
   "nav": {
+    "primary": "主要導覽",
+    "tabBar": "分頁列",
     "profileMenu": "個人選單",
     "keyboardShortcuts": "鍵盤快捷鍵",
     "profileChangelog": "更新紀錄",
@@ -84,6 +86,7 @@
     "title": "指令面板"
   },
   "common": {
+    "actions": "操作",
     "showValues": "顯示金額",
     "hideValues": "隱藏金額",
     "edit": "編輯",
@@ -194,7 +197,7 @@
     "noRateUpdate": "尚未更新匯率",
     "colorSchemas": {
       "emerald": "翠綠",
-      "anthropic": "Anthropic",
+      "anthropic": "陶土",
       "ocean": "海洋藍",
       "violet": "紫羅蘭",
       "amber": "琥珀金",
@@ -1030,6 +1033,7 @@
     "cashLabel": "現金"
   },
   "accountForm": {
+    "invalidAmount": "請輸入有效金額",
     "title": "新增帳戶",
     "labelName": "名稱",
     "labelType": "類型",
@@ -1271,7 +1275,7 @@
     "cancel": "取消",
     "importErrorTitle": "匯入失敗",
     "close": "關閉",
-    "parseError": "JSON 語法錯誤：您上傳的檔案並非有效的 JSON 格式。請檢查檔案內容。",
+    "parseError": "這不是有效的 JSON 檔案，請確認是未經修改的 astt 備份。",
     "importSuccessTitle": "匯入成功",
     "importSuccessMessage": "您的資料已成功還原。",
     "importSuccessNextStep": "請檢查儀表板趨勢與分析面板，確認還原後的歷史資料顯示正確。",

@@ -115,7 +115,7 @@ test("public Demo journey", async ({ browser, page }, testInfo) => {
     );
     expect(settings.baseCurrency).toBe("USD");
 
-    const nav = page.locator("nav").filter({ has: page.getByRole("button", { name: "帳戶" }) });
+    const nav = page.getByRole("navigation", { name: "分頁列" });
     await expect(nav).toBeVisible();
     const bannerBox = await banner.boundingBox();
     const navBox = await nav.boundingBox();

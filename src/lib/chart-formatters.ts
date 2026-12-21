@@ -106,3 +106,14 @@ export function attachMonthLabels<T extends { monthKey: string }>(
     label: formatMonthLabel(p.monthKey, locale),
   }));
 }
+
+// Decimals that keep percent ticks distinct: 1 by default, more for sub-0.1 steps.
+export function pctDecimals(step?: number): number {
+  return step && step < 0.1 ? Math.min(4, -Math.floor(Math.log10(step))) : 1;
+}
+
+// Signed percent; a value that rounds to zero reads "0.0%", never "+0.0%" or "-0.0%".
+export function signedPct(v: number, decimals: number): string {
+  const r = Number(v.toFixed(decimals)) || 0;
+  return `${r > 0 ? "+" : ""}${r.toFixed(decimals)}%`;
+}

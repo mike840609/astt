@@ -5,6 +5,8 @@
     "subtitleMobile": "净资产"
   },
   "nav": {
+    "primary": "主要导航",
+    "tabBar": "标签栏",
     "profileMenu": "个人菜单",
     "keyboardShortcuts": "键盘快捷键",
     "profileChangelog": "更新记录",
@@ -84,6 +86,7 @@
     "title": "命令面板"
   },
   "common": {
+    "actions": "操作",
     "showValues": "显示金额",
     "hideValues": "隐藏金额",
     "edit": "编辑",
@@ -194,7 +197,7 @@
     "noRateUpdate": "尚未更新汇率",
     "colorSchemas": {
       "emerald": "翠绿色",
-      "anthropic": "Anthropic",
+      "anthropic": "陶土",
       "ocean": "海洋蓝",
       "violet": "紫罗兰",
       "amber": "琥珀金",
@@ -1030,6 +1033,7 @@
     "cashLabel": "现金"
   },
   "accountForm": {
+    "invalidAmount": "请输入有效金额",
     "title": "新增账户",
     "labelName": "名称",
     "labelType": "类型",
@@ -1271,7 +1275,7 @@
     "cancel": "取消",
     "importErrorTitle": "导入失败",
     "close": "关闭",
-    "parseError": "JSON 语法错误：您上传的文件不是有效的 JSON 格式。请检查文件内容。",
+    "parseError": "这不是有效的 JSON 文件，请确认是未经修改的 astt 备份。",
     "importSuccessTitle": "导入成功",
     "importSuccessMessage": "您的数据已成功还原。",
     "importSuccessNextStep": "请检查面板上的趋势与分析数据，确认还原后的历史数据显示正常。",

@@ -16,6 +16,11 @@ import { Minus, TrendingUp, TrendingDown, Layers, Wallet } from "lucide-react";
 
 const HIDDEN = "***";
 
+// Currency formatting rounds half away from zero but retains the sign of a rounded zero.
+function unsignedIfZero(value: number, decimals: number) {
+  return Math.abs(value) < 0.5 / 10 ** decimals ? 0 : value;
+}
+
 /**
  * Currency value that prefers the full number but falls back to the compact
  * form (e.g. $1.2M) when the full digits would overflow the available width.
@@ -157,7 +162,7 @@ export function NetWorthCard({
   const belowUnitPrecision = Math.abs(rawDelta) < 0.5;
   const flat = !hasChange || (belowUnitPrecision && Math.abs(pct) < 0.005);
   const deltaDecimals = belowUnitPrecision && !flat ? 2 : 0;
-  const delta = flat || Math.abs(rawDelta) < 0.005 ? 0 : rawDelta;
+  const delta = unsignedIfZero(rawDelta, deltaDecimals);
   const deltaSign = delta > 0 ? "+" : "";
   const isPositive = rawDelta > 0;
   const DeltaIcon = flat ? Minus : isPositive ? TrendingUp : TrendingDown;
@@ -184,8 +189,12 @@ export function NetWorthCard({
 
   const adjustment =
     previousNetWorth !== undefined && snapshotValue !== undefined
-      ? previousNetWorth - snapshotValue
+      ? unsignedIfZero(previousNetWorth - snapshotValue, 2)
       : 0;
+  const comparisonMoney = (value: number) => {
+    const maxDecimals = adjustment !== 0 || Math.abs(value) < 0.5 ? 2 : deltaDecimals;
+    return formatCurrency(unsignedIfZero(value, maxDecimals), baseCurrency, { maxDecimals });
+  };
   const assetCount = summary.accounts.filter((a) => a.type === "ASSET").length;
   const liabilityCount = summary.accounts.filter((a) => a.type === "LIABILITY").length;
   const secondaryValue = (amount: number, className = "") => {
@@ -195,7 +204,7 @@ export function NetWorthCard({
       <p className={styles}>{privacyMode ? HIDDEN : `— ${secondaryCurrency}`}</p>
     ) : (
       <FitCurrency
-        amount={amount * secondaryRate}
+        amount={unsignedIfZero(amount * secondaryRate, 0)}
         currency={secondaryCurrency}
         privacy={privacyMode}
         className={styles}
@@ -223,7 +232,7 @@ export function NetWorthCard({
           <span className="text-xs font-medium text-muted-foreground">{baseCurrency}</span>
         </div>
         <FitCurrency
-          amount={netWorth}
+          amount={unsignedIfZero(netWorth, 0)}
           animate
           currency={baseCurrency}
           privacy={privacyMode}
@@ -269,22 +278,20 @@ export function NetWorthCard({
                   <TaiwanTime value={snapshotCreatedAt} />
                 </DetailRow>
                 <DetailRow label={t("snapshotValue")}>
-                  {formatCurrency(snapshotValue ?? previousNetWorth, baseCurrency)}
+                  {comparisonMoney(snapshotValue ?? previousNetWorth)}
                 </DetailRow>
                 {adjustment !== 0 && (
                   <>
                     <DetailRow label={t("adjustment")}>
                       {adjustment > 0 ? "+" : ""}
-                      {formatCurrency(adjustment, baseCurrency)}
+                      {comparisonMoney(adjustment)}
                     </DetailRow>
                     <DetailRow label={t("adjustedBaseline")}>
-                      {formatCurrency(previousNetWorth, baseCurrency)}
+                      {comparisonMoney(previousNetWorth)}
                     </DetailRow>
                   </>
                 )}
-                <DetailRow label={t("currentValue")}>
-                  {formatCurrency(netWorth, baseCurrency)}
-                </DetailRow>
+                <DetailRow label={t("currentValue")}>{comparisonMoney(netWorth)}</DetailRow>
                 <DetailRow separated label={t("difference")}>
                   <span className={deltaColor}>
                     {deltaSign}
@@ -335,7 +342,7 @@ export function NetWorthCard({
               </span>
             </div>
             <FitCurrency
-              amount={amount}
+              amount={unsignedIfZero(amount, 0)}
               currency={baseCurrency}
               privacy={privacyMode}
               className={`relative text-base md:text-xl font-semibold ${color} whitespace-nowrap tabular-nums truncate`}

@@ -215,12 +215,23 @@ test("renders both locales' month labels from one cached payload", async ({ page
       }),
     ).toBeVisible();
 
+    const drawdown = page.getByRole("img", { name: /^Drawdown,/ });
     await expect(
-      page
-        .getByRole("img", { name: /^Drawdown,/ })
-        .locator("svg")
-        .getByText(oldestDrawdownTick("en-US"), { exact: true }),
+      drawdown.locator("svg").getByText(oldestDrawdownTick("en-US"), { exact: true }),
     ).toBeVisible();
+    // The first point is at the left edge of the plotting area.
+    const grid = drawdown.locator(".recharts-cartesian-grid");
+    await grid.scrollIntoViewIfNeeded();
+    const plot = await grid.boundingBox();
+    if (!plot) throw new Error("Drawdown grid has no bounds");
+    await page.mouse.move(plot.x + 2, plot.y + plot.height / 2);
+    const firstDay = new Intl.DateTimeFormat("en-US", {
+      timeZone: "UTC",
+      year: "numeric",
+      month: "short",
+      day: "numeric",
+    }).format(new Date(fixture.snapshotDates[0]));
+    await expect(drawdown.getByText(firstDay, { exact: true })).toBeVisible();
 
     await setAnalysisFixtureLocale(page.context(), "zh-TW");
     const chineseRangeResponse = page.waitForResponse(

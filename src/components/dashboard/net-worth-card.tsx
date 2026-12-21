@@ -4,6 +4,7 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { DetailPopover, DetailRow, TaiwanTime } from "./detail-popover";
 import { BalanceComposition } from "./balance-composition";
 import { Card, CardContent } from "@/components/ui/card";
+import { signedPct } from "@/lib/chart-formatters";
 import { formatCurrency } from "@/lib/currencies";
 import { useTranslations, useLocale } from "next-intl";
 import { usePrivacyMode } from "@/components/layout/privacy-mode-context";
@@ -11,9 +12,14 @@ import { useDensity } from "@/components/layout/density-context";
 import { useIsMobile } from "@/hooks/use-is-mobile";
 import { RollingNumber } from "./rolling-number";
 import type { NetWorthSummary } from "@/lib/types";
-import { TrendingUp, TrendingDown, Layers, Wallet } from "lucide-react";
+import { Minus, TrendingUp, TrendingDown, Layers, Wallet } from "lucide-react";
 
 const HIDDEN = "***";
+
+// Currency formatting rounds half away from zero but retains the sign of a rounded zero.
+function unsignedIfZero(value: number, decimals: number) {
+  return Math.abs(value) < 0.5 / 10 ** decimals ? 0 : value;
+}
 
 /**
  * Currency value that prefers the full number but falls back to the compact
@@ -146,31 +152,49 @@ export function NetWorthCard({
   const { density } = useDensity();
   const isCompact = density === "compact";
 
-  const delta = previousNetWorth !== undefined ? netWorth - previousNetWorth : null;
-  const pct =
-    delta !== null && previousNetWorth !== undefined && previousNetWorth !== 0
-      ? (delta / Math.abs(previousNetWorth)) * 100
-      : null;
+  const rawDelta = previousNetWorth !== undefined ? netWorth - previousNetWorth : 0;
+  const hasChange = previousNetWorth !== undefined && previousNetWorth !== 0;
+  const pct = hasChange ? (rawDelta / Math.abs(previousNetWorth)) * 100 : 0;
+  const pctLabel = signedPct(pct, 2);
 
-  const isPositive = delta !== null && delta >= 0;
-  const deltaColor =
-    delta === null ? "" : isPositive ? "text-[var(--gain-ink)]" : "text-[var(--loss-ink)]";
-  const bgDeltaColor =
-    delta === null ? "" : isPositive ? "md:bg-[var(--gain)]/10" : "md:bg-[var(--loss)]/10";
-  const deltaSign = delta !== null && delta > 0 ? "+" : "";
+  // Only treat the change as flat if both values round to zero. If the percentage
+  // is still significant, show cents rather than a signed zero for the amount.
+  const belowUnitPrecision = Math.abs(rawDelta) < 0.5;
+  const flat = !hasChange || (belowUnitPrecision && Math.abs(pct) < 0.005);
+  const deltaDecimals = belowUnitPrecision && !flat ? 2 : 0;
+  const delta = unsignedIfZero(rawDelta, deltaDecimals);
+  const deltaSign = delta > 0 ? "+" : "";
+  const isPositive = rawDelta > 0;
+  const DeltaIcon = flat ? Minus : isPositive ? TrendingUp : TrendingDown;
+  const deltaColor = flat
+    ? "text-muted-foreground"
+    : isPositive
+      ? "text-[var(--gain-ink)]"
+      : "text-[var(--loss-ink)]";
+  const bgDeltaColor = flat
+    ? "md:bg-muted"
+    : isPositive
+      ? "md:bg-[var(--gain)]/10"
+      : "md:bg-[var(--loss)]/10";
   const snapshotLabel = previousSnapshotDate
     ? new Intl.DateTimeFormat(locale, { month: "short", day: "numeric", timeZone: "UTC" }).format(
         new Date(previousSnapshotDate),
       )
     : null;
-  const meshClass =
-    delta === null ? "hero-mesh-neutral" : isPositive ? "hero-mesh-positive" : "hero-mesh-negative";
+  const meshClass = flat
+    ? "hero-mesh-neutral"
+    : isPositive
+      ? "hero-mesh-positive"
+      : "hero-mesh-negative";
 
-  const hasChange = previousNetWorth !== undefined && delta !== null && pct !== null;
   const adjustment =
     previousNetWorth !== undefined && snapshotValue !== undefined
-      ? previousNetWorth - snapshotValue
+      ? unsignedIfZero(previousNetWorth - snapshotValue, 2)
       : 0;
+  const comparisonMoney = (value: number) => {
+    const maxDecimals = adjustment !== 0 || Math.abs(value) < 0.5 ? 2 : deltaDecimals;
+    return formatCurrency(unsignedIfZero(value, maxDecimals), baseCurrency, { maxDecimals });
+  };
   const assetCount = summary.accounts.filter((a) => a.type === "ASSET").length;
   const liabilityCount = summary.accounts.filter((a) => a.type === "LIABILITY").length;
   const secondaryValue = (amount: number, className = "") => {
@@ -180,7 +204,7 @@ export function NetWorthCard({
       <p className={styles}>{privacyMode ? HIDDEN : `— ${secondaryCurrency}`}</p>
     ) : (
       <FitCurrency
-        amount={amount * secondaryRate}
+        amount={unsignedIfZero(amount * secondaryRate, 0)}
         currency={secondaryCurrency}
         privacy={privacyMode}
         className={styles}
@@ -208,7 +232,7 @@ export function NetWorthCard({
           <span className="text-xs font-medium text-muted-foreground">{baseCurrency}</span>
         </div>
         <FitCurrency
-          amount={netWorth}
+          amount={unsignedIfZero(netWorth, 0)}
           animate
           currency={baseCurrency}
           privacy={privacyMode}
@@ -232,13 +256,10 @@ export function NetWorthCard({
                     <span
                       className={`inline-flex items-center gap-1.5 md:px-2.5 md:py-1 rounded-full text-xs font-semibold ${bgDeltaColor} ${deltaColor} min-w-0 tabular-nums`}
                     >
-                      {isPositive ? (
-                        <TrendingUp className="h-3.5 w-3.5 max-md:hidden shrink-0" />
-                      ) : (
-                        <TrendingDown className="h-3.5 w-3.5 max-md:hidden shrink-0" />
-                      )}
+                      <DeltaIcon className="h-3.5 w-3.5 max-md:hidden shrink-0" />
                       <FitCurrency
                         amount={delta}
+                        maxDecimals={deltaDecimals}
                         currency={baseCurrency}
                         prefix={deltaSign}
                         privacy={privacyMode}
@@ -247,8 +268,8 @@ export function NetWorthCard({
                     </span>
                     <span className={`shrink-0 text-xs font-semibold tabular-nums ${deltaColor}`}>
                       <span className="md:hidden">(</span>
-                      {deltaSign}
-                      {pct.toFixed(2)}%<span className="md:hidden">)</span>
+                      {pctLabel}
+                      <span className="md:hidden">)</span>
                     </span>
                   </>
                 }
@@ -257,27 +278,25 @@ export function NetWorthCard({
                   <TaiwanTime value={snapshotCreatedAt} />
                 </DetailRow>
                 <DetailRow label={t("snapshotValue")}>
-                  {formatCurrency(snapshotValue ?? previousNetWorth, baseCurrency)}
+                  {comparisonMoney(snapshotValue ?? previousNetWorth)}
                 </DetailRow>
                 {adjustment !== 0 && (
                   <>
                     <DetailRow label={t("adjustment")}>
                       {adjustment > 0 ? "+" : ""}
-                      {formatCurrency(adjustment, baseCurrency)}
+                      {comparisonMoney(adjustment)}
                     </DetailRow>
                     <DetailRow label={t("adjustedBaseline")}>
-                      {formatCurrency(previousNetWorth, baseCurrency)}
+                      {comparisonMoney(previousNetWorth)}
                     </DetailRow>
                   </>
                 )}
-                <DetailRow label={t("currentValue")}>
-                  {formatCurrency(netWorth, baseCurrency)}
-                </DetailRow>
+                <DetailRow label={t("currentValue")}>{comparisonMoney(netWorth)}</DetailRow>
                 <DetailRow separated label={t("difference")}>
                   <span className={deltaColor}>
                     {deltaSign}
-                    {formatCurrency(delta, baseCurrency)} ({deltaSign}
-                    {pct.toFixed(2)}%)
+                    {formatCurrency(delta, baseCurrency, { maxDecimals: deltaDecimals })} (
+                    {pctLabel})
                   </span>
                 </DetailRow>
               </DetailPopover>
@@ -323,7 +342,7 @@ export function NetWorthCard({
               </span>
             </div>
             <FitCurrency
-              amount={amount}
+              amount={unsignedIfZero(amount, 0)}
               currency={baseCurrency}
               privacy={privacyMode}
               className={`relative text-base md:text-xl font-semibold ${color} whitespace-nowrap tabular-nums truncate`}

@@ -25,22 +25,18 @@ const FRESH = {
 // open, and no other spec changes the totals under it.
 const test = base.extend<{ ownUser: void }>({
   ownUser: [
-    async ({ page }, use, info) => {
+    async ({ context, isMobile }, use, info) => {
+      info.skip(!isMobile || !hasAnalysisFixtureDatabase(), "Mobile-only; seeds a user.");
       const fixture = await seedAnalysisFixture(
         `e2e-pull-${info.testId}-${info.repeatEachIndex}@preview.local`,
       );
-      await authenticateAnalysisFixture(page.context(), fixture);
+      await authenticateAnalysisFixture(context, fixture);
       await use();
       await cleanupAnalysisFixture(fixture);
     },
     { auto: true },
   ],
 });
-
-test.skip(
-  ({ isMobile }) => !isMobile || !hasAnalysisFixtureDatabase(),
-  "Mobile-only; seeds a user.",
-);
 
 // Browser-level touch input: the gesture listens for touch events on the page.
 async function finger(page: Page) {

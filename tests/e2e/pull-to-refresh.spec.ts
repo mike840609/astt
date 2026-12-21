@@ -1,4 +1,10 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test as base, type Page } from "@playwright/test";
+import {
+  authenticateAnalysisFixture,
+  cleanupAnalysisFixture,
+  hasAnalysisFixtureDatabase,
+  seedAnalysisFixture,
+} from "./analysis-fixture";
 
 // The real /api/refresh answer when every quote and rate is still fresh.
 const FRESH = {
@@ -15,7 +21,26 @@ const FRESH = {
   },
 };
 
-test.skip(({ isMobile }) => !isMobile, "Pull to refresh is mobile-only.");
+// Each test signs in as its own cash-only user: nothing refreshes in the background on
+// open, and no other spec changes the totals under it.
+const test = base.extend<{ ownUser: void }>({
+  ownUser: [
+    async ({ page }, use, info) => {
+      const fixture = await seedAnalysisFixture(
+        `e2e-pull-${info.testId}-${info.repeatEachIndex}@preview.local`,
+      );
+      await authenticateAnalysisFixture(page.context(), fixture);
+      await use();
+      await cleanupAnalysisFixture(fixture);
+    },
+    { auto: true },
+  ],
+});
+
+test.skip(
+  ({ isMobile }) => !isMobile || !hasAnalysisFixtureDatabase(),
+  "Mobile-only; seeds a user.",
+);
 
 // Browser-level touch input: the gesture listens for touch events on the page.
 async function finger(page: Page) {
@@ -49,7 +74,9 @@ const total = (page: Page) => page.getByTestId("net-worth-card").locator("[title
 const amount = async (page: Page) =>
   Number((await total(page).getAttribute("title"))!.replace(/[^\d.-]/g, ""));
 
-test("leaving History mid-refresh stops the refresh indicator", async ({ page }) => {
+test("leaving History mid-refresh frees the refresh indicator for the next pull", async ({
+  page,
+}) => {
   await page.goto("/history");
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   // Hold History's re-render so the tab switch lands while it is in flight.
@@ -73,19 +100,28 @@ test("leaving History mid-refresh stops the refresh indicator", async ({ page })
     .tap();
   await expect(page).toHaveURL(/\/$/, { timeout: 15000 });
   await expect(indicator(page)).not.toHaveAttribute("data-refreshing", { timeout: 3000 });
+
+  await page.route("**/api/refresh", async (route) => {
+    await new Promise((r) => setTimeout(r, 1000));
+    await route.fulfill({ json: FRESH });
+  });
+  await expect(total(page)).toBeVisible();
+  await touch.down(320);
+  await touch.moveTo(520);
+  await touch.up();
+  await expect(indicator(page)).toHaveAttribute("data-refreshing");
 });
 
 test("a dashboard pull shows changes made elsewhere when prices are already fresh", async ({
   page,
-  request,
 }) => {
   await page.route("**/api/refresh", (route) => route.fulfill({ json: FRESH }));
   await page.goto("/");
   await page.waitForLoadState("networkidle");
   const before = await amount(page);
 
-  const { baseCurrency } = (await (await request.get("/api/settings")).json()).data;
-  const created = await request.post("/api/accounts", {
+  const { baseCurrency } = (await (await page.request.get("/api/settings")).json()).data;
+  const created = await page.request.post("/api/accounts", {
     data: {
       name: `E2E pull ${Date.now()}`,
       type: "ASSET",
@@ -95,17 +131,13 @@ test("a dashboard pull shows changes made elsewhere when prices are already fres
     },
   });
   expect(created.status()).toBe(201);
-  const { id } = (await created.json()).data;
-  try {
-    const touch = await finger(page);
-    await touch.down(320);
-    await touch.moveTo(520);
-    await touch.up();
-    await expect(page.getByText(/Prices are already up to date/)).toBeVisible();
-    await expect.poll(() => amount(page), { timeout: 10000 }).toBe(before + 1000);
-  } finally {
-    await request.delete(`/api/accounts/${id}`, { maxRetries: 2 });
-  }
+
+  const touch = await finger(page);
+  await touch.down(320);
+  await touch.moveTo(520);
+  await touch.up();
+  await expect(page.getByText(/Prices are already up to date/)).toBeVisible();
+  await expect.poll(() => amount(page), { timeout: 10000 }).toBe(before + 1000);
 });
 
 test("a refresh that starts mid-pull does not cancel the pull", async ({ page }) => {
@@ -125,4 +157,24 @@ test("a refresh that starts mid-pull does not cancel the pull", async ({ page })
   await touch.up();
   // The release still asks for a refresh: it lands in the client cooldown.
   await expect(page.getByText(/Please wait \d+s before refreshing/)).toBeVisible();
+});
+
+test("pulling again while offline keeps the page instead of reloading it", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForLoadState("networkidle");
+  await page.evaluate(() => ((window as Window & { kept?: boolean }).kept = true));
+  await page.context().setOffline(true);
+
+  const touch = await finger(page);
+  await touch.down(320);
+  await touch.moveTo(520);
+  await touch.up();
+  await expect(page.getByText("Failed to refresh prices")).toBeVisible();
+  await touch.down(320);
+  await touch.moveTo(520);
+  await touch.up();
+  await expect(page.getByText(/Please wait \d+s before refreshing/)).toBeVisible();
+  // A re-read that cannot reach the server falls back to a full page load.
+  await page.waitForTimeout(1500);
+  expect(await page.evaluate(() => (window as Window & { kept?: boolean }).kept)).toBe(true);
 });

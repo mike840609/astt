@@ -71,8 +71,9 @@ export function DashboardPullRefresh({
           break;
       }
       // Asking to refresh means "show me the latest": balances change elsewhere even while
-      // prices are fresh. Not on error, usually offline: a failed re-read loads the full page.
-      if (outcome.status !== "error") router.refresh();
+      // prices are fresh. Not offline (a cooldown answers without the network): a re-read
+      // that cannot reach the server falls back to a full page load.
+      if (outcome.status !== "error" && navigator.onLine) router.refresh();
     },
     [router, t, refreshing],
   );

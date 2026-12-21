@@ -57,7 +57,6 @@ export function DashboardPullRefresh({
           else if (!outcome.ratesFetchFailed)
             toast.success(t("refreshSuccess", { count: outcome.prices, rates: outcome.rates }));
           if (outcome.ratesFetchFailed) toast.warning(t("ratesRefreshFailed"));
-          router.refresh();
           break;
         case "fresh":
           if (outcome.ratesFetchFailed) toast.warning(t("ratesRefreshFailed"));
@@ -71,6 +70,9 @@ export function DashboardPullRefresh({
           else toast.error(t("refreshFailed"));
           break;
       }
+      // Asking to refresh means "show me the latest": balances change elsewhere even while
+      // prices are fresh. Not on error, usually offline: a failed re-read loads the full page.
+      if (outcome.status !== "error") router.refresh();
     },
     [router, t, refreshing],
   );

@@ -1276,7 +1276,7 @@
     "cancel": "取消",
     "importErrorTitle": "匯入失敗",
     "close": "關閉",
-    "parseError": "JSON 語法錯誤：您上傳的檔案並非有效的 JSON 格式。請檢查檔案內容。",
+    "parseError": "這不是有效的 JSON 檔案，請確認是未經修改的 astt 備份。",
     "importSuccessTitle": "匯入成功",
     "importSuccessMessage": "您的資料已成功還原。",
     "importSuccessNextStep": "請檢查儀表板趨勢與分析面板，確認還原後的歷史資料顯示正確。",

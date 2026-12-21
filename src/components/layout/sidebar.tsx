@@ -417,7 +417,14 @@ export function MobileNav() {
             }}
             onClick={(event) => {
               // Real links (new tab, URL preview); plain clicks keep the in-app transition.
-              if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
+              if (
+                event.metaKey ||
+                event.ctrlKey ||
+                event.shiftKey ||
+                event.altKey ||
+                event.button !== 0
+              )
+                return;
               event.preventDefault();
               if (isPending && isActive) return;
               if (pathname === item.href) {

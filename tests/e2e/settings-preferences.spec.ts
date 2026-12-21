@@ -58,13 +58,13 @@ test("settings stack independently on desktop and retain their single-column ord
   await page.goto("/settings");
   const sections = page
     .locator("main section")
-    .filter({ has: page.getByRole("heading", { level: 3 }) });
+    .filter({ has: page.getByRole("heading", { level: 2 }) });
   await expect(sections).toHaveCount(7);
   await page.evaluate(() => document.fonts.ready);
   const boxes = await sections.evaluateAll((nodes) =>
     nodes.map((node) => {
       const { left, right, top, bottom } = node.getBoundingClientRect();
-      return { title: node.querySelector("h3")?.textContent, left, right, top, bottom };
+      return { title: node.querySelector("h2")?.textContent, left, right, top, bottom };
     }),
   );
   const expectStack = (items: typeof boxes, titles: string[], gap: number) => {

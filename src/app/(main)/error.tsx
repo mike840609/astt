@@ -37,7 +37,7 @@ export default function MainError({
         <AlertTriangle className="size-10 text-destructive" aria-hidden="true" />
       </div>
       <div className="space-y-2">
-        <h2 className="text-2xl font-bold tracking-tight">{t("title")}</h2>
+        <h1 className="text-2xl font-bold tracking-tight">{t("title")}</h1>
         <p className="max-w-md text-sm text-muted-foreground">{t("description")}</p>
       </div>
       <div className="flex flex-col gap-3 sm:flex-row">

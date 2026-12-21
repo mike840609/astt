@@ -11,6 +11,7 @@ import {
   createRecurringInvestmentSchema,
   createGoalSchema,
   createStockWatchItemSchema,
+  updateStockWatchItemSchema,
   updateSnapshotAnnotationSchema,
   dataImportSchema,
   deleteAccountsSchema,
@@ -1166,5 +1167,14 @@ describe("cash occurrenceDate bounds", () => {
       updateAccountSchema.safeParse({ cashBalance: 1, occurrenceDate }).success;
     expect(balance("1970-01-01")).toBe(true);
     expect(balance("2999-03-01")).toBe(false);
+  });
+});
+
+describe("watchlist recordDate bounds", () => {
+  const base = { symbol: "AAPL", name: "Apple", recordPrice: 100 };
+  it("rejects a future record date on create and update", () => {
+    expect(createStockWatchItemSchema.safeParse({ ...base, recordDate: "2999-01-01" }).success).toBe(false);
+    expect(createStockWatchItemSchema.safeParse({ ...base, recordDate: "2026-01-02" }).success).toBe(true);
+    expect(updateStockWatchItemSchema.safeParse({ recordDate: "2999-01-01" }).success).toBe(false);
   });
 });

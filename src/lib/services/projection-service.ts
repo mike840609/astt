@@ -1,4 +1,5 @@
 import "server-only";
+import { getCachedNetWorthSummary } from "@/lib/services/net-worth-service";
 import { cacheLife, cacheTag } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { getAllExchangeRates, resolveRate } from "./exchange-rate-service";
@@ -22,6 +23,9 @@ export async function getProjectionData(
   cacheTag(`history:${userId}`);
   cacheTag(`accounts:${userId}`);
   cacheTag("exchange-rates");
+  // The live start value reads PriceCache (see getCachedNetWorthSummary).
+  cacheTag("prices");
+  cacheTag(`net-worth:${userId}`);
   cacheLife("hours");
 
   const [snapshotsRaw, accountsRaw, allRatesMap] = await Promise.all([
@@ -54,7 +58,11 @@ export async function getProjectionData(
 
   const normalized = normalizeSnapshots(snapshotsRaw, allRatesMap, baseCurrency, accountsRaw);
 
-  const latestNetWorth = normalized[normalized.length - 1].netWorth;
+  // Start from the live net worth the dashboard shows ("from $X today"); the
+  // stored snapshot can be a day of price moves old (#842). The snapshot stays
+  // the fallback if the live summary can't be computed.
+  const live = await getCachedNetWorthSummary(userId, baseCurrency).catch(() => null);
+  const latestNetWorth = live?.netWorth ?? normalized[normalized.length - 1].netWorth;
 
   // Last snapshot per calendar year
   const byYear = new Map<number, number>();

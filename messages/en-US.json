@@ -690,7 +690,7 @@
     "indFireNumberDesc": "The total portfolio size you need to retire. Calculated as Annual Expenses ÷ Withdrawal Rate. At 4%, this equals 25× your annual spending.",
     "indFireNumberExample": "e.g. $60,000/yr ÷ 4% = $1,500,000 target",
     "indCurrentNW": "Current Net Worth",
-    "indCurrentNWDesc": "Your most recent tracked net worth from the latest daily snapshot. This is the starting point for all projections.",
+    "indCurrentNWDesc": "Your current net worth, the same figure the dashboard shows. This is the starting point for all projections.",
     "indCurrentNWExample": "e.g. $300,000 saved so far",
     "indProgress": "Progress to FIRE",
     "indProgressDesc": "Current Net Worth as a percentage of your FIRE Number. Reaches 100% the moment you're financially independent.",

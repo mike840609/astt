@@ -23,6 +23,8 @@ export interface ChartPoint {
   historical?: number;
   projected?: number;
   projectedReal?: number;
+  /** FIRE number in that year's dollars (nominal lens). */
+  target?: number;
 }
 
 type Lens = "nominal" | "real";
@@ -166,14 +168,30 @@ export function ProjectionChart({
             content={
               <ProjectionTooltip
                 baseCurrency={baseCurrency}
-                fireNumber={fireNumber}
+                fireNumber={lens === "real" ? fireNumber : 0}
                 t={t}
                 privacyMode={privacyMode}
               />
             }
           />
 
-          {fireNumber > 0 && (
+          {fireNumber > 0 && lens === "nominal" && (
+            <Line
+              type="monotone"
+              dataKey="target"
+              name={t("chartFIRETarget")}
+              stroke="var(--muted-foreground)"
+              strokeDasharray="5 4"
+              strokeOpacity={0.7}
+              strokeWidth={1}
+              dot={false}
+              activeDot={false}
+              legendType="none"
+              isAnimationActive={false}
+            />
+          )}
+
+          {fireNumber > 0 && lens === "real" && (
             <ReferenceLine
               y={fireNumber}
               stroke="var(--muted-foreground)"

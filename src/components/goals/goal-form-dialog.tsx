@@ -243,7 +243,12 @@ export function GoalFormDialog({
           type="date"
           value={targetDate}
           onChange={(e) => setTargetDate(e.target.value)}
-          min={new Date().toISOString().slice(0, 10)}
+          // Local today; an overdue goal keeps its own date valid so it can still be edited.
+          min={
+            [new Date().toLocaleDateString("sv"), editGoal?.targetDate?.slice(0, 10)]
+              .filter(Boolean)
+              .sort()[0]
+          }
         />
         <p className="text-xs text-muted-foreground">{t("form.targetDateHint")}</p>
       </div>

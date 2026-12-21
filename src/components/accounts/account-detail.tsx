@@ -42,6 +42,7 @@ import { HoldingGroupHeader, HoldingRow } from "./holding-row";
 import type { HoldingWithPrice } from "./holding-row";
 import { HoldingsTable, type HoldingSortField } from "./holdings-table";
 import { toast } from "sonner";
+import { assertOk, errorText } from "@/lib/api-error";
 import { useTranslations } from "next-intl";
 import type { SerializedAccountWithHoldings, SerializedHolding } from "@/lib/types";
 import { showUndoDeleteToast } from "@/lib/undo-delete";
@@ -222,10 +223,7 @@ export function AccountDetail({
         body: JSON.stringify({ cashBalance: newBalance, note, occurrenceDate }),
       });
 
-      if (!res.ok) {
-        const err = await res.json();
-        throw new Error(err.error?.message || t("accountDetail.updateFailed"));
-      }
+      await assertOk(res, t("common.sessionExpired"));
 
       setRefreshTrigger((prev) => prev + 1);
       toast.success(t("accountDetail.balanceUpdated"));
@@ -233,7 +231,7 @@ export function AccountDetail({
         router.refresh();
       });
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : t("accountDetail.updateFailed"));
+      toast.error(errorText(error, t("accountDetail.updateFailed")));
       throw error;
     }
   }

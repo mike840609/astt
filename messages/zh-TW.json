@@ -690,7 +690,7 @@
     "indFireNumberDesc": "達成財務獨立所需的總資產規模，計算方式為年支出 ÷ 提款率。以 4% 計算即為年支出的 25 倍。",
     "indFireNumberExample": "例：$60,000/年 ÷ 4% = 目標 $1,500,000",
     "indCurrentNW": "目前淨資產",
-    "indCurrentNWDesc": "最新每日快照中記錄的淨資產，作為所有預測的起始點。",
+    "indCurrentNWDesc": "目前淨資產（與儀表板相同），作為所有預測的起始點。",
     "indCurrentNWExample": "例：目前已累積 $300,000",
     "indProgress": "FIRE 達成進度",
     "indProgressDesc": "目前淨資產佔 FIRE 目標金額的百分比，達到 100% 即代表財務獨立。",

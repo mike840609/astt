@@ -17,99 +17,18 @@ import type { ProjectionData } from "@/lib/services/projection-service";
 import type { ChartPoint } from "./projection-chart";
 import { LazyProjectionChart } from "./lazy-projection-chart";
 import { ProjectionOnboarding } from "./projection-onboarding";
+import {
+  buildMilestones,
+  computeProjection,
+  MAX_YEARS,
+  type MilestoneSpec,
+} from "./projection-math";
 
 const GUIDE_STORAGE_KEY = CLIENT_STORAGE_KEYS.projectionsGuideOpen;
 const GUIDE_VALUES = ["1", "0"] as const;
-const MAX_YEARS = 60;
 const DEFAULT_HORIZON = 30;
 
 type Lens = "nominal" | "real";
-
-interface ProjectionPoint {
-  year: number;
-  nominal: number;
-  real: number;
-}
-
-interface ProjectionResult {
-  fireNumber: number;
-  fireYear: number | null;
-  yearsToFire: number | null;
-  progressPct: number;
-  points: ProjectionPoint[];
-}
-
-function computeProjection(
-  currentNetWorth: number,
-  annualExpenses: number,
-  annualSavings: number,
-  returnFraction: number,
-  withdrawalFraction: number,
-  inflationFraction: number,
-  startYear: number,
-): ProjectionResult {
-  const fireNumber =
-    annualExpenses > 0 && withdrawalFraction > 0 ? annualExpenses / withdrawalFraction : 0;
-
-  const points: ProjectionPoint[] = [];
-  let nw = currentNetWorth;
-  let fireYear: number | null = null;
-  let yearsToFire: number | null = null;
-
-  for (let t = 0; t <= MAX_YEARS; t++) {
-    const real = nw / Math.pow(1 + inflationFraction, t);
-    points.push({ year: startYear + t, nominal: Math.max(0, nw), real: Math.max(0, real) });
-    if (fireNumber > 0 && nw >= fireNumber && fireYear === null) {
-      fireYear = startYear + t;
-      yearsToFire = t;
-    }
-    nw = nw * (1 + returnFraction) + annualSavings;
-  }
-
-  const progressPct = fireNumber > 0 ? Math.min((currentNetWorth / fireNumber) * 100, 100) : 0;
-
-  return { fireNumber, fireYear, yearsToFire, progressPct, points };
-}
-
-interface MilestoneSpec {
-  key: string;
-  value: number;
-  year: number | null;
-  yearsAway: number | null;
-  reached: boolean;
-}
-
-function buildMilestones(
-  points: ProjectionPoint[],
-  currentNetWorth: number,
-  fireNumber: number,
-): MilestoneSpec[] {
-  if (points.length === 0) return [];
-  const startYear = points[0].year;
-
-  const specs: { key: string; value: number }[] =
-    fireNumber > 0
-      ? [
-          { key: "ms25", value: fireNumber * 0.25 },
-          { key: "ms50", value: fireNumber * 0.5 },
-          { key: "ms75", value: fireNumber * 0.75 },
-          { key: "ms100", value: fireNumber },
-        ]
-      : currentNetWorth > 0
-        ? [
-            { key: "msDouble", value: currentNetWorth * 2 },
-            { key: "msTriple", value: currentNetWorth * 3 },
-            { key: "msQuintuple", value: currentNetWorth * 5 },
-          ]
-        : [];
-
-  return specs.map((spec) => {
-    const hit = points.find((p) => p.nominal >= spec.value);
-    const year = hit?.year ?? null;
-    const yearsAway = year != null ? year - startYear : null;
-    return { ...spec, year, yearsAway, reached: yearsAway === 0 };
-  });
-}
 
 function SliderField({
   label,
@@ -398,21 +317,33 @@ export function ProjectionView({ projectionData, baseCurrency, hasAccounts }: Pr
     const horizonYear = fireYear != null ? fireYear + 3 : lastHistoricalYear + DEFAULT_HORIZON;
     const historicalYears = new Set(annualSnapshots.map((s) => s.year));
 
+    // The FIRE number is in today's dollars; in nominal terms it grows with inflation.
+    const target = (year: number) =>
+      fireNumber > 0
+        ? fireNumber * (1 + inflation / 100) ** (year - lastHistoricalYear)
+        : undefined;
+    // The projection starts from the live value (points[0]), so join the history there.
     const result: ChartPoint[] = annualSnapshots.map((s) => ({
       year: s.year,
       historical: s.netWorth,
-      projected: s.year === lastHistoricalYear ? s.netWorth : undefined,
-      projectedReal: s.year === lastHistoricalYear ? s.netWorth : undefined,
+      projected: s.year === lastHistoricalYear ? points[0].nominal : undefined,
+      projectedReal: s.year === lastHistoricalYear ? points[0].real : undefined,
+      target: target(s.year),
     }));
 
     for (const p of points) {
       if (historicalYears.has(p.year)) continue;
       if (p.year > horizonYear) break;
-      result.push({ year: p.year, projected: p.nominal, projectedReal: p.real });
+      result.push({
+        year: p.year,
+        projected: p.nominal,
+        projectedReal: p.real,
+        target: target(p.year),
+      });
     }
 
     return result.sort((a, b) => a.year - b.year);
-  }, [annualSnapshots, points, hasData, fireYear, lastHistoricalYear]);
+  }, [annualSnapshots, points, hasData, fireYear, lastHistoricalYear, fireNumber, inflation]);
 
   // Headline projected value (lens-aware), at the FIRE year or the default horizon.
   const horizonYear = fireYear ?? lastHistoricalYear + DEFAULT_HORIZON;

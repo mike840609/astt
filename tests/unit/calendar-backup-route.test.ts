@@ -687,6 +687,42 @@ describe("Calendar whole-app backup", () => {
     });
   });
 
+  it("dates a snapshot without createdAt at its own day, not the import time", async () => {
+    // Older backups and demo-data.json carry no snapshot createdAt. Defaulting it to
+    // now() moved the contribution floor (#509) to the import time, so every
+    // earlier deposit was reported as market performance (#841).
+    const response = await importBackup({
+      version: "1.4",
+      settings: { baseCurrency: "USD", locale: "en-US" },
+      accounts: [],
+      snapshots: [
+        {
+          date: "2026-07-01T00:00:00.000Z",
+          totalAssets: 100,
+          totalLiabilities: 0,
+          netWorth: 100,
+          baseCurrency: "USD",
+        },
+        {
+          date: "2026-07-02T00:00:00.000Z",
+          totalAssets: 110,
+          totalLiabilities: 0,
+          netWorth: 110,
+          baseCurrency: "USD",
+          createdAt: "2026-07-01T21:30:00.000Z",
+        },
+      ],
+    });
+
+    expect(response.status).toBe(200);
+    expect(h.tx.netWorthSnapshot.createMany).toHaveBeenCalledWith({
+      data: [
+        expect.objectContaining({ createdAt: new Date("2026-06-30T22:00:00.000Z") }),
+        expect.objectContaining({ createdAt: "2026-07-01T21:30:00.000Z" }),
+      ],
+    });
+  });
+
   it("round-trips the secondary currency preference during import", async () => {
     const response = await importBackup({
       version: "1.5",

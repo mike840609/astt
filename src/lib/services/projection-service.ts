@@ -93,7 +93,8 @@ export async function getProjectionData(
       // Window by the effective date (occurrenceDate ?? createdAt) so backdated
       // or catch-up-materialized flows count in the month they occurred (#498).
       OR: [
-        { occurrenceDate: { gte: twelveMonthsAgo } },
+        // Future-dated rows (legacy, before #838 bounded the date) are not savings yet.
+        { occurrenceDate: { gte: twelveMonthsAgo, lte: new Date() } },
         { occurrenceDate: null, createdAt: { gte: twelveMonthsAgo } },
       ],
     },

@@ -229,7 +229,10 @@ export function TrendChart({
   const yTickFormatter = useCallback(
     (v: number, step?: number) => {
       if (privacyMode) return "";
-      if (isPercentMode) return `${v >= 0 ? "+" : ""}${v.toFixed(1)}%`;
+      if (isPercentMode) {
+        const r = Number(v.toFixed(1)) || 0; // no "+0.0%" or "-0.0%" baseline
+        return `${r > 0 ? "+" : ""}${r.toFixed(1)}%`;
+      }
       return formatChartTick(v, step);
     },
     [privacyMode, isPercentMode],
@@ -447,7 +450,8 @@ export function TrendChart({
                     tickFormatter={xTickFormatter}
                   />
                   <YAxis
-                    width={42}
+                    // "+15.0%" / "-100.0%" need more room than "$15K".
+                    width={isPercentMode ? 54 : 42}
                     tick={{ fontSize: 12 }}
                     tickFormatter={(v: number) => yTickFormatter(v, yAxisTicks?.step)}
                     ticks={yAxisTicks?.ticks}

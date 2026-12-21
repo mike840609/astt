@@ -50,7 +50,7 @@ export function PrivacySecurity() {
   const { privacyMode, togglePrivacyMode } = usePrivacyMode();
   return (
     <section className="space-y-3 w-full">
-      <h3 className="text-lg font-semibold text-foreground">{t("privacy.title")}</h3>
+      <h2 className="text-lg font-semibold text-foreground">{t("privacy.title")}</h2>
       <Card className="overflow-hidden p-0">
         <CardContent className="p-0">
           <div className="flex flex-col gap-3 border-b bg-muted/20 p-4 sm:flex-row sm:items-start sm:justify-between">

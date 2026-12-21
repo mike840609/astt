@@ -147,7 +147,7 @@ function DemoDataManagement() {
 
   return (
     <section className="space-y-3 w-full">
-      <h3 className="text-lg font-semibold">{t("title")}</h3>
+      <h2 className="text-lg font-semibold">{t("title")}</h2>
       <Card>
         <CardContent className="space-y-2 p-4">
           <p className="text-sm font-medium">{t("demoTitle")}</p>
@@ -279,9 +279,9 @@ function FormalDataManagement() {
 
   return (
     <section aria-labelledby="backup-title" className="space-y-3 w-full">
-      <h3 id="backup-title" className="text-lg font-semibold text-foreground">
+      <h2 id="backup-title" className="text-lg font-semibold text-foreground">
         {t("title")}
-      </h3>
+      </h2>
       <Card className="overflow-hidden p-0">
         <CardContent className="p-0">
           <ExportBackupRow />

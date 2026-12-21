@@ -19,7 +19,7 @@ export async function VersionCard() {
 
   return (
     <section className="space-y-3 w-full">
-      <h3 className="text-lg font-semibold text-foreground">{t("versionTitle")}</h3>
+      <h2 className="text-lg font-semibold text-foreground">{t("versionTitle")}</h2>
       <Card className="overflow-hidden p-0">
         <CardContent className="p-4 space-y-4">
           <div className="flex items-end justify-between gap-3">

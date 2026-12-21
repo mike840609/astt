@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  parseCommandQuery,
   portfolioDestinations,
   rankMatches,
   searchPalette,
@@ -135,6 +136,23 @@ describe("command search scopes", () => {
   const actions = [{ id: "account", label: "Add account" }];
   const pages = [{ id: "/accounts", label: "Accounts" }];
   const results = (q: string) => searchPalette(q, items, actions, pages).map((entry) => entry.id);
+  it("separates a leading scope from the editable text without losing trailing spaces", () => {
+    expect(parseCommandQuery("  ＄   台積電 ")).toEqual({
+      prefix: "$",
+      scope: "holding",
+      value: "台積電 ",
+      term: "台積電",
+    });
+    expect(parseCommandQuery("> new ")).toMatchObject({ prefix: ">", value: "new ", term: "new" });
+    expect(parseCommandQuery("＠")).toMatchObject({ scope: "account", value: "" });
+    expect(parseCommandQuery("Reach $100k")).toEqual({
+      prefix: "",
+      scope: undefined,
+      value: "Reach $100k",
+      term: "Reach $100k",
+    });
+  });
+
   it("restricts searches even when labels overlap and matches localized aliases", () => {
     expect(results("> add")).toEqual(["account"]);
     expect(results("> account")).toEqual(["account"]);

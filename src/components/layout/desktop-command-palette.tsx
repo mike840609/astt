@@ -1,6 +1,6 @@
 "use client";
 
-import { use, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { use, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { Command as CommandPrimitive } from "cmdk";
 import { useTranslations } from "next-intl";
@@ -78,6 +78,12 @@ type Entry = SearchItem & {
 } & ({ action: AccountAction } | { action?: never; run: () => void });
 
 const recentLimit = 3;
+const scopeLabels = {
+  actions: "commandPalette.actions",
+  account: "nav.accounts",
+  holding: "commandPalette.holdings",
+  goal: "nav.goals",
+} as const;
 
 function readRecent(userId: string): string[] {
   try {
@@ -249,7 +255,9 @@ export function DesktopCommandPaletteDialog({
   const [inputValue, setInputValue] = useState("");
   const [selected, setSelected] = useState("");
   const query = inputValue.trim();
-  const { scope, term } = parseCommandQuery(query);
+  const scopeId = useId();
+  const { scope, prefix, value, term } = parseCommandQuery(picking ? "" : inputValue);
+  const scopeLabel = scope && t(scopeLabels[scope]);
   const narrow = useIsMobile(1280);
   const [keepWide, setKeepWide] = useState(false);
   const searchEnabled = !privacyMode && !help && !picking && !!query && scope !== "actions";
@@ -455,21 +463,13 @@ export function DesktopCommandPaletteDialog({
             navigation,
           ).map(toEntry)
         : [];
-    const scopeLabels = {
-      actions: t("commandPalette.actions"),
-      account: t("nav.accounts"),
-      holding: t("commandPalette.holdings"),
-      goal: t("nav.goals"),
-    };
     const groups: { label: string; items: Entry[]; isRecent?: boolean }[] =
       picking || query
         ? [
             {
               label: picking
                 ? t("quickActions.choose")
-                : scope
-                  ? scopeLabels[scope]
-                  : t("commandPalette.results"),
+                : (scopeLabel ?? t("commandPalette.results")),
               items: results,
             },
           ]
@@ -497,7 +497,7 @@ export function DesktopCommandPaletteDialog({
     query,
     quickAccounts,
     recentIds,
-    scope,
+    scopeLabel,
     t,
   ]);
   const active = visible.find((item) => item.id === selected) ?? visible[0];
@@ -510,6 +510,18 @@ export function DesktopCommandPaletteDialog({
     "/api/command-search/preview",
     canPreview,
   );
+  function updateQuery(next: string) {
+    // Once a preview opens, keep the dialog wide until the whole search is cleared.
+    if (!picking) setKeepWide(Boolean(next.trim()) && wide);
+    setInputValue(next);
+    setSelected("");
+  }
+
+  function removeScope() {
+    updateQuery(value);
+    input.current?.focus();
+  }
+
   function retryButton(retry: () => void) {
     return (
       <button
@@ -559,7 +571,8 @@ export function DesktopCommandPaletteDialog({
         items.length > 0 && (
           <CommandGroup
             key={label}
-            heading={label}
+            value={label}
+            heading={scope ? undefined : label}
             className="relative **:[[cmdk-group-heading]]:font-semibold before:mx-2 before:mb-1 before:hidden before:h-px before:bg-border/70 [[cmdk-group]:not([hidden])~&]:before:block"
           >
             {isRecent && (
@@ -595,6 +608,7 @@ export function DesktopCommandPaletteDialog({
     recentIds,
     removeRecent,
     saveRecent,
+    scope,
     t,
     term,
   ]);
@@ -703,23 +717,47 @@ export function DesktopCommandPaletteDialog({
         >
           <div className="flex h-13 shrink-0 items-center gap-3 border-b px-4">
             <Search aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+            {scopeLabel && (
+              <button
+                type="button"
+                className="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-md border border-border/80 bg-muted/60 px-2 text-xs font-medium hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring md:h-6"
+                aria-label={t("commandPalette.removeScope", { scope: scopeLabel })}
+                onKeyDown={stopCommandSelection}
+                onClick={removeScope}
+              >
+                <span id={scopeId}>{scopeLabel}</span>
+                <X aria-hidden className="size-3 text-muted-foreground" />
+              </button>
+            )}
             <CommandPrimitive.Input
               ref={input}
+              aria-describedby={scopeLabel ? scopeId : undefined}
               className="h-full min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-muted-foreground"
-              value={inputValue}
+              value={picking ? inputValue : value}
               onValueChange={(next) => {
-                // Keep the input anchored after the first preview, even if the
-                // next query has no results. Only matched rows request data.
-                if (!picking) setKeepWide(Boolean(next.trim()) && wide);
-                setInputValue(next);
-                setSelected("");
+                // A new prefix replaces the active filter, including when pasting a full query.
+                updateQuery(prefix && !parseCommandQuery(next).scope ? prefix + next : next);
+              }}
+              onKeyDown={(event) => {
+                if (
+                  event.key === "Backspace" &&
+                  scope &&
+                  !value &&
+                  !event.nativeEvent.isComposing &&
+                  !event.repeat
+                ) {
+                  event.preventDefault();
+                  removeScope();
+                }
               }}
               placeholder={
                 picking
                   ? t("commandPalette.searchAccounts")
-                  : privacyMode
-                    ? t("commandPalette.placeholder")
-                    : t("commandPalette.portfolioPlaceholder")
+                  : scope
+                    ? t("commandPalette.filterScope")
+                    : privacyMode
+                      ? t("commandPalette.placeholder")
+                      : t("commandPalette.portfolioPlaceholder")
               }
             />
           </div>

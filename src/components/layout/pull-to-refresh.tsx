@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useEffectEvent, useRef } from "react";
 import {
   HANG_OFFSET,
   indicatorTranslate,
@@ -58,6 +58,8 @@ export function PullToRefresh({ onRefresh, children }: Props) {
   const wrapperRef = useRef<HTMLDivElement>(null);
   const { refreshing, setRefreshing, getMain, getIndicator } = usePullToRefreshContext();
   const refreshingRef = useRef(false);
+  // Always the latest onRefresh: re-binding the listeners mid-pull would drop the gesture.
+  const refresh = useEffectEvent(onRefresh);
 
   useEffect(() => {
     refreshingRef.current = refreshing;
@@ -78,6 +80,8 @@ export function PullToRefresh({ onRefresh, children }: Props) {
     let active = false;
     let currentPull = 0;
     let rafId: number | null = null;
+    // The indicator is shared by every page; only the refresh started here may clear it.
+    let ownsRefresh = false;
 
     const resetPullStyles = () => {
       const main = getMain();
@@ -142,13 +146,17 @@ export function PullToRefresh({ onRefresh, children }: Props) {
       if (!shouldRefresh || refreshingRef.current) return;
 
       refreshingRef.current = true;
+      ownsRefresh = true;
       hapticTick();
       setRefreshing(true);
       try {
-        await onRefresh();
+        await refresh();
       } finally {
-        refreshingRef.current = false;
-        setRefreshing(false);
+        if (ownsRefresh) {
+          ownsRefresh = false;
+          refreshingRef.current = false;
+          setRefreshing(false);
+        }
       }
     };
 
@@ -165,8 +173,14 @@ export function PullToRefresh({ onRefresh, children }: Props) {
       wrapper.removeEventListener("touchend", onTouchEnd);
       wrapper.removeEventListener("touchcancel", cancelPull);
       cancelPull();
+      // Leaving the page mid-refresh: its promise may never settle (History's waits on a
+      // transition the next page supersedes), so free the indicator now.
+      if (ownsRefresh) {
+        ownsRefresh = false;
+        setRefreshing(false);
+      }
     };
-  }, [getIndicator, getMain, onRefresh, setRefreshing]);
+  }, [getIndicator, getMain, setRefreshing]);
 
   return <div ref={wrapperRef}>{children}</div>;
 }

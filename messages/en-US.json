@@ -25,6 +25,8 @@
     "sourceCode": "View source on GitHub"
   },
   "commandPalette": {
+    "removeScope": "Remove {scope} filter",
+    "filterScope": "Type to filter…",
     "scopeAccounts": "Search accounts",
     "previewHint": "Select a portfolio result to see its details.",
     "watchlist": "Watchlist",

@@ -1289,6 +1289,9 @@
     "done": "完成"
   },
   "installApp": {
+    "desktopTitle": "安装 astt",
+    "android": "打开浏览器菜单，如果看到“添加到主屏幕”或“安装应用”，请点击并按提示确认。",
+    "desktop": "如果地址栏出现安装图标，点击图标并选择“安装”，之后就能在独立窗口中打开 astt。",
     "title": "添加到主屏幕",
     "description": "将 astt 添加到主屏幕，像原生应用一样快速启动。",
     "platform": "适用于 iPhone 和 iPad 的 Safari 浏览器",

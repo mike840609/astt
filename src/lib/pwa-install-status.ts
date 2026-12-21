@@ -28,3 +28,17 @@ export function shouldOfferPwaInstall({
   // Desktop and iOS are covered elsewhere; only Android gets the install toast.
   return /Android/i.test(userAgent);
 }
+
+type BrowserInfo = Pick<Navigator, "userAgent" | "platform" | "maxTouchPoints">;
+
+export function isAppleMobile({ userAgent, platform, maxTouchPoints }: BrowserInfo) {
+  // iPadOS can request a desktop site and identify as a Mac.
+  return /iPhone|iPad|iPod/.test(userAgent) || (platform === "MacIntel" && maxTouchPoints > 1);
+}
+
+export function installPlatform(browser: BrowserInfo) {
+  if (isAppleMobile(browser)) return "ios";
+  const { userAgent } = browser;
+  if (!/Chrome\//i.test(userAgent) || /; wv\)|SamsungBrowser|OPR\//i.test(userAgent)) return null;
+  return /Android/i.test(userAgent) ? "android" : "desktop";
+}

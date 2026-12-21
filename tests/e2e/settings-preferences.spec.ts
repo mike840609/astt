@@ -80,7 +80,7 @@ test("settings stack independently on desktop and retain their single-column ord
     "Currency & language",
     "Synchronization",
     "Backup & restore",
-    "Add to Home Screen",
+    isMobile ? "Add to Home Screen" : "Install astt",
   ];
   if (isMobile) {
     expectStack(boxes, [left[0], right[0], left[1], right[1], right[2], left[2], right[3]], 32);
@@ -91,4 +91,33 @@ test("settings stack independently on desktop and retain their single-column ord
     expectStack(second, right, 24);
     expect(second[0].left - first[0].right).toBeCloseTo(32);
   }
+});
+
+test("installation help matches the browser and disappears after installation", async ({
+  page,
+  isMobile,
+}) => {
+  await page.goto("/settings");
+  const main = page.getByRole("main");
+  const instructions = main.getByText(isMobile ? /Open the browser menu/ : /install icon appears/);
+  await expect(instructions).toBeVisible();
+  await expect(main.getByText(/Works in Safari/)).toHaveCount(0);
+  await page.evaluate(() => window.dispatchEvent(new Event("appinstalled")));
+  await expect(instructions).toHaveCount(0);
+});
+
+test("iPadOS shows Safari help in a tab and hides it in standalone mode", async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperties(navigator, {
+      platform: { value: "MacIntel" },
+      maxTouchPoints: { value: 5 },
+      standalone: { get: () => location.search.includes("standalone") },
+    });
+  });
+  await page.goto("/settings");
+  const help = page.getByText("Works in Safari on iPhone and iPad");
+  await expect(help).toBeVisible();
+  await page.goto("/settings?standalone");
+  await expect(page.getByRole("heading", { name: "Backup & restore" })).toBeVisible();
+  await expect(help).toHaveCount(0);
 });

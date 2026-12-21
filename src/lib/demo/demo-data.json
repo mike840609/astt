@@ -5613,7 +5613,7 @@
       "currency": "USD",
       "recordPrice": 186.5,
       "recordDate": "2026-01-01T00:00:00.000Z",
-      "note": "Start-of-2026 baseline (2025-12-31 close)",
+      "note": "Watchlist starting price",
       "sortOrder": 0
     },
     {
@@ -5623,7 +5623,7 @@
       "currency": "USD",
       "recordPrice": 271.86,
       "recordDate": "2026-01-01T00:00:00.000Z",
-      "note": "Start-of-2026 baseline (2025-12-31 close)",
+      "note": "Watchlist starting price",
       "sortOrder": 1
     },
     {
@@ -5633,7 +5633,7 @@
       "currency": "USD",
       "recordPrice": 313,
       "recordDate": "2026-01-01T00:00:00.000Z",
-      "note": "Start-of-2026 baseline (2025-12-31 close)",
+      "note": "Watchlist starting price",
       "sortOrder": 2
     }
   ]

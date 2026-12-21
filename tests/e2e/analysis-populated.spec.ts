@@ -183,6 +183,15 @@ test("renders both locales' month labels from one cached payload", async ({ page
       sessionStorage.setItem("asset-tracker:range:analysis-view", "All"),
     );
 
+    // The 18-month fixture spans multiple years, so the axis needs a compact year.
+    const oldestDrawdownTick = (locale: string) =>
+      new Intl.DateTimeFormat(locale, {
+        timeZone: "UTC",
+        year: "2-digit",
+        month: "numeric",
+        day: "numeric",
+      }).format(new Date(fixture.snapshotDates[0]));
+
     await setAnalysisFixtureLocale(page.context(), "en-US");
     const englishRangeResponse = page.waitForResponse(
       (response) =>
@@ -206,6 +215,24 @@ test("renders both locales' month labels from one cached payload", async ({ page
       }),
     ).toBeVisible();
 
+    const drawdown = page.getByRole("img", { name: /^Drawdown,/ });
+    await expect(
+      drawdown.locator("svg").getByText(oldestDrawdownTick("en-US"), { exact: true }),
+    ).toBeVisible();
+    // The first point is at the left edge of the plotting area.
+    const grid = drawdown.locator(".recharts-cartesian-grid");
+    await grid.scrollIntoViewIfNeeded();
+    const plot = await grid.boundingBox();
+    if (!plot) throw new Error("Drawdown grid has no bounds");
+    await page.mouse.move(plot.x + 2, plot.y + plot.height / 2);
+    const firstDay = new Intl.DateTimeFormat("en-US", {
+      timeZone: "UTC",
+      year: "numeric",
+      month: "short",
+      day: "numeric",
+    }).format(new Date(fixture.snapshotDates[0]));
+    await expect(drawdown.getByText(firstDay, { exact: true })).toBeVisible();
+
     await setAnalysisFixtureLocale(page.context(), "zh-TW");
     const chineseRangeResponse = page.waitForResponse(
       (response) =>
@@ -228,6 +255,45 @@ test("renders both locales' month labels from one cached payload", async ({ page
         exact: true,
       }),
     ).toHaveCount(0);
+    await expect(
+      page
+        .getByRole("img", { name: /^回撤,/ })
+        .locator("svg")
+        .getByText(oldestDrawdownTick("zh-TW"), { exact: true }),
+    ).toBeVisible();
+  } finally {
+    await cleanupAnalysisFixture(fixture);
+  }
+});
+
+test("history identifies the latest snapshot and pins desktop column headings", async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== "chromium", "Desktop ledger headings only.");
+  test.skip(!hasAnalysisFixtureDatabase(), "Populated History QA requires DATABASE_URL.");
+  const fixture = await seedAnalysisFixture();
+  try {
+    await authenticateAnalysisFixture(page.context(), fixture);
+    await page.goto("/history");
+    await expect(page.getByText("Latest snapshot", { exact: true })).toBeVisible({
+      timeout: 20_000,
+    });
+    const table = page.getByRole("table");
+    const heading = table
+      .getByRole("rowgroup")
+      .nth(1)
+      .getByText("Net Worth / Change", { exact: true });
+    await expect(heading).toBeVisible();
+    // Each fixture month has one row. Scroll within it without crossing into the next month.
+    const top = await heading.evaluate((element) => element.getBoundingClientRect().top);
+    await table.evaluate((element) => {
+      element.scrollTop = 40;
+    });
+    expect(await table.evaluate((element) => element.scrollTop)).toBe(40);
+    expect(await heading.evaluate((element) => element.getBoundingClientRect().top)).toBeCloseTo(
+      top,
+      0,
+    );
   } finally {
     await cleanupAnalysisFixture(fixture);
   }

@@ -170,10 +170,12 @@ export const searchPrefixes = {
 } as const;
 
 export function parseCommandQuery(input: string) {
-  const text = input.trim();
+  const text = input.trimStart();
   const prefix = text.charAt(0).normalize("NFKC");
   const scope = searchPrefixes[prefix as keyof typeof searchPrefixes];
-  return { scope, term: scope ? text.slice(1).trim() : text };
+  // Keep spaces between words while editing. Matching uses the trimmed term.
+  const value = scope ? text.slice(1).trimStart() : input;
+  return { scope, prefix: scope ? prefix : "", value, term: value.trim() };
 }
 
 export function searchPalette<T extends SearchItem>(

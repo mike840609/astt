@@ -20,6 +20,19 @@ export function maskAmountInput(value: string): string | null {
   return decPart !== undefined ? `${formatted}.${decPart}` : formatted;
 }
 
+/**
+ * Validate an ungrouped, non-negative decimal before converting to a JS number.
+ * Keep the CRUD magnitude limit and reject excess precision instead of rounding
+ * to a different amount depending on whether blur or Enter ran first.
+ */
+export function parseBoundedAmount(value: string, maxDecimals: number): number | null {
+  if (!/^(?:\d+(?:\.\d*)?|\.\d+)$/.test(value)) return null;
+  const point = value.indexOf(".");
+  if (point >= 0 && value.length - point - 1 > maxDecimals) return null;
+  const amount = Number(value);
+  return amount < 1e15 ? amount : null;
+}
+
 /** Parse a comma-masked amount input value into a number (`NaN` if blank/invalid). */
 export function parseAmountInput(value: string): number {
   return parseFloat(value.replace(/,/g, ""));

@@ -103,7 +103,7 @@ export function HistoryTable({ snapshots, baseCurrency }: Props) {
           ref={table}
           aria-label={t("title")}
           tabIndex={0}
-          className="max-h-[min(480px,55vh)] overflow-y-auto space-y-4 pr-1"
+          className="max-h-[min(480px,55vh)] overflow-y-auto scroll-pt-10 md:scroll-pt-24 space-y-4 pr-1"
         >
           <div role="rowgroup" className="sr-only">
             <div role="row">
@@ -115,26 +115,29 @@ export function HistoryTable({ snapshots, baseCurrency }: Props) {
 
           {monthGroups.map(({ monthKey, label, items }) => (
             <div key={monthKey} role="rowgroup">
-              <div
-                role="row"
-                className="sticky top-0 z-10 bg-background/90 backdrop-blur-sm mb-2 px-1 py-1"
-              >
-                <span
-                  role="columnheader"
-                  aria-colspan={3}
-                  className="text-xs font-semibold uppercase tracking-widest text-muted-foreground/70"
-                >
-                  {label}
-                </span>
-              </div>
-              <div className="rounded-2xl overflow-hidden border border-border/40 bg-card">
-                <div className="hidden md:grid md:grid-cols-[100px_1fr_1fr_120px] md:gap-4 px-4 py-2 bg-muted/30 border-b border-border/40 text-xs font-medium text-muted-foreground">
-                  <div>{t("colDate")}</div>
-                  <div className="text-right">{t("colAssets")}</div>
-                  <div className="text-right">{t("colLiabilities")}</div>
-                  <div className="text-right">{`${t("colNetWorth")} / ${t("colChange")}`}</div>
+              <div className="sticky top-0 z-10 bg-background">
+                <div role="row" className="px-1 pt-1 pb-3">
+                  <span
+                    role="columnheader"
+                    aria-colspan={3}
+                    className="text-xs font-semibold uppercase tracking-widest text-muted-foreground/70"
+                  >
+                    {label}
+                  </span>
                 </div>
-
+                <div
+                  aria-hidden="true"
+                  className="hidden md:block overflow-hidden rounded-t-2xl border border-border/40 bg-card"
+                >
+                  <div className="grid grid-cols-[100px_1fr_1fr_120px] gap-4 px-4 py-2 bg-muted/30 text-xs font-medium text-muted-foreground">
+                    <div>{t("colDate")}</div>
+                    <div className="text-right">{t("colAssets")}</div>
+                    <div className="text-right">{t("colLiabilities")}</div>
+                    <div className="text-right">{`${t("colNetWorth")} / ${t("colChange")}`}</div>
+                  </div>
+                </div>
+              </div>
+              <div className="rounded-2xl md:rounded-t-none overflow-hidden border md:border-t-0 border-border/40 bg-card">
                 {items.map((row, index) => {
                   const dayLabel = format.dateTime(new Date(row.date), {
                     timeZone: "UTC",

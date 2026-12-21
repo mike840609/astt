@@ -20,6 +20,7 @@ interface HoldingSearchProps {
   placeholder?: string;
   autoFocus?: boolean;
   allowedTypes?: string[];
+  disabledReason?: (result: SearchResult) => string | undefined;
 }
 
 export function HoldingSearch({
@@ -28,6 +29,7 @@ export function HoldingSearch({
   placeholder,
   autoFocus = false,
   allowedTypes,
+  disabledReason,
 }: HoldingSearchProps) {
   const t = useTranslations("holdingSearch");
   const [query, setQuery] = useState("");
@@ -128,6 +130,7 @@ export function HoldingSearch({
   }
 
   function handleSelect(result: SearchResult) {
+    if (disabledReason?.(result)) return;
     setShowResults(false);
     setActiveIndex(-1);
     onSelect(result);
@@ -228,40 +231,45 @@ export function HoldingSearch({
               {error}
             </li>
           ) : (
-            results.map((r, i) => (
-              <li
-                key={r.symbol}
-                ref={(el) => {
-                  optionRefs.current[i] = el;
-                }}
-                id={optionId(i)}
-                role="option"
-                aria-selected={i === activeIndex}
-                onMouseEnter={() => setActiveIndex(i)}
-                onClick={() => handleSelect(r)}
-                className={`flex min-h-11 cursor-pointer items-center gap-3 px-3 py-2.5 text-left transition-colors first:rounded-t-lg last:rounded-b-lg ${
-                  i === activeIndex ? "bg-accent" : ""
-                }`}
-              >
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-2">
-                    <span className="font-mono font-semibold text-sm">{r.symbol}</span>
-                    <Badge variant="secondary" className="text-[10px] px-1.5 py-0">
-                      {t.has(`assetType.${r.type}` as Parameters<typeof t.has>[0])
-                        ? t(`assetType.${r.type}` as Parameters<typeof t>[0])
-                        : r.type}
-                    </Badge>
+            results.map((r, i) => {
+              const reason = disabledReason?.(r);
+              return (
+                <li
+                  key={r.symbol}
+                  ref={(el) => {
+                    optionRefs.current[i] = el;
+                  }}
+                  id={optionId(i)}
+                  role="option"
+                  aria-selected={!reason && i === activeIndex}
+                  aria-disabled={reason ? true : undefined}
+                  onMouseEnter={() => setActiveIndex(i)}
+                  onClick={() => handleSelect(r)}
+                  className={`flex min-h-11 cursor-pointer aria-disabled:cursor-not-allowed items-center gap-3 px-3 py-2.5 text-left transition-colors first:rounded-t-lg last:rounded-b-lg ${
+                    i === activeIndex ? "bg-accent" : ""
+                  }`}
+                >
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center gap-2">
+                      <span className="font-mono font-semibold text-sm">{r.symbol}</span>
+                      <Badge variant="secondary" className="text-[10px] px-1.5 py-0">
+                        {reason ??
+                          (t.has(`assetType.${r.type}` as Parameters<typeof t.has>[0])
+                            ? t(`assetType.${r.type}` as Parameters<typeof t>[0])
+                            : r.type)}
+                      </Badge>
+                    </div>
+                    <p className="text-xs text-muted-foreground truncate mt-0.5">{r.name}</p>
                   </div>
-                  <p className="text-xs text-muted-foreground truncate mt-0.5">{r.name}</p>
-                </div>
-                <div className="text-right shrink-0">
-                  <Badge variant="outline" className="text-[10px] px-1.5 py-0">
-                    {r.currency}
-                  </Badge>
-                  <p className="text-[10px] text-muted-foreground mt-0.5">{r.exchange}</p>
-                </div>
-              </li>
-            ))
+                  <div className="text-right shrink-0">
+                    <Badge variant="outline" className="text-[10px] px-1.5 py-0">
+                      {r.currency}
+                    </Badge>
+                    <p className="text-[10px] text-muted-foreground mt-0.5">{r.exchange}</p>
+                  </div>
+                </li>
+              );
+            })
           )}
         </ul>
       )}

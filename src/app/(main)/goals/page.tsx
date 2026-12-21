@@ -52,6 +52,7 @@ function PanelSkeleton() {
 }
 
 type GoalsViewEagerProps = {
+  userId: string;
   desktopRequest: boolean;
   goalsWithProgress?: GoalWithProgress[];
   baseCurrency: string;
@@ -158,6 +159,7 @@ export default async function GoalsPage({ searchParams }: GoalsPageProps) {
           <GoalsDeferredData
             requestedTab={requestedTab}
             eagerProps={{
+              userId,
               desktopRequest: !isMobile,
               goalsWithProgress: goalsData?.goalsWithProgress,
               baseCurrency: settings.baseCurrency,

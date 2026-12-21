@@ -2,7 +2,7 @@
 
 import { memo, useEffect, useState, startTransition } from "react";
 import { Area, AreaChart, CartesianGrid, ReferenceLine, XAxis, YAxis } from "recharts";
-import { useTranslations } from "next-intl";
+import { useFormatter, useTranslations } from "next-intl";
 import { CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ChartEmptyState } from "./chart-empty-state";
 import { ChartContainer, ChartTooltip, type ChartConfig } from "@/components/ui/chart";
@@ -31,10 +31,18 @@ function DrawdownTooltip({
   payload?: TooltipPayload[];
   t: (key: string) => string;
 }) {
+  const format = useFormatter();
   if (!active || !payload?.length) return null;
   const p = payload[0].payload;
   return (
-    <ChartTooltipContainer title={p.label}>
+    <ChartTooltipContainer
+      title={format.dateTime(new Date(p.date), {
+        timeZone: "UTC",
+        year: "numeric",
+        month: "short",
+        day: "numeric",
+      })}
+    >
       <ChartTooltipRow
         label={t("drawdown")}
         value={`${p.drawdownPct.toFixed(1)}%`}
@@ -49,6 +57,8 @@ const drawdownConfig = {} satisfies ChartConfig;
 
 export const DrawdownChart = memo(function DrawdownChart({ points }: Props) {
   const t = useTranslations("analysis");
+  const format = useFormatter();
+  const spansYears = points[0]?.date.slice(0, 4) !== points.at(-1)?.date.slice(0, 4);
   const { privacyMode } = usePrivacyMode();
   const { density } = useDensity();
   const chartHeight = density === "compact" ? 180 : 200;
@@ -110,7 +120,15 @@ export const DrawdownChart = memo(function DrawdownChart({ points }: Props) {
                 <CartesianGrid strokeDasharray="3 3" className="stroke-muted" />
                 <ReferenceLine y={0} stroke="var(--border)" strokeWidth={1.5} />
                 <XAxis
-                  dataKey="label"
+                  dataKey="date"
+                  tickFormatter={(date: string) =>
+                    format.dateTime(new Date(date), {
+                      timeZone: "UTC",
+                      year: spansYears ? "2-digit" : undefined,
+                      month: spansYears ? "numeric" : "short",
+                      day: "numeric",
+                    })
+                  }
                   interval={xAxisInterval}
                   tick={{ fontSize: 11 }}
                   angle={-45}

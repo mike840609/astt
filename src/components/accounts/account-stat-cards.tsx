@@ -1,7 +1,7 @@
 "use client";
 import { useQuickAction } from "./use-quick-action";
 
-import { startTransition, useState } from "react";
+import { startTransition, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { formatCurrency } from "@/lib/currencies";
 import { InlineBalanceEditor } from "./inline-balance-editor";
@@ -21,7 +21,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useIsMobile } from "@/hooks/use-is-mobile";
-import { maskAmountInput, parseAmountInput, formatAmountInput } from "@/lib/amount-input";
+import { maskAmountInput, parseBoundedAmount, formatAmountInput } from "@/lib/amount-input";
 import { isBackdated } from "@/lib/transaction-dates";
 import { Plus } from "lucide-react";
 import { toast } from "sonner";
@@ -52,8 +52,8 @@ export async function submitOneOffCashTransaction({
   fetcher?: CashTransactionFetcher;
   onSuccess?: () => void;
 }) {
-  const parsedAmount = parseAmountInput(amount.replace(/,/g, ""));
-  if (!Number.isFinite(parsedAmount) || parsedAmount <= 0) {
+  const parsedAmount = parseBoundedAmount(amount.replaceAll(",", ""), 8);
+  if (parsedAmount === null || parsedAmount <= 0) {
     throw new Error("Invalid amount");
   }
 
@@ -107,6 +107,8 @@ export function AccountStatCards({
   const [cashDialogOpen, setCashDialogOpen] = useState(false);
   const [cashType, setCashType] = useState<OneOffCashType>("DEPOSIT");
   const [cashAmount, setCashAmount] = useState("");
+  const cashAmountInput = useRef<HTMLInputElement>(null);
+  const [cashAmountError, setCashAmountError] = useState(false);
   const [cashDate, setCashDate] = useState(localToday);
   const [cashNote, setCashNote] = useState("");
   const [submittingCash, setSubmittingCash] = useState(false);
@@ -114,16 +116,17 @@ export function AccountStatCards({
   // first and only posts on the second press. Liabilities can legitimately go
   // either way, so they are not checked.
   const [overdraftConfirmed, setOverdraftConfirmed] = useState(false);
-  const parsedCashAmount = parseAmountInput(cashAmount);
+  const parsedCashAmount = parseBoundedAmount(cashAmount.replaceAll(",", ""), 8);
   const wouldOverdraw =
     !isLiability &&
     cashType === "WITHDRAWAL" &&
-    Number.isFinite(parsedCashAmount) &&
+    parsedCashAmount !== null &&
     parsedCashAmount > account.cashBalance;
 
   function resetCashForm() {
     setCashType("DEPOSIT");
     setCashAmount("");
+    setCashAmountError(false);
     setCashDate(localToday());
     setCashNote("");
     setOverdraftConfirmed(false);
@@ -139,19 +142,22 @@ export function AccountStatCards({
     const next = maskAmountInput(e.target.value);
     if (next !== null) {
       setCashAmount(next);
+      setCashAmountError(false);
       setOverdraftConfirmed(false);
     }
   }
 
   function handleCashAmountBlur() {
-    const raw = cashAmount.replace(/,/g, "");
-    if (!raw) return;
-    const parsed = parseAmountInput(raw);
-    if (!isNaN(parsed)) setCashAmount(formatAmountInput(parsed, 2));
+    if (parsedCashAmount !== null) setCashAmount(formatAmountInput(parsedCashAmount, 8));
   }
 
   async function handleCashSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (parsedCashAmount === null || parsedCashAmount <= 0) {
+      setCashAmountError(true);
+      cashAmountInput.current?.focus();
+      return;
+    }
     if (wouldOverdraw && !overdraftConfirmed) {
       setOverdraftConfirmed(true);
       return;
@@ -215,6 +221,9 @@ export function AccountStatCards({
           <div className="flex items-center gap-2">
             <Input
               id="one-off-cash-amount"
+              ref={cashAmountInput}
+              aria-invalid={cashAmountError || undefined}
+              aria-describedby={cashAmountError ? "one-off-cash-error" : undefined}
               type="text"
               inputMode="decimal"
               value={cashAmount}
@@ -225,6 +234,13 @@ export function AccountStatCards({
             />
             <span className="text-xs text-muted-foreground shrink-0">{account.currency}</span>
           </div>
+          {cashAmountError && (
+            <p id="one-off-cash-error" role="alert" className="text-xs text-destructive">
+              {parsedCashAmount === null
+                ? t("accountDetail.cashPrecision")
+                : t("recurringCash.amountInvalid")}
+            </p>
+          )}
         </div>
       </div>
       <div className="space-y-2">

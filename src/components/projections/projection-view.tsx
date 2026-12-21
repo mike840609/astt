@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { formatCurrency, formatNumber, getCurrencySymbol } from "@/lib/currencies";
-import { maskAmountInput, parseAmountInput, formatAmountInput } from "@/lib/amount-input";
+import { maskAmountInput, formatAmountInput } from "@/lib/amount-input";
 import { usePrivacyMode } from "@/components/layout/privacy-mode-context";
 import { CLIENT_STORAGE_KEYS, readClientStorage, writeClientStorage } from "@/lib/client-storage";
 import { useDensity } from "@/components/layout/density-context";
@@ -16,6 +16,7 @@ import { useCountUp } from "@/hooks/use-count-up";
 import type { ProjectionData } from "@/lib/services/projection-service";
 import type { ChartPoint } from "./projection-chart";
 import { LazyProjectionChart } from "./lazy-projection-chart";
+import { parseProjectionAmount } from "./projection-amount";
 import { ProjectionOnboarding } from "./projection-onboarding";
 import {
   buildMilestones,
@@ -73,57 +74,81 @@ function SliderField({
   );
 }
 
+// Keep only explicit edits in this tab. An untouched estimate follows fresh data,
+// while an explicit zero (or an edit equal to the estimate) remains an override.
+function useProjectionAmount(storageKey: string, fallback: number) {
+  const [override, setOverride] = useState<number | null>();
+  useEffect(() => {
+    try {
+      const stored = sessionStorage.getItem(storageKey);
+      if (!stored) return;
+      const amount = parseProjectionAmount(stored);
+      if (amount !== null) {
+        startTransition(() => setOverride((current) => (current === undefined ? amount : current)));
+      }
+    } catch {
+      // Storage can be unavailable in private browsing.
+    }
+  }, [storageKey]);
+
+  function update(value: number | null) {
+    setOverride(value);
+    try {
+      if (value === null) sessionStorage.removeItem(storageKey);
+      else sessionStorage.setItem(storageKey, String(value));
+    } catch {
+      // Edits still apply in memory.
+    }
+  }
+  return { value: override ?? fallback, onChange: update, overridden: override != null };
+}
+
 function NumberInput({
   label,
   hint,
   value,
   onChange,
-  min = 0,
-  max,
   prefix,
 }: {
   label: string;
   hint?: string;
-  value: number;
-  onChange: (v: number) => void;
-  min?: number;
-  max?: number;
+  value: number | null;
+  onChange: (v: number | null) => void;
   prefix?: string;
 }) {
   const { privacyMode } = usePrivacyMode();
   const t = useTranslations("projections");
   const inputId = useId();
   const hintId = `${inputId}-hint`;
-  const [prevValue, setPrevValue] = useState(value);
-  const [display, setDisplay] = useState(() => (value === 0 ? "" : formatAmountInput(value, 6)));
-
-  if (prevValue !== value) {
-    setPrevValue(value);
-    setDisplay(value === 0 ? "" : formatAmountInput(value, 6));
-  }
+  const [draft, setDraft] = useState<string | null>(null);
+  const display = draft ?? (value == null ? "" : formatAmountInput(value, 6));
+  const invalid =
+    draft !== null && draft !== "" && parseProjectionAmount(draft.replaceAll(",", "")) === null;
+  const description = privacyMode
+    ? t("privateAssumption")
+    : invalid
+      ? t(draft.startsWith("-") ? "negativeAssumption" : "invalidAssumption")
+      : hint;
 
   function handleChange(e: React.ChangeEvent<HTMLInputElement>) {
-    const next = maskAmountInput(e.target.value);
-    if (next === null) return;
-    setDisplay(next);
+    // Keep a leading minus in the draft so typing "-5000" cannot become a deposit.
+    const raw = e.target.value.replace(/^−/, "-");
+    const negative = raw.startsWith("-");
+    const masked = maskAmountInput(negative ? raw.slice(1) : raw);
+    if (masked === null) return;
+    const next = negative ? "-" + masked : masked;
+    setDraft(next);
     if (!next) {
-      onChange(0);
+      onChange(null);
       return;
     }
-    const parsed = parseAmountInput(next);
-    if (!isNaN(parsed)) {
-      onChange(Math.max(min, max !== undefined ? Math.min(max, parsed) : parsed));
-    }
+    const parsed = parseProjectionAmount(next.replaceAll(",", ""));
+    if (parsed !== null) onChange(parsed);
   }
 
   function handleBlur() {
-    const parsed = parseAmountInput(display);
-    if (isNaN(parsed)) {
-      setDisplay("");
-      return;
-    }
-    const clamped = Math.max(min, max !== undefined ? Math.min(max, parsed) : parsed);
-    setDisplay(formatAmountInput(clamped, 6));
+    if (invalid) return;
+    setDraft(null);
   }
 
   return (
@@ -139,7 +164,8 @@ function NumberInput({
         )}
         <Input
           id={inputId}
-          aria-describedby={privacyMode || hint ? hintId : undefined}
+          aria-describedby={description ? hintId : undefined}
+          aria-invalid={(!privacyMode && invalid) || undefined}
           type="text"
           inputMode="decimal"
           value={privacyMode ? "" : display}
@@ -153,9 +179,13 @@ function NumberInput({
           }
         />
       </div>
-      {(privacyMode || hint) && (
-        <p id={hintId} className="text-xs leading-relaxed text-muted-foreground">
-          {privacyMode ? t("privateAssumption") : hint}
+      {description && (
+        <p
+          id={hintId}
+          role={!privacyMode && invalid ? "alert" : undefined}
+          className={`text-xs leading-relaxed ${!privacyMode && invalid ? "text-destructive" : "text-muted-foreground"}`}
+        >
+          {description}
         </p>
       )}
     </div>
@@ -236,12 +266,18 @@ function MilestoneTimeline({
 }
 
 interface Props {
+  userId: string;
   projectionData: ProjectionData;
   baseCurrency: string;
   hasAccounts?: boolean;
 }
 
-export function ProjectionView({ projectionData, baseCurrency, hasAccounts }: Props) {
+export function ProjectionView(props: Props) {
+  // Reset drafts as well as restored balances when the account or currency changes.
+  return <ProjectionCalculator key={`${props.userId}:${props.baseCurrency}`} {...props} />;
+}
+
+function ProjectionCalculator({ userId, projectionData, baseCurrency, hasAccounts }: Props) {
   const { latestNetWorth, trailing12mSavings, annualSnapshots, hasData } = projectionData;
   const t = useTranslations("projections");
   const { privacyMode } = usePrivacyMode();
@@ -251,16 +287,16 @@ export function ProjectionView({ projectionData, baseCurrency, hasAccounts }: Pr
   const currentYear = new Date().getFullYear();
   const lastHistoricalYear = annualSnapshots.at(-1)?.year ?? currentYear;
 
-  const [annualExpenses, setAnnualExpenses] = useState(0);
-  const savingsEstimate = Math.max(0, Math.round(trailing12mSavings));
-  const [annualSavings, setAnnualSavings] = useState(savingsEstimate);
-  // A refresh that changes the estimate (a cached launch, another device)
-  // replaces the stale one it was seeded with, but never a value the user typed.
-  const [prevSavingsEstimate, setPrevSavingsEstimate] = useState(savingsEstimate);
-  if (savingsEstimate !== prevSavingsEstimate) {
-    setPrevSavingsEstimate(savingsEstimate);
-    if (annualSavings === prevSavingsEstimate) setAnnualSavings(savingsEstimate);
-  }
+  const expenses = useProjectionAmount(
+    CLIENT_STORAGE_KEYS.projectionAmount(userId, baseCurrency, "expenses"),
+    0,
+  );
+  const savings = useProjectionAmount(
+    CLIENT_STORAGE_KEYS.projectionAmount(userId, baseCurrency, "savings"),
+    Math.max(0, Math.round(trailing12mSavings)),
+  );
+  const annualExpenses = expenses.value;
+  const annualSavings = savings.value;
   const [expectedReturn, setExpectedReturn] = useState(7);
   const [withdrawalRate, setWithdrawalRate] = useState(4);
   const [inflation, setInflation] = useState(2.5);
@@ -470,17 +506,21 @@ export function ProjectionView({ projectionData, baseCurrency, hasAccounts }: Pr
               <div className="space-y-5">
                 <NumberInput
                   label={t("annualExpenses")}
-                  value={annualExpenses}
-                  onChange={setAnnualExpenses}
-                  min={0}
+                  value={expenses.overridden ? annualExpenses : null}
+                  onChange={expenses.onChange}
                   prefix={getCurrencySymbol(baseCurrency)}
                 />
                 <NumberInput
                   label={t("annualSavings")}
-                  hint={trailing12mSavings > 0 ? t("annualSavingsHint") : undefined}
-                  value={annualSavings}
-                  onChange={setAnnualSavings}
-                  min={0}
+                  hint={
+                    savings.overridden
+                      ? t("restoreSavingsHint")
+                      : trailing12mSavings > 0
+                        ? t("annualSavingsHint")
+                        : undefined
+                  }
+                  value={savings.overridden || annualSavings > 0 ? annualSavings : null}
+                  onChange={savings.onChange}
                   prefix={getCurrencySymbol(baseCurrency)}
                 />
                 <SliderField
@@ -522,7 +562,9 @@ export function ProjectionView({ projectionData, baseCurrency, hasAccounts }: Pr
           <CardContent className="space-y-4">
             <div className="flex items-baseline justify-between gap-2">
               <h2 className="text-sm font-semibold tracking-tight">{t("chart")}</h2>
-              <p className="hidden text-xs text-muted-foreground sm:block">{t("chartSubtitle")}</p>
+              <p className="hidden text-xs text-muted-foreground sm:block">
+                {t(annualSnapshots.length === 1 ? "chartSubtitleSingle" : "chartSubtitle")}
+              </p>
             </div>
             <LazyProjectionChart
               data={chartData}

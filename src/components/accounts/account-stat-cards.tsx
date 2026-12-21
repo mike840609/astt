@@ -1,7 +1,7 @@
 "use client";
 import { useQuickAction } from "./use-quick-action";
 
-import { startTransition, useState } from "react";
+import { startTransition, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { formatCurrency } from "@/lib/currencies";
 import { InlineBalanceEditor } from "./inline-balance-editor";
@@ -107,6 +107,8 @@ export function AccountStatCards({
   const [cashDialogOpen, setCashDialogOpen] = useState(false);
   const [cashType, setCashType] = useState<OneOffCashType>("DEPOSIT");
   const [cashAmount, setCashAmount] = useState("");
+  const cashAmountInput = useRef<HTMLInputElement>(null);
+  const [cashAmountError, setCashAmountError] = useState(false);
   const [cashDate, setCashDate] = useState(localToday);
   const [cashNote, setCashNote] = useState("");
   const [submittingCash, setSubmittingCash] = useState(false);
@@ -124,6 +126,7 @@ export function AccountStatCards({
   function resetCashForm() {
     setCashType("DEPOSIT");
     setCashAmount("");
+    setCashAmountError(false);
     setCashDate(localToday());
     setCashNote("");
     setOverdraftConfirmed(false);
@@ -139,6 +142,7 @@ export function AccountStatCards({
     const next = maskAmountInput(e.target.value);
     if (next !== null) {
       setCashAmount(next);
+      setCashAmountError(false);
       setOverdraftConfirmed(false);
     }
   }
@@ -147,11 +151,16 @@ export function AccountStatCards({
     const raw = cashAmount.replace(/,/g, "");
     if (!raw) return;
     const parsed = parseAmountInput(raw);
-    if (!isNaN(parsed)) setCashAmount(formatAmountInput(parsed, 2));
+    if (Number.isFinite(parsed)) setCashAmount(formatAmountInput(parsed, 2));
   }
 
   async function handleCashSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (!Number.isFinite(parsedCashAmount) || parsedCashAmount <= 0) {
+      setCashAmountError(true);
+      cashAmountInput.current?.focus();
+      return;
+    }
     if (wouldOverdraw && !overdraftConfirmed) {
       setOverdraftConfirmed(true);
       return;
@@ -215,6 +224,9 @@ export function AccountStatCards({
           <div className="flex items-center gap-2">
             <Input
               id="one-off-cash-amount"
+              ref={cashAmountInput}
+              aria-invalid={cashAmountError || undefined}
+              aria-describedby={cashAmountError ? "one-off-cash-error" : undefined}
               type="text"
               inputMode="decimal"
               value={cashAmount}
@@ -225,6 +237,11 @@ export function AccountStatCards({
             />
             <span className="text-xs text-muted-foreground shrink-0">{account.currency}</span>
           </div>
+          {cashAmountError && (
+            <p id="one-off-cash-error" role="alert" className="text-xs text-destructive">
+              {t("recurringCash.amountInvalid")}
+            </p>
+          )}
         </div>
       </div>
       <div className="space-y-2">

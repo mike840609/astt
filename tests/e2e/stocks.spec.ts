@@ -113,6 +113,18 @@ test.describe("stock tracker", () => {
       ).toBeVisible();
     }).toPass({ timeout: 30_000, intervals: [1500, 2000, 2500] });
 
+    await page.getByRole("button", { name: "Add stock" }).first().click();
+    const search = page.getByRole("combobox", { name: "Search stock" });
+    await search.fill("Apple");
+    const tracked = page.getByRole("option", { name: /AAPL/i });
+    await expect(tracked).toHaveAttribute("aria-disabled", "true");
+    await expect(tracked).toContainText("Tracked");
+    await search.press("ArrowDown");
+    await search.press("Enter");
+    await expect(search).toBeVisible();
+    await expect(page.getByRole("button", { name: "Save stock" })).toBeDisabled();
+    await page.getByRole("button", { name: "Cancel", exact: true }).click();
+
     const duplicateRes = await page.request.post("/api/stocks", {
       data: {
         symbol: "AAPL",

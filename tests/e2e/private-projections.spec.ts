@@ -27,6 +27,7 @@ test("private projection amounts stay out of the inputs without losing edits", a
       } else await page.keyboard.press("Control+;");
     };
     await expect(savings).toBeEditable();
+    const estimate = await savings.inputValue();
     await toggle(false);
     for (const field of [savings, expenses]) {
       await expect(field).toHaveValue("");
@@ -42,6 +43,25 @@ test("private projection amounts stay out of the inputs without losing edits", a
     await expect(expenses).toHaveValue("");
     await toggle(true);
     await expect(savings).toHaveValue("1,234");
+    await expect(expenses).toHaveValue("4,321");
+    await page.reload();
+    await expect(savings).toHaveValue("1,234");
+    await expect(expenses).toHaveValue("4,321");
+    await savings.fill("-5000");
+    await savings.blur();
+    await expect(savings).toHaveAttribute("aria-invalid", "true");
+    await expect(savings).toHaveValue("-5,000");
+    await page.reload();
+    await expect(savings).toHaveValue("1,234");
+    await savings.fill("0");
+    await savings.blur();
+    await page.reload();
+    await expect(savings).toHaveValue("0");
+    await savings.clear();
+    await savings.blur();
+    await expect(savings).toHaveValue(estimate);
+    await page.reload();
+    await expect(savings).toHaveValue(estimate);
     await expect(expenses).toHaveValue("4,321");
   } finally {
     await cleanupAnalysisFixture(fixture);

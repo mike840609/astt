@@ -26,3 +26,35 @@ for (const category of ["BANK", "BROKERAGE"]) {
     }
   });
 }
+
+test("a zero cash amount gets an inline error and correction clears it", async ({
+  page,
+  request,
+}) => {
+  const response = await request.post("/api/accounts", {
+    data: {
+      name: `E2E cash ${Date.now()}`,
+      type: "ASSET",
+      category: "BANK",
+      currency: "USD",
+      cashBalance: 100,
+    },
+  });
+  expect(response.status()).toBe(201);
+  const { id } = (await response.json()).data;
+  try {
+    await page.goto(`/accounts/${id}?quick=cash`);
+    const dialog = page.getByRole("dialog", { name: "Record deposit or withdrawal" });
+    const amount = dialog.locator("#one-off-cash-amount");
+    await amount.fill("0");
+    await dialog.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(amount).toHaveAttribute("aria-invalid", "true");
+    await expect(amount).toHaveAccessibleDescription("Enter an amount greater than 0.");
+    await expect(amount).toBeFocused();
+    await amount.fill("25");
+    await expect(amount).not.toHaveAttribute("aria-invalid", "true");
+    await expect(dialog.getByRole("alert")).toHaveCount(0);
+  } finally {
+    await request.delete(`/api/accounts/${id}`);
+  }
+});

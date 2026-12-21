@@ -25,6 +25,8 @@ export const CLIENT_STORAGE_KEYS = {
   recentCommands: (userId: string) =>
     key(`recent-commands:${userId}`, `asset-tracker:recent-commands:${userId}`),
   density: key("density", "asset-tracker:density"),
+  projectionAmount: (userId: string, currency: string, field: "expenses" | "savings") =>
+    `${CLIENT_STORAGE_PREFIX}:projection:${userId}:${currency}:${field}`,
   projectionsGuideOpen: key("projections-guide-open", "asset-tracker:projections-guide-open"),
   pwaInstallPromptDismissed: key(
     "pwa-install-prompt-dismissed",

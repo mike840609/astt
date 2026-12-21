@@ -117,10 +117,12 @@ function useFormatters() {
 function StockForm({
   open,
   stock,
+  stocks,
   onClose,
 }: {
   open: boolean;
   stock: SerializedTrackedStock | null;
+  stocks: SerializedTrackedStock[];
   onClose: () => void;
 }) {
   const t = useTranslations("stocks");
@@ -147,6 +149,13 @@ function StockForm({
   const [recordDate, setRecordDate] = useState(stock?.recordDate ?? localToday());
   const [note, setNote] = useState(stock?.note ?? "");
   const [priceError, setPriceError] = useState("");
+  const tracked = useMemo(
+    () => new Set(stocks.map((item) => item.symbol.trim().toUpperCase())),
+    [stocks],
+  );
+  const isTracked = (result: SearchResult) => tracked.has(result.symbol.trim().toUpperCase());
+  // Yahoo may return a canonical symbol that differs from the search result.
+  const duplicate = !editing && selected !== null && isTracked(selected);
 
   const isDirty = editing
     ? recordPrice !== formatAmountInput(stock.recordPrice, 8) ||
@@ -188,6 +197,7 @@ function StockForm({
 
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
+    if (duplicate || quoteLoading || loading) return;
     const parsedPrice = parseMoney(recordPrice);
     if (!parsedPrice) {
       setPriceError(t("recordPriceInvalid"));
@@ -265,7 +275,12 @@ function StockForm({
             variant="ghost"
             size="sm"
             className="shrink-0 whitespace-nowrap"
-            onClick={() => setSelected(null)}
+            disabled={quoteLoading || loading}
+            onClick={() => {
+              setSelected(null);
+              setRecordPrice("");
+              setPriceError("");
+            }}
           >
             {t("changeStock")}
           </Button>
@@ -273,6 +288,7 @@ function StockForm({
       ) : (
         <HoldingSearch
           onSelect={selectStock}
+          disabledReason={(result) => (isTracked(result) ? t("tracked") : undefined)}
           label={t("searchLabel")}
           placeholder={t("searchPlaceholder")}
           autoFocus={!isMobile}
@@ -280,6 +296,11 @@ function StockForm({
         />
       )}
 
+      {duplicate && (
+        <p role="alert" className="text-xs text-destructive">
+          {t("alreadyTracked")}
+        </p>
+      )}
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="space-y-2">
           <Label htmlFor="stock-record-price">{t("recordPrice")}</Label>
@@ -333,7 +354,7 @@ function StockForm({
         <Button type="button" variant="outline" onClick={requestClose}>
           {common("cancel")}
         </Button>
-        <Button type="submit" disabled={loading || quoteLoading || !selected}>
+        <Button type="submit" disabled={loading || quoteLoading || !selected || duplicate}>
           {loading ? t("saving") : t("saveStock")}
         </Button>
       </div>
@@ -967,6 +988,7 @@ export function StockTrackerView({ stocks }: { stocks: SerializedTrackedStock[] 
           key={editingStock?.id ?? "new"}
           open={formOpen}
           stock={editingStock}
+          stocks={stocks}
           onClose={() => setFormOpen(false)}
         />
       )}

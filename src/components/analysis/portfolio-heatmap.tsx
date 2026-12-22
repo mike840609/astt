@@ -488,7 +488,7 @@ export function PortfolioHeatmap({
                         type="button"
                         onClick={clearSelection}
                         aria-label={t("heatmapBackLabel", { account: selectedAccount.name })}
-                        className="inline-flex min-h-11 max-w-full shrink-0 items-center gap-1.5 rounded-lg border border-border/70 bg-background px-3 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 lg:min-h-8 lg:px-2"
+                        className="inline-flex min-h-11 max-w-full shrink-0 items-center gap-1.5 rounded-lg border border-input bg-background px-3 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 lg:min-h-8 lg:px-2"
                       >
                         <ChevronLeft className="h-3.5 w-3.5" aria-hidden />
                         <span className="truncate">{t("heatmapBackToAccounts")}</span>

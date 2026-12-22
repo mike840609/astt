@@ -409,7 +409,7 @@ export function AccountDetail({
           <Button
             variant="outline"
             size="sm"
-            className="text-destructive hover:text-destructive hover:bg-destructive/10 border-destructive/30"
+            className="text-destructive hover:text-destructive hover:bg-destructive/10"
             onClick={() => setShowDeleteConfirm(true)}
             disabled={deleting}
           >
@@ -631,7 +631,7 @@ export function AccountDetail({
         </p>
         <Button
           variant="outline"
-          className="w-full text-destructive hover:text-destructive hover:bg-destructive/10 border-destructive/30"
+          className="w-full text-destructive hover:text-destructive hover:bg-destructive/10"
           onClick={() => setShowDeleteConfirm(true)}
           disabled={deleting}
         >

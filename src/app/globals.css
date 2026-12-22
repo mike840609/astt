@@ -96,7 +96,10 @@
   --warning: oklch(0.55 0.12 72);
   --warning-foreground: oklch(0.99 0.01 80);
   --border: oklch(0.9 0.02 260);
-  --input: oklch(0.9 0.02 260);
+  /* Control stroke: fields, selects, outline buttons and slider tracks. At
+     least 3:1 (WCAG 1.4.11) on background, card, popover and muted, in every
+     color schema below too. Dividers and cards use the quieter --border. */
+  --input: oklch(0.63 0.02 260);
   --ring: oklch(0.485 0.16 150);
 
   --chart-1: oklch(0.6 0.16 150); /* Emerald */
@@ -163,7 +166,7 @@
   --warning: oklch(0.82 0.13 80);
   --warning-foreground: oklch(0.18 0.03 80);
   --border: oklch(0.3 0.038 200);
-  --input: oklch(0.22 0.038 200);
+  --input: oklch(0.52 0.038 200);
   --ring: oklch(0.8 0.17 170);
 
   --chart-1: oklch(0.8 0.17 170);
@@ -209,7 +212,7 @@
   --accent: oklch(0.33 0.025 210);
   --accent-foreground: oklch(0.94 0.012 190);
   --border: oklch(0.38 0.022 210);
-  --input: oklch(0.3 0.02 210);
+  --input: oklch(0.58 0.02 210);
   --ring: oklch(0.76 0.14 170);
 
   /* Tailwind's inline theme aliases are inherited as computed values. Rebind
@@ -373,6 +376,63 @@
     content: "";
     @apply absolute inset-0 bg-gradient-to-br from-primary/5 via-transparent to-transparent pointer-events-none
            dark:from-primary/8 dark:to-chart-3/5;
+  }
+
+  /* Native range input, so keyboard and screen readers work as usual. Its box
+     is the hit area (set the height where it is used); the track and thumb are
+     drawn inside. The card-coloured ring keeps the thumb apart from the track. */
+  .range-slider {
+    --range-thumb: 1.125rem;
+    --range-fill: calc(
+      var(--range-thumb) / 2 + (100% - var(--range-thumb)) * var(--range-ratio, 0)
+    );
+    appearance: none;
+    cursor: pointer;
+    background: transparent;
+    outline: none;
+  }
+  .range-slider::-webkit-slider-runnable-track {
+    height: 0.375rem;
+    border-radius: 9999px;
+    background: linear-gradient(
+      to right,
+      var(--primary) var(--range-fill),
+      var(--input) var(--range-fill)
+    );
+  }
+  .range-slider::-moz-range-track {
+    height: 0.375rem;
+    border-radius: 9999px;
+    background: linear-gradient(
+      to right,
+      var(--primary) var(--range-fill),
+      var(--input) var(--range-fill)
+    );
+  }
+  .range-slider::-webkit-slider-thumb {
+    appearance: none;
+    width: var(--range-thumb);
+    height: var(--range-thumb);
+    margin-top: calc((0.375rem - var(--range-thumb)) / 2);
+    border-radius: 9999px;
+    background: var(--primary);
+    box-shadow: 0 0 0 3px var(--card);
+  }
+  .range-slider::-moz-range-thumb {
+    width: var(--range-thumb);
+    height: var(--range-thumb);
+    border: none;
+    border-radius: 9999px;
+    background: var(--primary);
+    box-shadow: 0 0 0 3px var(--card);
+  }
+  .range-slider:focus-visible::-webkit-slider-thumb {
+    outline: 2px solid var(--ring);
+    outline-offset: 3px;
+  }
+  .range-slider:focus-visible::-moz-range-thumb {
+    outline: 2px solid var(--ring);
+    outline-offset: 3px;
   }
 
   .motion-fast {
@@ -831,7 +891,7 @@ html[data-vt-theme]::view-transition-new(root) {
   --accent: oklch(0.91 0.012 82);
   --accent-foreground: oklch(0.15 0.006 80);
   --border: oklch(0.89 0.012 82);
-  --input: oklch(0.89 0.012 82);
+  --input: oklch(0.6 0.012 82);
   --ring: oklch(0.525 0.15 37);
   --sidebar: oklch(0.96 0.009 85);
   --sidebar-foreground: oklch(0.15 0.006 80);
@@ -863,7 +923,7 @@ html[data-vt-theme]::view-transition-new(root) {
   --accent: oklch(0.21 0.006 80);
   --accent-foreground: oklch(0.94 0.006 85);
   --border: oklch(0.26 0.007 80);
-  --input: oklch(0.19 0.006 80);
+  --input: oklch(0.505 0.007 80);
   --ring: oklch(0.75 0.15 37);
   --sidebar: oklch(0.08 0.004 80);
   --sidebar-foreground: oklch(0.94 0.006 85);
@@ -920,7 +980,7 @@ html[data-vt-theme]::view-transition-new(root) {
   --muted: oklch(0.18 0.038 220);
   --accent: oklch(0.22 0.042 220);
   --border: oklch(0.28 0.04 220);
-  --input: oklch(0.2 0.04 220);
+  --input: oklch(0.51 0.04 220);
   --sidebar: oklch(0.1 0.035 220);
   --sidebar-primary: oklch(0.75 0.16 220);
   --sidebar-primary-foreground: oklch(0.1 0.04 220);
@@ -973,7 +1033,7 @@ html[data-vt-theme]::view-transition-new(root) {
   --muted: oklch(0.18 0.032 280);
   --accent: oklch(0.22 0.038 280);
   --border: oklch(0.28 0.038 280);
-  --input: oklch(0.2 0.035 280);
+  --input: oklch(0.51 0.038 280);
   --sidebar: oklch(0.1 0.028 280);
   --sidebar-primary: oklch(0.74 0.18 280);
   --sidebar-primary-foreground: oklch(0.1 0.04 280);
@@ -1029,7 +1089,7 @@ html[data-vt-theme]::view-transition-new(root) {
   --muted: oklch(0.19 0.028 60);
   --accent: oklch(0.23 0.035 60);
   --border: oklch(0.28 0.036 60);
-  --input: oklch(0.21 0.03 60);
+  --input: oklch(0.515 0.036 60);
   --sidebar: oklch(0.11 0.022 55);
   --sidebar-primary: oklch(0.8 0.18 65);
   --sidebar-primary-foreground: oklch(0.12 0.04 65);
@@ -1083,7 +1143,7 @@ html[data-vt-theme]::view-transition-new(root) {
   --muted: oklch(0.19 0.03 10);
   --accent: oklch(0.23 0.038 10);
   --border: oklch(0.28 0.038 10);
-  --input: oklch(0.21 0.035 10);
+  --input: oklch(0.515 0.038 10);
   --sidebar: oklch(0.11 0.025 10);
   --sidebar-primary: oklch(0.76 0.18 15);
   --sidebar-primary-foreground: oklch(0.1 0.04 15);

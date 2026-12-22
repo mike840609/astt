@@ -24,20 +24,25 @@ async function fetchUserGoalsInner(userId: string): Promise<SerializedGoal[]> {
 
 const fetchUserGoals = cache(fetchUserGoalsInner);
 
+/** Debts count as negative, so a growing debt is never progress towards a goal. */
+function signedTotal(accounts: NetWorthSummary["accounts"]): number {
+  return accounts.reduce(
+    (sum, a) =>
+      a.type === "LIABILITY" ? sum - a.totalValueInBaseCurrency : sum + a.totalValueInBaseCurrency,
+    0,
+  );
+}
+
 function getCurrentAmount(goal: SerializedGoal, summary: NetWorthSummary): number {
   switch (goal.scope) {
     case "NET_WORTH":
       return summary.netWorth;
     case "ASSETS_ONLY":
       return summary.totalAssets;
-    case "CATEGORY": {
-      const matching = summary.accounts.filter((a) => a.category === goal.scopeRefId);
-      return matching.reduce((sum, a) => sum + a.totalValueInBaseCurrency, 0);
-    }
-    case "ACCOUNT": {
-      const account = summary.accounts.find((a) => a.id === goal.scopeRefId);
-      return account?.totalValueInBaseCurrency ?? 0;
-    }
+    case "CATEGORY":
+      return signedTotal(summary.accounts.filter((a) => a.category === goal.scopeRefId));
+    case "ACCOUNT":
+      return signedTotal(summary.accounts.filter((a) => a.id === goal.scopeRefId));
     default:
       return 0;
   }

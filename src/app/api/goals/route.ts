@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { createGoalSchema } from "@/lib/validators";
 import { ok, failure, validationError } from "@/lib/api-responses";
 import { withAuth } from "@/lib/api-handler";
+import { isGoalCategory } from "@/lib/goal-scope";
 
 function invalidateGoalCaches(userId: string) {
   revalidateTag(`goals:${userId}`, { expire: 0 });
@@ -29,10 +30,13 @@ export const POST = withAuth(
       const account = parsed.data.scopeRefId
         ? await prisma.account.findUnique({
             where: { id: parsed.data.scopeRefId, userId },
-            select: { id: true },
+            select: { type: true },
           })
         : null;
-      if (!account) return failure("Invalid account scope", 400);
+      if (account?.type !== "ASSET") return failure("Invalid account scope", 400);
+    }
+    if (parsed.data.scope === "CATEGORY" && !isGoalCategory(parsed.data.scopeRefId)) {
+      return failure("Invalid category scope", 400);
     }
 
     // Append new goals to the bottom so a manually saved order stays intact.

@@ -360,7 +360,12 @@ test("draws losses on the negative side and totals every account", async ({ page
       const { deposit, loss } = await bars("Performance Attribution");
       expect(Math.abs(loss.x + loss.width - deposit.x)).toBeLessThan(1.5);
     }).toPass({ timeout: 10_000 });
-    await expect(page.getByText("2 others", { exact: true })).toBeVisible();
+    // The largest account is on top and the combined row at the bottom.
+    const first = await page.getByText("Account 0", { exact: true }).boundingBox();
+    const tenth = await page.getByText("Account 9", { exact: true }).boundingBox();
+    const others = await page.getByText("2 others", { exact: true }).boundingBox();
+    expect(first!.y).toBeLessThan(tenth!.y);
+    expect(tenth!.y).toBeLessThan(others!.y);
     await expect(page.getByText("+$600,000", { exact: true })).toBeVisible();
   } finally {
     await cleanupAnalysisFixture(fixture);

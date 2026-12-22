@@ -112,11 +112,8 @@ export const AttributionChart = memo(function AttributionChart({ items, baseCurr
       totalCash: items.reduce((s, i) => s + i.cashContribution, 0),
       totalMarket: items.reduce((s, i) => s + i.marketPerformance, 0),
       totalDelta: items.reduce((s, i) => s + i.totalDelta, 0),
-      // Recharts vertical layout renders bottom-to-top, so reverse to put the
-      // largest bar at the top of the chart.
-      chartData: [
-        ...attributionRows(items, (count) => t("attributionOthers", { count })),
-      ].reverse(),
+      // Drawn top to bottom: the largest account first, the combined row last.
+      chartData: attributionRows(items, (count) => t("attributionOthers", { count })),
     }),
     [items, t],
   );
@@ -163,7 +160,9 @@ export const AttributionChart = memo(function AttributionChart({ items, baseCurr
             <div
               role="img"
               aria-label={`${t("attribution")}, ${t("attributionSubtitle")}`}
-              className="min-h-0 flex-1"
+              className="flex-1"
+              // 20px a row, so every account keeps its label on a phone.
+              style={{ minHeight: chartData.length * 20 + 40 }}
             >
               <ChartContainer
                 config={attributionConfig}
@@ -193,6 +192,7 @@ export const AttributionChart = memo(function AttributionChart({ items, baseCurr
                     tick={{ fontSize: 12 }}
                     tickFormatter={truncate}
                     width={150}
+                    interval={0}
                   />
                   <ReferenceLine x={0} stroke="var(--border)" strokeWidth={1.5} />
                   <ChartTooltip

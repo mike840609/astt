@@ -291,7 +291,8 @@ export function QuickAddHolding({
   const body = (
     <>
       {/* ── Form step ── */}
-      {step === "form" && (
+      {/* Stays mounted behind the account step, so going back finds the option as entered. */}
+      <div hidden={step !== "form"}>
         <div className="space-y-4">
           {/* Mode tabs */}
           <Tabs
@@ -481,7 +482,7 @@ export function QuickAddHolding({
             </>
           )}
         </div>
-      )}
+      </div>
 
       {/* ── Account step ── */}
       {step === "account" && (

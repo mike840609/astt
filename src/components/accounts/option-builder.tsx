@@ -22,6 +22,7 @@ import {
   formatOptionLabel,
   formatOptionShort,
   formatStrike,
+  nearestStrike,
   parseOccSymbol,
   tryParseOccSymbol,
   type OptionSide,
@@ -46,6 +47,7 @@ type ChainContract = {
 
 type ChainResponse = {
   underlying: string;
+  underlyingPrice: number | null;
   expirations: string[];
   chains: Record<string, { calls: ChainContract[]; puts: ChainContract[] }>;
 };
@@ -145,6 +147,8 @@ export function OptionBuilder({ loading, onSubmit, onConfigure, onCancel }: Opti
   const [pasteValue, setPasteValue] = useState("");
   const [pasteError, setPasteError] = useState<string | null>(null);
 
+  const pickedStrikeRef = useRef<number | null>(null);
+
   const fetchChain = useCallback(
     async (symbol: string) => {
       setChainLoading(true);
@@ -160,9 +164,9 @@ export function OptionBuilder({ loading, onSubmit, onConfigure, onCancel }: Opti
         const firstLoaded = data.expirations.find((exp) => data.chains[exp]);
         const firstExp = firstLoaded ?? data.expirations[0] ?? "";
         setExpiration(firstExp);
-        const firstChainBlock = firstExp ? data.chains[firstExp] : undefined;
-        const firstStrike = firstChainBlock?.calls[0]?.strike;
-        setStrike(firstStrike !== undefined ? String(firstStrike) : "");
+        // The effect below picks the default strike of the new chain.
+        setStrike("");
+        pickedStrikeRef.current = null;
       } catch {
         setChainError(t("loadChainFailed", { symbol }));
       } finally {
@@ -206,7 +210,8 @@ export function OptionBuilder({ loading, onSubmit, onConfigure, onCancel }: Opti
     strikeRef.current = strike;
   });
 
-  // When expiration or side changes, reset strike if the current one is no longer valid.
+  // When expiration or side changes, a strike that is no longer listed moves to the
+  // closest one: to the strike the user chose, or else to the underlying's price.
   useEffect(() => {
     if (!chain || !expiration) return;
     const block = chain.chains[expiration];
@@ -215,8 +220,15 @@ export function OptionBuilder({ loading, onSubmit, onConfigure, onCancel }: Opti
     if (arr.length === 0) return;
     const stillValid = arr.some((c) => String(c.strike) === strikeRef.current);
     if (!stillValid) {
-      const middle = arr[Math.floor(arr.length / 2)];
-      setStrike(String(middle.strike));
+      const target = pickedStrikeRef.current ?? chain.underlyingPrice;
+      setStrike(
+        String(
+          nearestStrike(
+            arr.map((c) => c.strike),
+            target,
+          ),
+        ),
+      );
     }
   }, [chain, expiration, side]);
 
@@ -253,6 +265,7 @@ export function OptionBuilder({ loading, onSubmit, onConfigure, onCancel }: Opti
       setStrike(String(parsed.strike));
       setChain({
         underlying: parsed.underlying,
+        underlyingPrice: null,
         expirations: [expIso],
         chains: {
           [expIso]: {
@@ -472,7 +485,9 @@ export function OptionBuilder({ loading, onSubmit, onConfigure, onCancel }: Opti
             <Select
               value={strike}
               onValueChange={(v) => {
-                if (v) setStrike(v);
+                if (!v) return;
+                pickedStrikeRef.current = Number(v);
+                setStrike(v);
               }}
             >
               <SelectTrigger id={`${fieldId}-strike`} className="w-full">

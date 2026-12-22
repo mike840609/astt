@@ -14,11 +14,13 @@ type ChainContract = {
 
 type ChainResponse = {
   underlying: string;
+  /** Null when Yahoo has no current price. */
+  underlyingPrice: number | null;
   expirations: string[];
   chains: Record<string, { calls: ChainContract[]; puts: ChainContract[] }>;
 };
 
-const EMPTY: ChainResponse = { underlying: "", expirations: [], chains: {} };
+const EMPTY: ChainResponse = { underlying: "", underlyingPrice: null, expirations: [], chains: {} };
 const TWO_YEARS_MS = 2 * 365 * 24 * 60 * 60 * 1000;
 const SYMBOL_SHAPE = /^[A-Z][A-Z0-9.-]{0,9}$/;
 
@@ -54,6 +56,8 @@ export const GET = withAuth(
       const yf = await getYahooClient();
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const initial: any = await yf.options(symbol);
+      const price = Number(initial.quote?.regularMarketPrice);
+      const underlyingPrice = price > 0 ? price : null;
       const allDates: Date[] = initial.expirationDates ?? [];
 
       // Filter to expirations within 2 years
@@ -95,7 +99,7 @@ export const GET = withAuth(
       }
 
       return ok<ChainResponse>(
-        { underlying: symbol, expirations, chains },
+        { underlying: symbol, underlyingPrice, expirations, chains },
         {
           headers: {
             // Authenticated responses must not be stored by a shared CDN cache.

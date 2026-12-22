@@ -290,6 +290,51 @@ describe("computeGoalsWithProgress estimate basis", () => {
     expect(daysUntil((await project()).projectedDateLinear)).toBeCloseTo(1_253, -1);
   });
 
+  it("starts at the first day with money, not at an empty snapshot before it", async () => {
+    // The daily job also records users who have no accounts yet.
+    const empty = (days: number) => ({ date: daysAgo(days), netWorth: 0, totalAssets: 0 });
+    h.summary = makeSummary(110_000);
+    h.snapshots = [
+      { ...empty(80), breakdown: {} },
+      recorded(79, { bank: 100_000 }),
+      recorded(0, { bank: 110_000 }),
+    ];
+    // 10K in 79 days: 890K to go takes 7,031 days, not 648.
+    const { projectedDateLinear, projectedDateCAGR } = await project();
+    expect(daysUntil(projectedDateLinear)).toBeCloseTo(7_031, -1);
+    expect(projectedDateCAGR).not.toBeNull();
+
+    // Forty days of records, but only five with accounts in them.
+    h.summary = makeSummary(610_000);
+    h.snapshots = [
+      { ...empty(40), breakdown: {} },
+      { ...empty(20), breakdown: {} },
+      recorded(5, { bank: 100_000 }),
+      recorded(4, { bank: 100_000, new: 500_000 }),
+      recorded(0, { bank: 110_000, new: 500_000 }),
+    ];
+    expect(await project()).toMatchObject({
+      projectedDateLinear: null,
+      projectedDateCAGR: null,
+      projectionBlocker: "SHORT_HISTORY",
+    });
+
+    h.snapshots = [
+      { ...empty(40), breakdown: {} },
+      { ...empty(0), breakdown: {} },
+    ];
+    expect((await project()).projectionBlocker).toBe("SHORT_HISTORY");
+  });
+
+  it("keeps older records that have totals but no breakdown", async () => {
+    h.summary = makeSummary(110_000);
+    h.snapshots = [
+      { date: daysAgo(80), netWorth: 100_000, totalAssets: 100_000 },
+      recorded(0, { bank: 110_000 }),
+    ];
+    expect(daysUntil((await project()).projectedDateLinear)).toBeCloseTo(7_120, -1);
+  });
+
   it("ignores an account that was added by mistake and deleted again", async () => {
     h.summary = makeSummary(110_000);
     h.snapshots = [

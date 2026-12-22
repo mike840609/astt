@@ -76,7 +76,11 @@ function projectDate(today: Date, daysFromToday: number): string | null {
 
 async function fetchRecentSnapshots(userId: string, baseCurrency: string): Promise<SnapshotRow[]> {
   const rows = await getNormalizedHistory(userId, baseCurrency);
-  return rows.map((s) => ({
+  // The daily job records users who have no accounts yet. Those leading zeros are
+  // neither history nor a starting point: the first money after them is not growth.
+  const first = rows.findIndex((s) => s.netWorth !== 0 || s.totalAssets !== 0);
+  if (first === -1) return [];
+  return rows.slice(first).map((s) => ({
     date: s.date,
     netWorth: s.netWorth,
     totalAssets: s.totalAssets,

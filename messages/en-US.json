@@ -1735,7 +1735,14 @@
     "title": "Recurring",
     "subtitle": "Scheduled buys and cash, posted automatically on each date",
     "demoPausedTitle": "Automatic recurring execution is paused in the Demo",
-    "demoPausedDescription": "You can still add, edit, and explore recurring rules, but the Demo will not post them automatically."
+    "demoPausedDescription": "You can still add, edit, and explore recurring rules, but the Demo will not post them automatically.",
+    "backfillLegend": "What about past periods?",
+    "backfillPost": "Post {count, plural, one {# entry} other {# entries}} now, {total} in total",
+    "backfillPostCount": "Post {count, plural, one {# entry} other {# entries}} now",
+    "backfillAtTodaysPrice": "All bought at today's price",
+    "backfillNext": "Start with the next period",
+    "backfillNextDate": "Next: {date}",
+    "backfillEnded": "No period is left before the end date, so nothing will be posted"
   },
   "recurringCash": {
     "title": "Recurring",

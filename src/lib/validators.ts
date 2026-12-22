@@ -287,6 +287,8 @@ export const createRecurringCashTransactionSchema = z
     note: cashNoteField,
     startDate: z.iso.date("Must be a valid YYYY-MM-DD date"),
     endDate: z.iso.date("Must be a valid YYYY-MM-DD date").optional().nullable(),
+    // false: start with the next period instead of posting the past ones.
+    backfill: z.boolean().optional(),
   })
   .refine((d) => !d.endDate || d.endDate >= d.startDate, {
     message: "End date must be on or after the start date",
@@ -330,6 +332,8 @@ export const createRecurringInvestmentSchema = z
     note: cashNoteField,
     startDate: z.iso.date("Must be a valid YYYY-MM-DD date"),
     endDate: z.iso.date("Must be a valid YYYY-MM-DD date").optional().nullable(),
+    // false: start with the next period instead of posting the past ones.
+    backfill: z.boolean().optional(),
   })
   .refine((d) => !d.endDate || d.endDate >= d.startDate, {
     message: "End date must be on or after the start date",

@@ -1735,7 +1735,14 @@
     "title": "週期性",
     "subtitle": "於每個排定日期自動買入與入帳",
     "demoPausedTitle": "Demo 已暫停自動執行週期性規則",
-    "demoPausedDescription": "您仍可以編輯週期性規則來探索功能，但暫存 Demo 期間系統不會自動執行它們。"
+    "demoPausedDescription": "您仍可以編輯週期性規則來探索功能，但暫存 Demo 期間系統不會自動執行它們。",
+    "backfillLegend": "過去的期數如何處理？",
+    "backfillPost": "立即補登 {count, number} 筆，共 {total}",
+    "backfillPostCount": "立即補登 {count, number} 筆",
+    "backfillAtTodaysPrice": "全部以今天的價格買入",
+    "backfillNext": "從下一期開始",
+    "backfillNextDate": "下次：{date}",
+    "backfillEnded": "結束日期前沒有下一期，不會入帳"
   },
   "recurringCash": {
     "title": "週期性交易",

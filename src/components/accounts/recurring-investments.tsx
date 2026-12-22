@@ -37,17 +37,20 @@ import { HoldingSearch, type SearchResult } from "./holding-search";
 import type { SerializedRecurringInvestment } from "@/lib/types";
 import { formatRunDate } from "./recurring-utils";
 import { RecurringRowMenu } from "./recurring-row-menu";
+import { currentBackfillPlan, RecurringBackfill } from "./recurring-backfill";
 
 type Rule = SerializedRecurringInvestment;
 
 export function RecurringInvestments({
   accountId,
   currency,
+  isDemo = false,
   refreshTrigger,
   onChange,
 }: {
   accountId: string;
   currency: string;
+  isDemo?: boolean;
   refreshTrigger?: number;
   onChange?: () => void;
 }) {
@@ -69,6 +72,12 @@ export function RecurringInvestments({
   const [startDate, setStartDate] = useState(localToday());
   const [endDate, setEndDate] = useState("");
   const [note, setNote] = useState("");
+  const [backfill, setBackfill] = useState(false);
+  // Only creating a rule posts past periods, and the Demo never posts.
+  const plan =
+    editing || isDemo || !dialogOpen
+      ? null
+      : currentBackfillPlan({ startDate, endDate, frequency });
 
   const load = useCallback(async () => {
     try {
@@ -99,6 +108,7 @@ export function RecurringInvestments({
     setStartDate(localToday());
     setEndDate("");
     setNote("");
+    setBackfill(false);
   }
 
   function openAdd() {
@@ -177,6 +187,7 @@ export function RecurringInvestments({
             startDate,
             endDate: endDate || null,
             note: note || null,
+            ...(plan ? { backfill } : {}),
           }),
         });
       }
@@ -312,6 +323,16 @@ export function RecurringInvestments({
           />
         </div>
       </div>
+      {plan && (
+        <RecurringBackfill
+          plan={plan}
+          amount={amount}
+          currency={currency}
+          atTodaysPrice
+          value={backfill}
+          onChange={setBackfill}
+        />
+      )}
       <div className="space-y-2">
         <Label htmlFor="ri-note">{t("labelNote")}</Label>
         <Input

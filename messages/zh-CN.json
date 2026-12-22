@@ -1735,7 +1735,14 @@
     "title": "周期性",
     "subtitle": "在设定日期自动买入、入账",
     "demoPausedTitle": "演示版已暂停自动执行周期性规则",
-    "demoPausedDescription": "你依然可以编辑周期性规则体验功能，但临时演示会话期间不会自动执行。"
+    "demoPausedDescription": "你依然可以编辑周期性规则体验功能，但临时演示会话期间不会自动执行。",
+    "backfillLegend": "过去的期数如何处理？",
+    "backfillPost": "立即补录 {count, number} 笔，共 {total}",
+    "backfillPostCount": "立即补录 {count, number} 笔",
+    "backfillAtTodaysPrice": "全部按今天的价格买入",
+    "backfillNext": "从下一期开始",
+    "backfillNextDate": "下次执行：{date}",
+    "backfillEnded": "结束日期前没有下一期，不会入账"
   },
   "recurringCash": {
     "title": "周期性资金",

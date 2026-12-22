@@ -19,15 +19,13 @@ import { DashboardActions } from "@/components/dashboard/dashboard-actions";
 import {
   getCachedNetWorthSummary,
   fetchUserAccountsWithHoldings,
-  baselineIncludingNewAccounts,
-  newAccountValues,
+  heroBaseline,
 } from "@/lib/services/net-worth-service";
 import { getAllExchangeRates, resolveRate } from "@/lib/services/exchange-rate-service";
 import { getOrCreateSettings } from "@/lib/services/settings-service";
 import {
   getFullNormalizedHistory,
   getLatestSnapshotBaseline,
-  getRecordedAccounts,
 } from "@/lib/services/history-service";
 import { HistoryHeatmap } from "@/components/history/history-heatmap";
 import { ActiveDayBoundary } from "@/components/history/active-day-context";
@@ -59,7 +57,7 @@ import { getCachedTrackedStocks } from "@/lib/services/stock-watch-service";
 import { countActiveAccounts } from "@/lib/services/account-service";
 import type { GoalWithProgress } from "@/lib/types";
 
-/** Shared by the hero and the actions bar within one render. */
+/** Shared by the hero, the period changes and the actions bar within one render. */
 const fetchPreviousSnapshot = cache(getLatestSnapshotBaseline);
 
 /* ---------- Streaming section components ---------- */
@@ -107,20 +105,15 @@ async function NetWorthSection({
     ? resolveRate(await getAllExchangeRates(), baseCurrency, secondaryCurrency)
     : undefined;
 
-  // Null: the snapshot's currency has no exchange rate, so there is no change to show.
-  const snapshotValue = previousSnapshot?.netWorth ?? undefined;
-  const previousNetWorth =
-    previousSnapshot && snapshotValue !== undefined
-      ? baselineIncludingNewAccounts(snapshotValue, previousSnapshot.accountIds, summary.accounts)
-      : undefined;
+  const baseline = heroBaseline(previousSnapshot, summary.accounts);
 
   return (
     <NetWorthCard
       summary={summary}
-      previousNetWorth={previousNetWorth}
-      snapshotValue={snapshotValue}
+      previousNetWorth={baseline?.netWorth}
+      snapshotValue={previousSnapshot?.netWorth ?? undefined}
       snapshotCreatedAt={previousSnapshot?.createdAt}
-      previousSnapshotDate={previousNetWorth !== undefined ? previousSnapshot?.date : undefined}
+      previousSnapshotDate={baseline?.date}
       secondaryCurrency={secondaryCurrency}
       secondaryRate={secondaryRate}
     />
@@ -210,19 +203,14 @@ async function TrendSection({
   baseCurrency: string;
   mobile: boolean;
 }) {
-  const [history, summary, t, recorded] = await Promise.all([
+  const [history, summary, t] = await Promise.all([
     getFullNormalizedHistory(userId, baseCurrency),
     getCachedNetWorthSummary(userId, baseCurrency),
     getTranslations("dashboard"),
-    getRecordedAccounts(userId, baseCurrency),
   ]);
 
-  const snapshots = dashboardHistory(
-    history,
-    new Date(),
-    newAccountValues(recorded, summary.accounts),
-  );
-  // Same live balance the hero and period changes use, so every "since" agrees.
+  const snapshots = dashboardHistory(history, new Date());
+  // Same live balance the hero and period changes use.
   const live = {
     netWorth: summary.netWorth,
     totalAssets: summary.totalAssets,
@@ -259,20 +247,15 @@ async function TrendSection({
 }
 
 async function ChangesSection({ userId, baseCurrency }: { userId: string; baseCurrency: string }) {
-  const [history, summary, recorded] = await Promise.all([
+  const [history, summary, latest] = await Promise.all([
     getFullNormalizedHistory(userId, baseCurrency),
     getCachedNetWorthSummary(userId, baseCurrency),
-    getRecordedAccounts(userId, baseCurrency),
+    fetchPreviousSnapshot(userId, baseCurrency),
   ]);
-  // Same rule as the hero: an account added since a snapshot is not a gain.
-  const added = newAccountValues(recorded, summary.accounts);
-  const baselines = history.map(({ date, netWorth }) => ({
-    date,
-    netWorth: netWorth + added(date),
-  }));
+  const hero = heroBaseline(latest, summary.accounts);
   return (
     <PeriodChangesCard
-      rows={periodChanges(baselines, summary.netWorth, new Date())}
+      rows={periodChanges(history, summary.netWorth, new Date(), hero)}
       baseCurrency={baseCurrency}
     />
   );

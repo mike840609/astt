@@ -242,21 +242,13 @@ export async function getFullNormalizedHistory(
   if (options?.from || options?.to) {
     return fetchFullHistoryRange(userId, targetBaseCurrency, options);
   }
-  return (await fetchFullHistoryCached(userId, targetBaseCurrency)).snapshots;
-}
-
-/** Which snapshots each account is in, from the same cached read as the full history. */
-export async function getRecordedAccounts(
-  userId: string,
-  targetBaseCurrency: string,
-): Promise<RecordedAccounts> {
-  return (await fetchFullHistoryCached(userId, targetBaseCurrency)).recorded;
+  return fetchFullHistoryCached(userId, targetBaseCurrency);
 }
 
 async function fetchFullHistoryCached(
   userId: string,
   targetBaseCurrency: string,
-): Promise<{ snapshots: NormalizedSnapshot[]; recorded: RecordedAccounts }> {
+): Promise<NormalizedSnapshot[]> {
   "use cache";
   cacheTag("snapshots");
   cacheTag("net-worth");
@@ -279,17 +271,7 @@ async function fetchFullHistoryCached(
     getAllExchangeRates(),
   ]);
 
-  const snapshots = normalizeSnapshots(snapshotsRaw, allRatesMap, targetBaseCurrency, accountsRaw);
-  return {
-    snapshots,
-    recorded: recordedAccounts(
-      snapshotsRaw,
-      snapshots,
-      allRatesMap,
-      targetBaseCurrency,
-      accountsRaw,
-    ),
-  };
+  return normalizeSnapshots(snapshotsRaw, allRatesMap, targetBaseCurrency, accountsRaw);
 }
 
 async function fetchFullHistoryRange(
@@ -419,10 +401,10 @@ async function fetchLatestSnapshotCandidates(
 
 /**
  * Baseline for the dashboard hero: the latest snapshot revalued exactly like
- * the full history, so the hero agrees with the period changes and the trend
- * chart. On the LCP path, so it reads one or two rows and carries only the ids
- * of the snapshot's accounts. `netWorth` is null when the snapshot's currency
- * has no exchange rate.
+ * the full history, so the hero agrees with the period changes and the charts.
+ * On the LCP path, so it reads one or two rows and carries only the ids of the
+ * snapshot's accounts. `netWorth` is null when the snapshot's currency has no
+ * exchange rate.
  */
 export async function getLatestSnapshotBaseline(userId: string, targetBaseCurrency: string) {
   "use cache";
@@ -445,71 +427,16 @@ export async function getLatestSnapshotBaseline(userId: string, targetBaseCurren
   if (!latest) return null;
   const row = rows.find(({ id }) => id === latest.id)!;
   const known = resolveRate(allRatesMap, row.baseCurrency, targetBaseCurrency) !== undefined;
-  const entries = breakdownEntries(row.breakdown);
+  const { breakdown } = row;
   return {
     date: latest.date,
     createdAt: latest.createdAt,
     netWorth: known ? latest.netWorth : null,
-    accountIds: entries && entries.map(([id]) => id),
+    accountIds:
+      breakdown && typeof breakdown === "object" && !Array.isArray(breakdown)
+        ? Object.keys(breakdown)
+        : null,
   };
-}
-
-function breakdownEntries(breakdown: unknown): [string, unknown][] | null {
-  return breakdown && typeof breakdown === "object" && !Array.isArray(breakdown)
-    ? Object.entries(breakdown)
-    : null;
-}
-
-/** Consecutive snapshots an account is in, and its net-worth signed value in the first. */
-interface RecordedSpan {
-  from: string;
-  to: string;
-  /** null when the entry is unreadable. */
-  value: number | null;
-}
-
-export interface RecordedAccounts {
-  accounts: Record<string, RecordedSpan[]>;
-  /** Dates of snapshots that do not say which accounts they include. */
-  withoutBreakdown: string[];
-}
-
-/** Compact stand-in for the breakdowns, which are too large to cache for every snapshot. */
-function recordedAccounts(
-  rows: SnapshotRow[],
-  normalized: NormalizedSnapshot[],
-  allRatesMap: Map<string, number>,
-  targetBaseCurrency: string,
-  accounts: SnapshotAccountMeta[],
-): RecordedAccounts {
-  const rowById = new Map(rows.map((row) => [row.id, row]));
-  const liabilities = new Set(accounts.filter((a) => a.type === "LIABILITY").map((a) => a.id));
-  const spans = new Map<string, RecordedSpan[]>();
-  const withoutBreakdown: string[] = [];
-  let previous: string | undefined;
-
-  for (const { id, date } of normalized) {
-    const entries = breakdownEntries(rowById.get(id)?.breakdown);
-    if (!entries) {
-      withoutBreakdown.push(date);
-      continue;
-    }
-    for (const [accountId, rawEntry] of entries) {
-      const list = spans.get(accountId) ?? [];
-      const last = list.at(-1);
-      if (last && last.to === previous) {
-        last.to = date;
-        continue;
-      }
-      const { value, currency } = (rawEntry ?? {}) as { value?: unknown; currency?: unknown };
-      const rate = resolveRate(allRatesMap, String(currency), targetBaseCurrency) ?? 1;
-      const amount = Number(value ?? NaN) * rate * (liabilities.has(accountId) ? -1 : 1);
-      list.push({ from: date, to: date, value: Number.isFinite(amount) ? amount : null });
-      spans.set(accountId, list);
-    }
-    previous = date;
-  }
-  return { accounts: Object.fromEntries(spans), withoutBreakdown };
 }
 
 // ---------------------------------------------------------------------------

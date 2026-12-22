@@ -5,7 +5,6 @@ import { prisma } from "@/lib/prisma";
 import { getAllExchangeRates, getFreshExchangeRates, resolveRate } from "./exchange-rate-service";
 import { serializeAccount, serializeHolding, serializeAccountWithHoldings } from "@/lib/types";
 import { log } from "@/lib/logger";
-import type { RecordedAccounts } from "./history-service";
 import type {
   AccountWithValue,
   NetWorthSummary,
@@ -401,29 +400,16 @@ export function baselineIncludingNewAccounts(
 }
 
 /**
- * The same rule for every older baseline: what the accounts a snapshot does not
- * include add to it. An account counts with its value when first recorded after
- * that snapshot, so opening it is no gain but later deposits and returns are. One
- * no later snapshot includes counts with its current value, which for the latest
- * snapshot is exactly `baselineIncludingNewAccounts`.
+ * What the hero compares the live net worth with: the latest snapshot plus the
+ * accounts added since. Null without a snapshot, or without a rate for its currency.
  */
-export function newAccountValues(
-  recorded: RecordedAccounts,
-  accounts: Pick<AccountWithValue, "id" | "type" | "totalValueInBaseCurrency">[],
-): (snapshotDate: string) => number {
-  const unknown = new Set(recorded.withoutBreakdown);
-  return (date) => {
-    if (unknown.has(date)) return 0;
-    let added = 0;
-    for (const a of accounts) {
-      // Spans are in date order: the first that ends on or after `date` is the
-      // one that includes it or, failing that, the account's next appearance.
-      const span = recorded.accounts[a.id]?.find(({ to }) => to >= date);
-      if (span && span.from <= date) continue;
-      const current =
-        a.type === "LIABILITY" ? -a.totalValueInBaseCurrency : a.totalValueInBaseCurrency;
-      added += span?.value ?? current;
-    }
-    return added;
+export function heroBaseline(
+  snapshot: { date: string; netWorth: number | null; accountIds: string[] | null } | null,
+  accounts: Parameters<typeof baselineIncludingNewAccounts>[2],
+): { date: string; netWorth: number } | null {
+  if (!snapshot || snapshot.netWorth === null) return null;
+  return {
+    date: snapshot.date,
+    netWorth: baselineIncludingNewAccounts(snapshot.netWorth, snapshot.accountIds, accounts),
   };
 }

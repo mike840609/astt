@@ -35,7 +35,6 @@ import {
   DEFAULT_TREND_RANGE,
   TREND_RANGES,
   TREND_RANGE_LABELS,
-  comparableNetWorth,
   findChartPoint,
   rangeCutoff,
   trendChartData,
@@ -48,8 +47,6 @@ type SnapshotData = {
   netWorth: number;
   totalAssets: number;
   totalLiabilities: number;
-  /** Dashboard only: first recorded value of accounts added after this snapshot. */
-  newAccounts?: number;
   label?: string | null;
   note?: string | null;
 };
@@ -272,7 +269,7 @@ export function TrendChart({
   );
   // Privacy mode keeps the (blurred, empty) chart: the notice would reveal a zero opening balance.
   const pctUnavailable =
-    !privacyMode && isPercentMode && series.length > 0 && comparableNetWorth(series[0]) === 0;
+    !privacyMode && isPercentMode && series.length > 0 && series[0].netWorth === 0;
   const strokeId = `trend-stroke-${useId().replace(/[^\w-]/g, "")}`;
   // Category points are evenly spaced, so the last segment starts at (n-2)/(n-1).
   const solidUntil = hasLive ? (chartData.length - 2) / (chartData.length - 1) : 1;
@@ -405,10 +402,6 @@ export function TrendChart({
                 </>
               )}
             </div>
-          )}
-          {/* The line steps up where an account was added; the change above does not count that. */}
-          {periodChange && filtered[0].newAccounts !== undefined && (
-            <p className="text-xs text-muted-foreground">{t("excludesNewAccounts")}</p>
           )}
         </div>
         {!hideRangeFilter && (

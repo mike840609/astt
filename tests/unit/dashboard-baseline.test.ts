@@ -1,9 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 /**
- * The hero, the period-changes card and the trend chart each state a change
- * "since" a snapshot. For the same snapshot they must state the same amount,
- * also after exchange rates moved and after accounts were added.
+ * The hero and the period-changes card must state the same change since the
+ * same snapshot, also after exchange rates moved and after accounts were added.
+ * Older periods and the trend chart compare recorded net worth, as History does:
+ * a transfer into a new account must not look like a loss there.
  */
 type Entry = { value: number; currency: string };
 type Row = {
@@ -51,14 +52,12 @@ vi.mock("@/lib/services/exchange-rate-service", async (importActual) => ({
   getAllExchangeRates: vi.fn(async () => h.rates),
 }));
 
-const { getFullNormalizedHistory, getLatestSnapshotBaseline, getRecordedAccounts } =
+const { getFullNormalizedHistory, getLatestSnapshotBaseline } =
   await import("@/lib/services/history-service");
-const { baselineIncludingNewAccounts, newAccountValues } =
-  await import("@/lib/services/net-worth-service");
+const { heroBaseline } = await import("@/lib/services/net-worth-service");
 const { periodChanges } = await import("@/components/dashboard/period-changes");
 const { dashboardHistory } = await import("@/components/dashboard/dashboard-history");
-const { trendChartData, trendPeriodChange } =
-  await import("@/components/dashboard/trend-chart-utils");
+const { trendPeriodChange } = await import("@/components/dashboard/trend-chart-utils");
 
 // Tuesday 2026-12-22, noon in Taipei. The week row's baseline is Sunday 12/20.
 const now = new Date("2026-12-22T04:00:00Z");
@@ -83,53 +82,36 @@ function snapshot(date: string, breakdown: Row["breakdown"], over: Partial<Row> 
 const signed = (a: Live) =>
   a.type === "LIABILITY" ? -a.totalValueInBaseCurrency : a.totalValueInBaseCurrency;
 
-/** What each dashboard card states for the current fixtures and live accounts. */
+/** What each dashboard card, and the History chart, states for the current fixtures. */
 async function cards(base: string, live: Live[]) {
   const netWorth = live.reduce((sum, a) => sum + signed(a), 0);
   const latest = await getLatestSnapshotBaseline("u1", base);
   const history = await getFullNormalizedHistory("u1", base);
-  const added = newAccountValues(await getRecordedAccounts("u1", base), live);
-  const rows = periodChanges(
-    history.map((s) => ({ date: s.date, netWorth: s.netWorth + added(s.date) })),
-    netWorth,
-    now,
-  );
-  const series = dashboardHistory(history, now, added);
+  const hero = heroBaseline(latest, live);
+  const rows = periodChanges(history, netWorth, now, hero);
+  const badge = (series: { date: string; netWorth: number }[], date: string) =>
+    trendPeriodChange(
+      series.filter((s) => s.date >= date),
+      netWorth,
+      today,
+    );
   return {
-    hero:
-      latest?.netWorth == null
-        ? null
-        : {
-            date: latest.date,
-            amount:
-              netWorth - baselineIncludingNewAccounts(latest.netWorth, latest.accountIds, live),
-          },
+    hero: hero && { date: hero.date, amount: netWorth - hero.netWorth },
     row: (date: string) => rows.find((r) => r.date === date),
-    badge: (date: string) =>
-      trendPeriodChange(
-        series.filter((s) => s.date >= date),
-        netWorth,
-        today,
-      ),
-    lastPercent: (date: string) =>
-      trendChartData(
-        [...series.filter((s) => s.date >= date), { date: "live", netWorth }],
-        true,
-        true,
-        true,
-      ).at(-1)?.netWorthPct,
+    badge: (date: string) => badge(dashboardHistory(history, now), date),
+    // The History page hands the chart the same snapshots, without a projection.
+    historyBadge: (date: string) => badge(history, date),
   };
 }
 
-/** Hero, period row and chart badge agree for the snapshot the hero uses. */
-async function expectAgreement(base: string, live: Live[], amount: number) {
+/** Hero and period row agree for the snapshot the hero uses; the charts add new accounts. */
+async function expectAgreement(base: string, live: Live[], amount: number, newAccounts = 0) {
   const c = await cards(base, live);
   const { date } = c.hero!;
   expect(c.hero!.amount).toBeCloseTo(amount, 2);
   expect(c.row(date)?.amount).toBeCloseTo(amount, 2);
-  expect(c.badge(date)?.delta).toBeCloseTo(amount, 2);
-  const percent = c.row(date)?.percent;
-  expect(c.lastPercent(date)).toBeCloseTo(percent!, 6);
+  expect(c.badge(date)?.delta).toBeCloseTo(amount + newAccounts, 2);
+  expect(c.historyBadge(date)).toEqual(c.badge(date));
 }
 
 beforeEach(() => {
@@ -212,74 +194,45 @@ describe("accounts added after the snapshot", () => {
   const usd = (value: number) => ({ value, currency: "USD" });
   const bank: Live = { id: "bank", type: "ASSET", totalValueInBaseCurrency: 1_100 };
 
-  it("are not a gain or a loss on any card", async () => {
-    h.rows = [snapshot("2026-12-20", { bank: usd(1_000) }, { netWorth: 1_000 })];
-    await expectAgreement(
-      "USD",
-      [
-        bank,
-        { id: "broker", type: "ASSET", totalValueInBaseCurrency: 5_000 },
-        { id: "card", type: "LIABILITY", totalValueInBaseCurrency: 300 },
-      ],
-      100,
-    );
-  });
-
-  it("count only their first recorded value for older snapshots, so later deposits show", async () => {
+  it("are not a gain or a loss in the hero and the row with the same baseline", async () => {
     h.rows = [
-      snapshot("2026-11-30", { bank: usd(1_000) }, { netWorth: 1_000 }),
-      // Opened on 12/10 with 5,000 and a 300 debt; the account has grown to 5,700 since.
-      snapshot(
-        "2026-12-11",
-        { bank: usd(1_000), broker: usd(5_000), card: usd(300) },
-        { netWorth: 5_700 },
-      ),
-      snapshot(
-        "2026-12-20",
-        { bank: usd(1_050), broker: usd(5_600), card: usd(300) },
-        { netWorth: 6_350 },
-      ),
+      snapshot("2026-11-30", { bank: usd(900) }, { netWorth: 900 }),
+      snapshot("2026-12-20", { bank: usd(1_000) }, { netWorth: 1_000 }),
     ];
     const live: Live[] = [
       bank,
-      { id: "broker", type: "ASSET", totalValueInBaseCurrency: 5_700 },
+      { id: "broker", type: "ASSET", totalValueInBaseCurrency: 5_000 },
       { id: "card", type: "LIABILITY", totalValueInBaseCurrency: 300 },
     ];
-    await expectAgreement("USD", live, 150);
+    await expectAgreement("USD", live, 100, 4_700);
+    // The month row has another baseline, so it is the plain difference, like History.
     const c = await cards("USD", live);
-    // Month: bank +100, broker 5,000 -> 5,700.
-    expect(c.row("2026-11-30")?.amount).toBe(800);
-    expect(c.badge("2026-11-30")?.delta).toBe(800);
-    expect(c.lastPercent("2026-11-30")).toBeCloseTo(c.row("2026-11-30")!.percent!, 6);
+    expect(c.row("2026-11-30")?.amount).toBe(4_900);
+    expect(c.badge("2026-11-30")?.delta).toBe(4_900);
   });
 
-  it("ignores accounts that are no longer in the live total", async () => {
+  it("do not turn a transfer into a loss in older periods", async () => {
+    // 500,000 moved from the bank into a broker account opened in December.
     h.rows = [
-      snapshot("2026-11-30", { bank: usd(1_000) }, { netWorth: 1_000 }),
-      snapshot("2026-12-11", { bank: usd(1_000), broker: usd(5_000) }, { netWorth: 6_000 }),
-      snapshot("2026-12-20", { bank: usd(1_000) }, { netWorth: 1_000 }),
+      snapshot("2025-12-20", { bank: usd(800_000) }, { netWorth: 800_000 }),
+      snapshot("2026-11-30", { bank: usd(800_000) }, { netWorth: 800_000 }),
+      snapshot("2026-12-20", { bank: usd(300_000), broker: usd(500_000) }, { netWorth: 800_000 }),
     ];
-    const c = await cards("USD", [bank]);
-    expect(c.row("2026-11-30")?.amount).toBe(100);
+    const live: Live[] = [
+      { id: "bank", type: "ASSET", totalValueInBaseCurrency: 300_000 },
+      { id: "broker", type: "ASSET", totalValueInBaseCurrency: 500_000 },
+    ];
+    await expectAgreement("USD", live, 0);
+    const c = await cards("USD", live);
+    for (const date of ["2025-12-20", "2026-11-30"]) {
+      expect(c.row(date)).toMatchObject({ amount: 0, percent: 0 });
+      expect(c.badge(date)).toEqual({ delta: 0, pct: 0 });
+    }
   });
 
-  it("treats an account missing from the latest snapshot as added, even if an older one had it", async () => {
-    h.rows = [
-      snapshot("2026-11-30", { bank: usd(1_000), broker: usd(5_000) }, { netWorth: 6_000 }),
-      snapshot("2026-12-20", { bank: usd(1_000) }, { netWorth: 1_000 }),
-    ];
-    const live: Live[] = [bank, { id: "broker", type: "ASSET", totalValueInBaseCurrency: 5_200 }];
-    await expectAgreement("USD", live, 100);
-    expect((await cards("USD", live)).row("2026-11-30")?.amount).toBe(300);
-  });
-
-  it("leaves a snapshot without a breakdown as stored on every card", async () => {
-    h.rows = [
-      snapshot("2026-11-30", null, { netWorth: 900 }),
-      snapshot("2026-12-20", null, { netWorth: 1_000 }),
-    ];
+  it("leave a snapshot without a breakdown as stored", async () => {
+    h.rows = [snapshot("2026-12-20", null, { netWorth: 1_000 })];
     const live: Live[] = [bank, { id: "broker", type: "ASSET", totalValueInBaseCurrency: 50 }];
     await expectAgreement("USD", live, 150);
-    expect((await cards("USD", live)).row("2026-11-30")?.amount).toBe(250);
   });
 });

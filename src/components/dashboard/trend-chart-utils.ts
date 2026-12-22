@@ -51,34 +51,22 @@ export function trendWindow<T extends { date: string }>(
   return snapshots.slice(withOpening ? Math.max(0, from - 1) : from);
 }
 
-type TrendValue = { netWorth: number; newAccounts?: number };
-
-/**
- * What a point is worth in a comparison: accounts added after it join in with
- * their first recorded value, as in the hero and periodChanges (dashboard only).
- */
-export function comparableNetWorth(point: TrendValue): number {
-  return point.netWorth + (point.newAccounts ?? 0);
-}
-
 /**
  * Chart points: percent change from the first point when `percent` (with
  * `cents`, the same rounded change as the badge and periodChanges), and the
  * dashed last-snapshot -> live segment when `hasLive`. A zero opening balance
  * has no percent change, so no point gets one (callers show a notice instead).
  */
-export function trendChartData<T extends TrendValue>(
+export function trendChartData<T extends { netWorth: number }>(
   series: readonly T[],
   percent: boolean,
   hasLive: boolean,
   cents = false,
 ): (T & { netWorthPct?: number; liveSegment?: number })[] {
-  const base = series[0] && comparableNetWorth(series[0]);
+  const base = series[0]?.netWorth;
   const pct = percent && base !== undefined && base !== 0;
   return series.map((point, i) => {
-    const netWorthPct = pct
-      ? netWorthChange(base, comparableNetWorth(point), cents).pct!
-      : undefined;
+    const netWorthPct = pct ? netWorthChange(base, point.netWorth, cents).pct! : undefined;
     const value = percent ? netWorthPct : point.netWorth;
     return {
       ...point,
@@ -139,7 +127,7 @@ function netWorthChange(
  * opening snapshot from today or later is no prior balance, as in periodChanges.
  */
 export function trendPeriodChange(
-  series: readonly (TrendValue & { date: string })[],
+  series: readonly { date: string; netWorth: number }[],
   liveNetWorth?: number,
   today?: string,
 ): { delta: number; pct: number | null } | null {
@@ -147,6 +135,6 @@ export function trendPeriodChange(
   if (!opening) return null;
   if (today !== undefined && opening.date >= today) return null;
   if (liveNetWorth === undefined && series.length < 2) return null;
-  const end = liveNetWorth ?? comparableNetWorth(series[series.length - 1]);
-  return netWorthChange(comparableNetWorth(opening), end, today !== undefined);
+  const end = liveNetWorth ?? series[series.length - 1].netWorth;
+  return netWorthChange(opening.netWorth, end, today !== undefined);
 }

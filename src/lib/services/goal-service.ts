@@ -4,7 +4,8 @@ import { cacheLife, cacheTag } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { getCachedNetWorthSummary } from "./net-worth-service";
 import { getAllExchangeRates, resolveRate } from "./exchange-rate-service";
-import { getNormalizedHistory } from "./history-service";
+import { getNormalizedHistory, getRawHistoryWithBreakdown } from "./history-service";
+import type { RawHistoryData } from "./history-service";
 import { serializeGoal } from "@/lib/types";
 import type { GoalWithProgress, NetWorthSummary, SerializedGoal } from "@/lib/types";
 
@@ -43,7 +44,13 @@ function getCurrentAmount(goal: SerializedGoal, summary: NetWorthSummary): numbe
   }
 }
 
-type SnapshotRow = { date: string; netWorth: number; totalAssets: number };
+type Totals = { netWorth: number; totalAssets: number };
+type SnapshotRow = Totals & { date: string };
+
+// Calendar days, first and last included, that the records must span before
+// their pace is worth extending years ahead.
+const MIN_PROJECTION_DAYS = 30;
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 // Cap ETA projections at ~100 years. A near-flat trend against a large
 // remaining gap can make `daysToGoal` astronomically large — well beyond the
@@ -76,30 +83,89 @@ async function fetchRecentSnapshots(userId: string, baseCurrency: string): Promi
   }));
 }
 
+/**
+ * How much of a total's movement came from accounts that were first recorded
+ * inside the window (minus those removed again). That is money the user started
+ * to track, not growth. Each step is capped at what the total really moved, so
+ * moving money from an existing account into a new one changes nothing.
+ */
+function openingValues(
+  { snapshots, accounts }: RawHistoryData,
+  totals: SnapshotRow[],
+  key: keyof Totals,
+): number {
+  const recorded = snapshots.filter((s) => Object.keys(s.accountValues).length > 0);
+  const totalOn = new Map(totals.map((row) => [row.date, row[key]]));
+  const debtSign = key === "netWorth" ? -1 : 0;
+  const sign = new Map(accounts.map((a) => [a.id, a.type === "LIABILITY" ? debtSign : 1]));
+
+  let opened = 0;
+  for (let i = 1; i < recorded.length; i++) {
+    const before = recorded[i - 1].accountValues;
+    const after = recorded[i].accountValues;
+    let moved = 0;
+    for (const id of new Set([...Object.keys(before), ...Object.keys(after)])) {
+      if (id in recorded[0].accountValues || id in before === id in after) continue;
+      moved += (sign.get(id) ?? 1) * (id in after ? after[id] : -before[id]);
+    }
+    const step = (totalOn.get(recorded[i].date) ?? 0) - (totalOn.get(recorded[i - 1].date) ?? 0);
+    opened += Math.min(Math.max(step, Math.min(0, moved)), Math.max(0, moved));
+  }
+  return opened;
+}
+
+async function fetchOpeningValues(
+  userId: string,
+  baseCurrency: string,
+  from: string,
+): Promise<Totals> {
+  "use cache";
+  cacheTag("snapshots");
+  cacheTag("net-worth");
+  cacheTag(`history:${userId}`);
+  cacheTag("accounts");
+  cacheTag(`accounts:${userId}`);
+  cacheTag("exchange-rates");
+  cacheLife("hours");
+  const [raw, totals] = await Promise.all([
+    getRawHistoryWithBreakdown(userId, baseCurrency, new Date(from)),
+    fetchRecentSnapshots(userId, baseCurrency),
+  ]);
+  return {
+    netWorth: openingValues(raw, totals, "netWorth"),
+    totalAssets: openingValues(raw, totals, "totalAssets"),
+  };
+}
+
+type Projection = Pick<
+  GoalWithProgress,
+  "projectedDateLinear" | "projectedDateCAGR" | "projectionBlocker"
+>;
+
 function computeProjection(
   goal: SerializedGoal,
   currentAmount: number,
   targetAmountInBase: number,
   snapshots: SnapshotRow[],
-): { linear: string | null; cagr: string | null } {
-  if (goal.scope !== "NET_WORTH" && goal.scope !== "ASSETS_ONLY") {
-    return { linear: null, cagr: null };
-  }
-  if (currentAmount >= targetAmountInBase || snapshots.length < 2) {
-    return { linear: null, cagr: null };
-  }
+  openings: Totals,
+): Projection {
+  const none = (projectionBlocker: Projection["projectionBlocker"]) => ({
+    projectedDateLinear: null,
+    projectedDateCAGR: null,
+    projectionBlocker,
+  });
+  if (goal.scope !== "NET_WORTH" && goal.scope !== "ASSETS_ONLY") return none(null);
+  if (currentAmount >= targetAmountInBase) return none(null);
 
   const first = snapshots[0];
-  const last = snapshots[snapshots.length - 1];
-  const firstValue = goal.scope === "NET_WORTH" ? first.netWorth : first.totalAssets;
-  const lastValue = goal.scope === "NET_WORTH" ? last.netWorth : last.totalAssets;
+  const last = snapshots.at(-1);
+  const daysDiff = last ? (Date.parse(last.date) - Date.parse(first.date)) / DAY_MS : 0;
+  if (!last || daysDiff + 1 < MIN_PROJECTION_DAYS) return none("SHORT_HISTORY");
 
-  if (firstValue === lastValue) return { linear: null, cagr: null };
-
-  const daysDiff = Math.max(
-    1,
-    (Date.parse(last.date) - Date.parse(first.date)) / (1000 * 60 * 60 * 24),
-  );
+  const key = goal.scope === "NET_WORTH" ? "netWorth" : "totalAssets";
+  // Added accounts belong to the starting value as if they had been there all along.
+  const firstValue = first[key] + openings[key];
+  const lastValue = last[key];
 
   let linearDate: string | null = null;
   let cagrDate: string | null = null;
@@ -120,7 +186,8 @@ function computeProjection(
     }
   }
 
-  return { linear: linearDate, cagr: cagrDate };
+  if (!linearDate && !cagrDate) return none("NO_PACE");
+  return { projectedDateLinear: linearDate, projectedDateCAGR: cagrDate, projectionBlocker: null };
 }
 
 export async function computeGoalsWithProgress(
@@ -133,6 +200,9 @@ export async function computeGoalsWithProgress(
     getAllExchangeRates(),
     fetchRecentSnapshots(userId, baseCurrency),
   ]);
+  const openings = snapshots.length
+    ? await fetchOpeningValues(userId, baseCurrency, snapshots[0].date)
+    : { netWorth: 0, totalAssets: 0 };
 
   return goals.map((goal) => {
     const currentAmount = getCurrentAmount(goal, summary);
@@ -141,15 +211,12 @@ export async function computeGoalsWithProgress(
     const progressPercent =
       targetAmountInBase > 0 ? Math.min(100, (currentAmount / targetAmountInBase) * 100) : 0;
     const isCompleted = progressPercent >= 100;
-    const { linear, cagr } = computeProjection(goal, currentAmount, targetAmountInBase, snapshots);
-
     return {
       goal,
       currentAmount,
       targetAmountInBase,
       progressPercent,
-      projectedDateLinear: linear,
-      projectedDateCAGR: cagr,
+      ...computeProjection(goal, currentAmount, targetAmountInBase, snapshots, openings),
       isCompleted,
     };
   });

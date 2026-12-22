@@ -49,6 +49,7 @@ export function GoalCard({ data, baseCurrency, accounts, defaultCurrency }: Goal
     progressPercent,
     projectedDateLinear,
     projectedDateCAGR,
+    projectionBlocker,
     isCompleted,
   } = data;
   const t = useTranslations("goals");
@@ -209,6 +210,15 @@ export function GoalCard({ data, baseCurrency, accounts, defaultCurrency }: Goal
             )}
             {!isCompleted && cagrLabel && cagrLabel !== linearLabel && (
               <span>{t("projectedCAGR", { date: cagrLabel })}</span>
+            )}
+            {projectionBlocker && (
+              <span>
+                {t(
+                  projectionBlocker === "SHORT_HISTORY"
+                    ? "projectionNeedsHistory"
+                    : "projectionNoPace",
+                )}
+              </span>
             )}
           </div>
         </CardContent>

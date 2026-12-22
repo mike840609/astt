@@ -402,6 +402,8 @@
     "overdue": "Overdue · {date}",
     "projectedLinear": "At current pace: {date}",
     "projectedCAGR": "At growth rate: {date}",
+    "projectionNeedsHistory": "Estimate appears after 30 days of history",
+    "projectionNoPace": "No estimate at the current pace",
     "scope": {
       "NET_WORTH": "Net Worth",
       "ASSETS_ONLY": "Assets Only",

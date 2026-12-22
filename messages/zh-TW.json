@@ -402,6 +402,8 @@
     "overdue": "已逾期 · {date}",
     "projectedLinear": "按當前進度：{date}",
     "projectedCAGR": "複利預測：{date}",
+    "projectionNeedsHistory": "累積 30 天紀錄後會顯示預估日期",
+    "projectionNoPace": "以目前的速度無法估算達成日期",
     "scope": {
       "NET_WORTH": "淨資產",
       "ASSETS_ONLY": "總資產",

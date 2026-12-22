@@ -22,10 +22,16 @@ interface SnapshotFixture {
   totalAssets: number;
   baseCurrency?: string;
   createdAt?: Date;
+  breakdown?: Record<string, { value: number; currency: string }>;
+}
+interface AccountFixture {
+  id: string;
+  type: "ASSET" | "LIABILITY";
 }
 const h = vi.hoisted(() => ({
   goals: [] as GoalFixture[],
   snapshots: [] as SnapshotFixture[],
+  accounts: [] as AccountFixture[],
   summary: null as NetWorthSummary | null,
   rates: new Map<string, number>(),
 }));
@@ -62,13 +68,13 @@ vi.mock("@/lib/prisma", () => ({
             totalAssets: s.totalAssets,
             totalLiabilities: 0,
             baseCurrency: s.baseCurrency ?? "USD",
-            breakdown: null,
+            breakdown: s.breakdown ?? null,
             label: null,
             note: null,
           })),
       ),
     },
-    account: { findMany: vi.fn(async () => []) },
+    account: { findMany: vi.fn(async () => h.accounts) },
   },
 }));
 vi.mock("@/lib/services/net-worth-service", () => ({
@@ -177,5 +183,143 @@ describe("computeGoalsWithProgress projection bounds", () => {
     const result = await computeGoalsWithProgress("u1", "USD");
 
     expect(result[0].projectedDateLinear).toMatch(/^\d{4}-\d{2}-\d{2}T/);
+  });
+});
+
+/** Snapshot whose totals follow from its per-account values, as the cron writes them. */
+function recorded(days: number, values: Record<string, number>): SnapshotFixture {
+  let totalAssets = 0;
+  let debt = 0;
+  for (const [id, value] of Object.entries(values)) {
+    if (h.accounts.find((account) => account.id === id)?.type === "LIABILITY") debt += value;
+    else totalAssets += value;
+  }
+  return {
+    date: daysAgo(days),
+    netWorth: totalAssets - debt,
+    totalAssets,
+    breakdown: Object.fromEntries(
+      Object.entries(values).map(([id, value]) => [id, { value, currency: "USD" }]),
+    ),
+  };
+}
+
+const daysUntil = (iso: string | null) => (iso ? (Date.parse(iso) - Date.now()) / DAY_MS : null);
+
+describe("computeGoalsWithProgress estimate basis", () => {
+  beforeEach(() => {
+    h.goals = [makeGoal({ targetAmount: 1_000_000 })];
+    h.snapshots = [];
+    h.accounts = [
+      { id: "bank", type: "ASSET" },
+      { id: "new", type: "ASSET" },
+      { id: "loan", type: "LIABILITY" },
+    ];
+    h.summary = null;
+    h.rates = new Map<string, number>();
+  });
+
+  const project = async () => (await computeGoalsWithProgress("u1", "USD"))[0];
+
+  it("gives no date from two days of history, and says that history is missing", async () => {
+    h.summary = makeSummary(110_000);
+    h.snapshots = [recorded(1, { bank: 100_000 }), recorded(0, { bank: 110_000 })];
+
+    expect(await project()).toMatchObject({
+      projectedDateLinear: null,
+      projectedDateCAGR: null,
+      projectionBlocker: "SHORT_HISTORY",
+    });
+  });
+
+  it("starts estimating once the records cover 30 days", async () => {
+    h.summary = makeSummary(110_000);
+    h.snapshots = [recorded(28, { bank: 100_000 }), recorded(0, { bank: 110_000 })];
+    expect(await project()).toMatchObject({
+      projectedDateLinear: null,
+      projectionBlocker: "SHORT_HISTORY",
+    });
+
+    h.snapshots = [recorded(29, { bank: 100_000 }), recorded(0, { bank: 110_000 })];
+    const { projectedDateLinear, projectionBlocker } = await project();
+    expect(daysUntil(projectedDateLinear)).toBeCloseTo((890_000 / 10_000) * 29, -1);
+    expect(projectionBlocker).toBeNull();
+  });
+
+  it("does not count the opening value of an account added inside the window", async () => {
+    h.summary = makeSummary(610_000);
+    h.snapshots = [
+      recorded(80, { bank: 100_000 }),
+      recorded(41, { bank: 104_000 }),
+      recorded(40, { bank: 104_000, new: 500_000 }),
+      recorded(0, { bank: 110_000, new: 500_000 }),
+    ];
+    // 10K in 80 days, not 510K: 390K to go takes 3,120 days, not 61.
+    const { projectedDateLinear, projectedDateCAGR } = await project();
+    expect(daysUntil(projectedDateLinear)).toBeCloseTo(3_120, -1);
+    // 600K -> 610K in 80 days is 7.8% a year: 1M is 6.6 years away.
+    expect(daysUntil(projectedDateCAGR)! / 365).toBeCloseTo(6.55, 1);
+  });
+
+  it("does not count the opening value of a debt as a loss", async () => {
+    h.summary = makeSummary(-190_000);
+    h.goals = [makeGoal({ targetAmount: 10_000 })];
+    h.snapshots = [
+      recorded(80, { bank: 100_000 }),
+      recorded(40, { bank: 100_000, loan: 300_000 }),
+      recorded(0, { bank: 110_000, loan: 300_000 }),
+    ];
+    // 200K to go at 10K in 80 days.
+    expect(daysUntil((await project()).projectedDateLinear)).toBeCloseTo(1_600, -1);
+
+    // The loan never moved the assets, so an assets-only goal ignores it.
+    h.goals = [makeGoal({ targetAmount: 210_000, scope: "ASSETS_ONLY" })];
+    h.summary = { ...makeSummary(-190_000), totalAssets: 110_000 };
+    expect(daysUntil((await project()).projectedDateLinear)).toBeCloseTo(800, -1);
+  });
+
+  it("keeps the pace when money moves from an existing account into a new one", async () => {
+    h.summary = makeSummary(530_000);
+    h.snapshots = [
+      recorded(80, { bank: 500_000 }),
+      recorded(41, { bank: 515_000 }),
+      recorded(40, { bank: 115_000, new: 400_000 }),
+      recorded(0, { bank: 130_000, new: 400_000 }),
+    ];
+    // 30K in 80 days: 470K to go takes 1,253 days.
+    expect(daysUntil((await project()).projectedDateLinear)).toBeCloseTo(1_253, -1);
+  });
+
+  it("ignores an account that was added by mistake and deleted again", async () => {
+    h.summary = makeSummary(110_000);
+    h.snapshots = [
+      recorded(80, { bank: 100_000 }),
+      recorded(41, { bank: 105_000 }),
+      recorded(40, { bank: 105_000, deleted: 5_000_000 }),
+      recorded(39, { bank: 105_000 }),
+      recorded(0, { bank: 110_000 }),
+    ];
+    expect(daysUntil((await project()).projectedDateLinear)).toBeCloseTo(
+      (890_000 / 10_000) * 80,
+      -1,
+    );
+  });
+
+  it("says when the pace gives no date, and stays silent when no estimate applies", async () => {
+    h.summary = makeSummary(90_000);
+    h.snapshots = [recorded(80, { bank: 100_000 }), recorded(0, { bank: 90_000 })];
+    expect(await project()).toMatchObject({
+      projectedDateLinear: null,
+      projectedDateCAGR: null,
+      projectionBlocker: "NO_PACE",
+    });
+
+    h.goals = [
+      makeGoal({ targetAmount: 50_000 }), // completed
+      makeGoal({ scope: "CATEGORY", scopeRefId: "BANK" }), // never estimated
+    ];
+    h.snapshots = [];
+    const goals = await computeGoalsWithProgress("u1", "USD");
+    expect(goals.map((goal) => goal.projectionBlocker)).toEqual([null, null]);
   });
 });

@@ -142,9 +142,9 @@ export function HoldingsTable({
         >
           {symbolLabel}
         </td>
-        <td className={`px-3 ${tdPy} text-muted-foreground w-full max-w-0`}>
-          {/* Takes the space the numbers leave, so the table never scrolls for a name. */}
-          <span className="block min-w-24 truncate" title={nameLabel}>
+        <td className={`px-3 ${tdPy} text-muted-foreground w-full`}>
+          {/* 6rem sets the column's minimum; the name then fills what the numbers leave. */}
+          <span className="block w-24 min-w-full truncate" title={nameLabel}>
             {nameLabel}
           </span>
         </td>

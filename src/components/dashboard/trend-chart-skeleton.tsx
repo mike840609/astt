@@ -21,14 +21,14 @@ export function TrendChartSkeleton() {
       <CardHeader className="pb-2">
         <Skeleton className="h-5 w-32" />
         <Skeleton className="h-5 w-24" />
-        <Skeleton className="mt-1 h-[26px] w-64 sm:hidden" />
+        <Skeleton className="mt-2.5 h-6 w-full sm:hidden" />
       </CardHeader>
       <CardContent>
         <Skeleton className="h-[200px]" />
       </CardContent>
       <div className="border-t border-border/40 px-4 pt-3 pb-4">
         <HeatmapSkeleton />
-        <Skeleton className="mt-3 h-[29px] w-32 md:hidden" />
+        <Skeleton className="mt-3 h-11 w-32 md:hidden" />
       </div>
     </Card>
   );

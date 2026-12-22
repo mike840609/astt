@@ -226,6 +226,10 @@ Buttons are compact, native, and stateful rather than ornamental.
 - **Hover / Focus:** Hover darkens through opacity. Focus uses a 3px ring at `ring/50`. Active press translates down by 1px where the control is not a popup trigger.
 - **Secondary / Ghost / Destructive:** Secondary uses muted fill; outline uses background plus the control stroke; ghost is fill-free until hover; destructive is a controlled negative tint, not a fully saturated block.
 
+### Touch Targets
+
+Every control takes a 44×44px tap on coarse pointers. Keep small controls visually small with the transparent `touch-target` hit area when nothing else to tap lies within it; otherwise make the control itself taller (`mobileTouch`, `pointer-coarse:`). Desktop sizes do not change.
+
 ### Chips
 
 Chips are rounded pills for filters, ranges, deltas, and small state labels.

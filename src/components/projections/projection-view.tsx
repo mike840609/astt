@@ -66,7 +66,7 @@ function SliderField({
         value={value}
         onChange={(e) => onChange(Number(e.target.value))}
         aria-label={label}
-        className="range-slider block h-5 w-full pointer-coarse:-my-2 pointer-coarse:h-11"
+        className="range-slider relative block h-5 w-full pointer-coarse:-my-2 pointer-coarse:h-11"
         style={{ "--range-ratio": (value - min) / (max - min) } as CSSProperties}
       />
       {hint && <p className="text-xs leading-relaxed text-muted-foreground">{hint}</p>}
@@ -173,7 +173,7 @@ function NumberInput({
           readOnly={privacyMode}
           onChange={privacyMode ? undefined : handleChange}
           onBlur={privacyMode ? undefined : handleBlur}
-          className="h-9 text-sm"
+          className="h-9 pointer-coarse:h-11 text-sm"
           style={
             prefix ? { paddingLeft: `calc(0.75rem + ${prefix.length}ch + 0.5rem)` } : undefined
           }

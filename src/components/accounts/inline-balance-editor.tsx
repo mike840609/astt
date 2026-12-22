@@ -162,7 +162,7 @@ export function InlineBalanceEditor({
           setEditing(true);
         }}
         aria-label={`${inlineLabel ?? ""} ${displayValue}. ${editLabel}`.trim()}
-        className="group inline-flex items-center gap-1.5 rounded-md px-1 -mx-1 hover:bg-accent/60 focus-visible:bg-accent/60 focus-visible:outline-none transition-colors"
+        className="group inline-flex items-center gap-1.5 pointer-coarse:min-h-11 rounded-md px-1 -mx-1 hover:bg-accent/60 focus-visible:bg-accent/60 focus-visible:outline-none transition-colors"
       >
         {inlineLabel && <span className="text-muted-foreground">{inlineLabel}</span>}
         <span aria-live="polite" className="tabular-nums font-medium text-foreground">
@@ -184,7 +184,7 @@ export function InlineBalanceEditor({
         setEditing(true);
       }}
       aria-label={`${displayValue}. ${editLabel}`}
-      className="group inline-flex items-center gap-2 rounded-md px-1 -mx-1 hover:bg-accent/60 focus-visible:bg-accent/60 focus-visible:outline-none transition-colors text-left"
+      className="group inline-flex items-center gap-2 pointer-coarse:min-h-11 rounded-md px-1 -mx-1 hover:bg-accent/60 focus-visible:bg-accent/60 focus-visible:outline-none transition-colors text-left"
     >
       <span
         aria-live="polite"

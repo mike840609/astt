@@ -378,6 +378,23 @@
            dark:from-primary/8 dark:to-chart-3/5;
   }
 
+  /* A transparent 44 px hit area for a control that stays visually small. Only
+     where nothing else to tap lies within it; otherwise make the control taller. */
+  .touch-target {
+    position: relative;
+  }
+  @media (pointer: coarse) {
+    .touch-target::after {
+      content: "";
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: max(100%, 2.75rem);
+      height: max(100%, 2.75rem);
+      transform: translate(-50%, -50%);
+    }
+  }
+
   /* Native range input, so keyboard and screen readers work as usual. Its box
      is the hit area (set the height where it is used); the track and thumb are
      drawn inside. The card-coloured ring keeps the thumb apart from the track. */

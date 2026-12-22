@@ -162,7 +162,7 @@ export function HoldingsTable({
           <DropdownMenu>
             <DropdownMenuTrigger
               aria-label={t("common.holdingActionsFor", { name: symbolLabel })}
-              className="inline-flex items-center justify-center rounded-md h-7 w-7 text-muted-foreground hover:bg-accent hover:text-accent-foreground opacity-100 pointer-fine:opacity-0 pointer-fine:group-hover:opacity-100 transition-opacity focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:opacity-100"
+              className="touch-target inline-flex items-center justify-center rounded-md h-7 w-7 text-muted-foreground hover:bg-accent hover:text-accent-foreground opacity-100 pointer-fine:opacity-0 pointer-fine:group-hover:opacity-100 transition-opacity focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:opacity-100"
             >
               <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
             </DropdownMenuTrigger>
@@ -202,7 +202,7 @@ export function HoldingsTable({
                     <button
                       type="button"
                       onClick={() => onSort(col.field!)}
-                      className={`inline-flex items-center gap-1 select-none rounded-sm transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
+                      className={`touch-target inline-flex items-center gap-1 select-none rounded-sm transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
                         col.align === "right" ? "flex-row-reverse" : ""
                       } ${isSorted ? "text-foreground" : ""}`}
                     >
@@ -231,7 +231,7 @@ export function HoldingsTable({
                       type="button"
                       aria-expanded={expanded}
                       onClick={() => onToggleGroup(item.underlying)}
-                      className="inline-flex items-center gap-1 -ml-1 rounded-sm hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                      className="touch-target inline-flex items-center gap-1 -ml-1 rounded-sm hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                     >
                       <ChevronRight
                         className={`h-4 w-4 text-muted-foreground transition-transform ${expanded ? "rotate-90" : ""}`}

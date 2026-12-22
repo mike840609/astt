@@ -342,7 +342,7 @@ export function AccountDetail({
       <div className="flex items-center gap-1.5 mb-4 md:hidden">
         <Link
           href="/accounts"
-          className="inline-flex items-center gap-0.5 text-sm font-medium text-primary hover:text-primary/80 active:text-primary/60 transition-colors -ml-1"
+          className="touch-target inline-flex items-center gap-0.5 text-sm font-medium text-primary hover:text-primary/80 active:text-primary/60 transition-colors -ml-1"
           transitionTypes={["nav-back"]}
         >
           <ChevronLeft className="h-5 w-5" />
@@ -383,7 +383,7 @@ export function AccountDetail({
             <h1 className="text-2xl font-bold tracking-tight">
               <button
                 type="button"
-                className="group inline-flex max-w-full items-center gap-1.5 cursor-pointer hover:text-primary hover:bg-accent/50 rounded-md px-1.5 -mx-1.5 py-0.5 transition-colors"
+                className="touch-target group inline-flex max-w-full items-center gap-1.5 cursor-pointer hover:text-primary hover:bg-accent/50 rounded-md px-1.5 -mx-1.5 py-0.5 transition-colors"
                 onClick={startEditingName}
               >
                 <span className="truncate">{account.name}</span>
@@ -466,7 +466,7 @@ export function AccountDetail({
             ) : (
               <>
                 {holdingsWithValue.length > 1 && (
-                  <div className="sticky top-14 z-10 bg-background/90 backdrop-blur-sm border-b border-border/40 mb-2 py-2 flex items-center gap-1.5 flex-wrap">
+                  <div className="sticky top-14 z-10 bg-background/90 backdrop-blur-sm border-b border-border/40 mb-2 py-2 flex items-center gap-x-1.5 gap-y-2.5 flex-wrap">
                     <span className="text-xs text-muted-foreground shrink-0">
                       {t("accountDetail.sortLabel")}
                     </span>
@@ -493,7 +493,7 @@ export function AccountDetail({
                       <button
                         key={field}
                         onClick={() => handleSort(field)}
-                        className={`text-xs px-3 py-2 sm:px-2.5 sm:py-1 rounded-full border transition-colors ${
+                        className={`touch-target text-xs px-3 py-2 sm:px-2.5 sm:py-1 pointer-coarse:min-w-11 rounded-full border transition-colors ${
                           sortField === field
                             ? "border-primary/40 bg-primary/10 text-primary font-medium"
                             : "border-border/50 text-muted-foreground hover:text-foreground hover:border-border hover:bg-muted/40"
@@ -631,7 +631,7 @@ export function AccountDetail({
         </p>
         <Button
           variant="outline"
-          className="w-full text-destructive hover:text-destructive hover:bg-destructive/10"
+          className="min-h-11 w-full text-destructive hover:text-destructive hover:bg-destructive/10"
           onClick={() => setShowDeleteConfirm(true)}
           disabled={deleting}
         >

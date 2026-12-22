@@ -666,6 +666,7 @@ describe("Calendar whole-app backup", () => {
           baseCurrency: "USD",
           breakdown: {
             exported_usd_account: { value: 100, currency: "USD", type: "CASH" },
+            deleted_account: { value: 5, currency: "USD", type: "LIABILITY" },
           },
         },
       ],
@@ -681,6 +682,7 @@ describe("Calendar whole-app backup", () => {
           baseCurrency: "TWD",
           breakdown: {
             new_account_1: { value: 100, currency: "USD", type: "CASH" },
+            deleted_account: { value: 5, currency: "USD", type: "LIABILITY" },
           },
         }),
       ],

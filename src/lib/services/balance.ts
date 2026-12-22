@@ -64,3 +64,14 @@ export function calculateHoldingQuantityDelta(
     (newTx ? getHoldingQuantityEffect(newTx) : 0) - (oldTx ? getHoldingQuantityEffect(oldTx) : 0)
   );
 }
+
+/**
+ * A quantity edit the user marked as a stock split: `cashDebit` 0 on an EDIT row
+ * says the change is explained and no cash moved.
+ */
+export function isSplitTransaction(tx: {
+  type: TransactionType;
+  cashDebit?: Decimal | null;
+}): boolean {
+  return tx.type === "EDIT" && tx.cashDebit != null && tx.cashDebit.isZero();
+}

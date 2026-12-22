@@ -5,12 +5,14 @@ import { prisma } from "@/lib/prisma";
 import { getCommandTargets } from "./command-target-service";
 import { fetchExactAccountsWithHoldings } from "./net-worth-service";
 import { getAllExchangeRates, resolveRate } from "./exchange-rate-service";
+import { isSplitTransaction } from "./balance";
 
 type Transaction = {
   id: string;
   type: "BUY" | "SELL" | "EDIT";
   quantity: Decimal;
   unitPrice: Decimal | null;
+  cashDebit: Decimal | null;
   occurrenceDate: Date | null;
   createdAt: Date;
 };
@@ -34,7 +36,10 @@ function averageCost(transactions: Transaction[], quantity: Decimal) {
       units = new Decimal(0);
       continue;
     }
-    if (delta.gt(0)) {
+    if (isSplitTransaction(tx)) {
+      // Same cost over more or fewer shares.
+      average = average ? average.times(units).div(remaining) : null;
+    } else if (delta.gt(0)) {
       average = units.isZero()
         ? tx.unitPrice
         : average && tx.unitPrice
@@ -64,6 +69,7 @@ async function getHoldingCosts(userId: string) {
           type: true,
           quantity: true,
           unitPrice: true,
+          cashDebit: true,
           occurrenceDate: true,
           createdAt: true,
         },

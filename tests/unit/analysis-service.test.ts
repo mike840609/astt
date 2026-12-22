@@ -13,7 +13,7 @@ import {
   computeDrawdownSeries,
   computeConcentration,
   computeRemainingCostBasis,
-  addFirstAppearanceContributions,
+  resolveContributions,
 } from "@/lib/services/analysis-service";
 import type {
   NormalizedSnapshot,
@@ -826,6 +826,21 @@ describe("computeRemainingCostBasis", () => {
     expect(result.hasCostBasis).toBe(false);
   });
 
+  it("spreads the same cost over the new share count after a split", () => {
+    const split = computeRemainingCostBasis([
+      { type: "BUY", quantity: 10, unitPrice: 100 },
+      { type: "BUY", quantity: 10, unitPrice: null },
+      { type: "EDIT", quantity: 20, unitPrice: null, isSplit: true },
+    ]);
+    expect(split).toMatchObject({ quantity: 40, costedQuantity: 20, costBasis: 1000 });
+
+    const reverse = computeRemainingCostBasis([
+      { type: "BUY", quantity: 10, unitPrice: 100 },
+      { type: "EDIT", quantity: -9, unitPrice: null, isSplit: true },
+    ]);
+    expect(reverse).toMatchObject({ quantity: 1, costedQuantity: 1, costBasis: 1000 });
+  });
+
   it("treats a zero EDIT delta as a no-op", () => {
     const result = computeRemainingCostBasis([
       { type: "BUY", quantity: 10, unitPrice: 100 },
@@ -838,12 +853,17 @@ describe("computeRemainingCostBasis", () => {
   });
 });
 
-describe("addFirstAppearanceContributions", () => {
+describe("resolveContributions — first appearance", () => {
   const accounts: AccountMeta[] = [
     { id: "old", name: "Old", category: "BROKERAGE", type: "ASSET" },
     { id: "new", name: "New", category: "BROKERAGE", type: "ASSET" },
     { id: "loan", name: "Loan", category: "LOAN", type: "LIABILITY" },
   ];
+  const history = (snapshots: SnapshotBreakdown[]) => ({
+    snapshots,
+    accounts,
+    unattributedDates: [],
+  });
 
   it("counts an account's value at its first snapshot as a contribution in that month", () => {
     const snapshots: SnapshotBreakdown[] = [
@@ -851,7 +871,7 @@ describe("addFirstAppearanceContributions", () => {
       { date: "2026-07-10", accountValues: { old: 10200, new: 100000 } },
       { date: "2026-08-10", accountValues: { old: 10300, new: 101000 } },
     ];
-    expect(addFirstAppearanceContributions(snapshots, accounts, [])).toEqual([
+    expect(resolveContributions(history(snapshots), [])).toEqual([
       { accountId: "new", monthKey: "2026-07", contributions: 100000 },
     ]);
   });
@@ -861,7 +881,7 @@ describe("addFirstAppearanceContributions", () => {
       { date: "2026-05-01", accountValues: { old: 10000 } },
       { date: "2026-06-01", accountValues: { old: 12000 } },
     ];
-    expect(addFirstAppearanceContributions(snapshots, accounts, [])).toEqual([]);
+    expect(resolveContributions(history(snapshots), [])).toEqual([]);
   });
 
   it("counts a newly appearing liability as a negative contribution", () => {
@@ -869,7 +889,7 @@ describe("addFirstAppearanceContributions", () => {
       { date: "2026-05-01", accountValues: { old: 10000 } },
       { date: "2026-06-03", accountValues: { old: 10000, loan: 5000 } },
     ];
-    expect(addFirstAppearanceContributions(snapshots, accounts, [])).toEqual([
+    expect(resolveContributions(history(snapshots), [])).toEqual([
       { accountId: "loan", monthKey: "2026-06", contributions: -5000 },
     ]);
   });
@@ -882,7 +902,7 @@ describe("addFirstAppearanceContributions", () => {
       { date: "2026-05-01", accountValues: { old: 10000 } },
       { date: "2026-06-03", accountValues: { old: 10050, new: 0 } },
     ];
-    expect(addFirstAppearanceContributions(snapshots, accounts, flows)).toEqual(flows);
+    expect(resolveContributions(history(snapshots), flows)).toEqual(flows);
   });
 
   it("treats the first snapshot with a breakdown as the baseline (legacy rows have none)", () => {
@@ -890,7 +910,7 @@ describe("addFirstAppearanceContributions", () => {
       { date: "2026-04-01", accountValues: {} },
       { date: "2026-05-01", accountValues: { old: 10000 } },
     ];
-    expect(addFirstAppearanceContributions(snapshots, accounts, [])).toEqual([]);
+    expect(resolveContributions(history(snapshots), [])).toEqual([]);
   });
 
   it("ignores deleted accounts it cannot sign", () => {
@@ -898,7 +918,7 @@ describe("addFirstAppearanceContributions", () => {
       { date: "2026-05-01", accountValues: { old: 10000 } },
       { date: "2026-06-03", accountValues: { old: 10000, gone: 700 } },
     ];
-    expect(addFirstAppearanceContributions(snapshots, accounts, [])).toEqual([]);
+    expect(resolveContributions(history(snapshots), [])).toEqual([]);
   });
 });
 

@@ -27,7 +27,8 @@ vi.mock("@/lib/services/analysis-series-service", () => ({
 vi.mock("@/lib/services/history-service", () => ({
   getFullNormalizedHistory: vi.fn(async () => []),
   getRawHistoryWithBreakdown: vi.fn(async () => ({ snapshots: [], accounts: [] })),
-  getAccountMonthlyCashFlow: vi.fn(async () => []),
+  getUnpaidHoldingChanges: vi.fn(async () => []),
+  getAccountCashFlowRows: vi.fn(async () => []),
 }));
 
 vi.mock("@/lib/services/investment-cost-basis-service", () => ({

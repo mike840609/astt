@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { updateAccountSchema } from "@/lib/validators";
 import { ok, failure, validationError } from "@/lib/api-responses";
 import { withAuth } from "@/lib/api-handler";
+import { stampAccountTypes } from "@/lib/services/snapshot-service";
 
 type IdCtx = { params: Promise<{ id: string }> };
 
@@ -111,7 +112,10 @@ export const DELETE = withAuth<IdCtx>(
     // Ownership folded into the write (mirrors the holdings / recurring DELETE
     // pattern) so a missing or non-owned account returns 404 instead of throwing
     // an unhandled P2025 -> 500.
-    const { count } = await prisma.account.deleteMany({ where: { id, userId } });
+    const { count } = await prisma.$transaction(async (tx) => {
+      await stampAccountTypes(tx, userId, [id]);
+      return tx.account.deleteMany({ where: { id, userId } });
+    });
     if (count === 0) return failure("Not found", 404);
     invalidateUserCaches(userId);
     return ok({ ok: true });

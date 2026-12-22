@@ -214,8 +214,8 @@ try {
   }
   for (const transaction of prepared.holdingTransactions) {
     await db.query(
-      `INSERT INTO "HoldingTransaction" (id, "holdingId", type, quantity, "unitPrice", note, "createdAt", "occurrenceDate", "recurringId")
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+      `INSERT INTO "HoldingTransaction" (id, "holdingId", type, quantity, "unitPrice", note, "createdAt", "occurrenceDate", "recurringId", "cashDebit")
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
       [
         transaction.id,
         transaction.holdingId,
@@ -226,6 +226,7 @@ try {
         transaction.createdAt,
         transaction.occurrenceDate,
         transaction.recurringId,
+        transaction.cashDebit,
       ],
     );
   }

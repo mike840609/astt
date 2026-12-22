@@ -3,7 +3,9 @@ import type {
   SnapshotBreakdown,
   AccountMeta,
   AccountMonthlyContribution,
+  RawHistoryData,
 } from "./history-service";
+import { snapshotCronInstant } from "@/lib/app-day";
 import type { NetWorthSummary } from "@/lib/types";
 
 /**
@@ -191,11 +193,11 @@ export { formatMonthLabel } from "@/lib/chart-formatters";
 // Phase 2 types
 // ---------------------------------------------------------------------------
 
-/** Net cash contribution (DEPOSIT − WITHDRAWAL) for one calendar month. */
+/** Money the user put in or took out (see resolveContributions) in one calendar month. */
 export interface MonthlyContribution {
   /** "YYYY-MM" */
   monthKey: string;
-  /** Net deposits in baseCurrency (positive = net deposit, negative = net withdrawal). */
+  /** In baseCurrency; positive = money in, negative = money out. */
   contributions: number;
 }
 
@@ -206,7 +208,7 @@ export interface MonthlyContribution {
 export interface CashFlowBucket {
   /** "YYYY-MM" */
   monthKey: string;
-  /** Net cash deposits/withdrawals in baseCurrency. */
+  /** Money the user put in or took out, in baseCurrency. */
   contributions: number;
   /** deltaNetWorth − contributions: value created/destroyed by market movement. */
   marketPerformance: number;
@@ -440,34 +442,83 @@ export function computePerformanceAttribution(
 }
 
 /**
- * Money that shows up without a deposit record — a newly added account's opening
- * value — is not market performance. Append each account's value at the first
- * snapshot that contains it as a contribution in that month (net-worth signed).
- * Accounts in the first-ever snapshot are the baseline itself, so they're skipped;
- * deleted accounts are skipped because their sign (asset vs. liability) is unknown.
- * Pairs with the per-account floor in getAccountMonthlyCashFlow, which drops
- * flows from before an account's first snapshot so they aren't counted twice.
+ * What counts as money in or out: every change the user entered. Only the rest
+ * is market performance.
+ *
+ * A recorded cash row counts with its own amount. Where the rows can't explain
+ * the whole change, the account's signed change in value between two consecutive
+ * snapshots counts instead, and replaces the cash rows recorded in between
+ * because it already contains them. That applies when
+ * - the account appears, disappears or comes back (added, archived, deleted);
+ * - a holding was entered without saying which cash paid for it;
+ * - the account was deleted since, because its records went with it.
+ * It gives up the account's price movement in that gap, normally one day.
+ *
+ * Accounts in the first-ever breakdown are the baseline itself. Deleted accounts
+ * without a known type are skipped: their sign is unknown. Pairs with the
+ * per-account floor in getAccountCashFlowRows, which drops flows from before an
+ * account's first snapshot.
  */
-export function addFirstAppearanceContributions(
-  snapshots: SnapshotBreakdown[],
-  accounts: AccountMeta[],
+export function resolveContributions(
+  { snapshots, accounts, deletedAccounts = [], unpaidHoldingChanges = [] }: RawHistoryData,
   flows: AccountMonthlyContribution[],
 ): AccountMonthlyContribution[] {
-  const direction = new Map(accounts.map((a) => [a.id, a.type === "LIABILITY" ? -1 : 1]));
+  const direction = new Map(
+    [...deletedAccounts, ...accounts].map((a) => [a.id, a.type === "LIABILITY" ? -1 : 1]),
+  );
+  const deleted = new Set(deletedAccounts.map((a) => a.id));
   // Legacy snapshots carry no breakdown; the first one that does is the baseline.
-  const withBreakdown = snapshots.filter((s) => Object.keys(s.accountValues).length > 0);
-  const seen = new Set(Object.keys(withBreakdown[0]?.accountValues ?? {}));
+  const captured = snapshots.filter(
+    (s) => s.hasBreakdown ?? Object.keys(s.accountValues).length > 0,
+  );
+  if (captured.length === 0) return flows;
+
+  const takenAt = captured.map((s) =>
+    s.takenAt ? Date.parse(s.takenAt) : snapshotCronInstant(s.date).getTime(),
+  );
+  /** Index of the first snapshot that includes a change; -1 when none does yet. */
+  const gapOf = (changedAt: string) => {
+    const at = Date.parse(changedAt);
+    return takenAt.findIndex((t) => t >= at);
+  };
+  const key = (accountId: string, gap: number) => `${accountId}:${gap}`;
+  const unpaid = new Set(unpaidHoldingChanges.map((c) => key(c.accountId, gapOf(c.changedAt))));
+
   const added: AccountMonthlyContribution[] = [];
-  for (const s of withBreakdown.slice(1)) {
-    for (const [accountId, value] of Object.entries(s.accountValues)) {
-      if (seen.has(accountId)) continue;
-      seen.add(accountId);
+  const replaced = new Set<string>();
+  for (let gap = 1; gap < captured.length; gap++) {
+    const before = captured[gap - 1].accountValues;
+    const after = captured[gap].accountValues;
+    for (const accountId of new Set([...Object.keys(before), ...Object.keys(after)])) {
       const sign = direction.get(accountId);
-      if (sign === undefined || value === 0) continue;
-      added.push({ accountId, monthKey: s.date.slice(0, 7), contributions: value * sign });
+      if (sign === undefined) continue;
+      const stayed = accountId in before && accountId in after;
+      if (stayed && !deleted.has(accountId) && !unpaid.has(key(accountId, gap))) continue;
+      replaced.add(key(accountId, gap));
+      const change = (after[accountId] ?? 0) - (before[accountId] ?? 0);
+      if (change === 0) continue;
+      added.push({
+        accountId,
+        monthKey: captured[gap].date.slice(0, 7),
+        contributions: change * sign,
+      });
     }
   }
-  return added.length > 0 ? [...flows, ...added] : flows;
+
+  const counted = flows.filter(({ accountId, changedAt }) => {
+    if (!changedAt) return true;
+    const gap = gapOf(changedAt);
+    if (gap === 0) return true;
+    // Not in any snapshot yet: counting it now would show the opposite amount as
+    // a market loss until the next one is taken.
+    if (gap === -1) return false;
+    // Booked while the account was archived: its value counts when it comes back.
+    const inSnapshots = [captured[gap - 1], captured[gap]].some(
+      (s) => accountId in s.accountValues,
+    );
+    return inSnapshots && !replaced.has(key(accountId, gap));
+  });
+  return [...counted, ...added];
 }
 
 /** Account categories that count as "investments" for the portfolio return KPI. */
@@ -479,6 +530,8 @@ interface CostBasisTransaction {
   type: CostBasisTransactionType;
   quantity: number;
   unitPrice?: number | null;
+  /** An EDIT entered as a stock split: more or fewer shares for the same cost. */
+  isSplit?: boolean;
 }
 
 interface CostBasisPosition {
@@ -512,7 +565,10 @@ export function computeRemainingCostBasis(transactions: CostBasisTransaction[]):
       // behave like a BUY (costed only when unitPrice is present); negative
       // deltas behave like a SELL at average cost.
       const delta = tx.quantity;
-      if (delta > 0) {
+      if (tx.isSplit && quantity > 0 && quantity + delta > 0) {
+        costedQuantity *= (quantity + delta) / quantity;
+        quantity += delta;
+      } else if (delta > 0) {
         quantity += delta;
         if (tx.unitPrice != null) {
           costedQuantity += delta;
@@ -744,7 +800,7 @@ export interface ConcentrationResult {
 }
 
 /** Categories whose non-holding balance is cash, not a position. */
-const CASH_CATEGORIES = new Set(["BANK", "BROKERAGE", "CRYPTO_WALLET"]);
+export const CASH_CATEGORIES = new Set(["BANK", "BROKERAGE", "CRYPTO_WALLET"]);
 
 /**
  * Portfolio concentration from the current net-worth summary: each priced holding

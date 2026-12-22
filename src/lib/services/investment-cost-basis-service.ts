@@ -1,6 +1,7 @@
 import "server-only";
 import { prisma } from "@/lib/prisma";
 import { getAllExchangeRates, resolveRate } from "./exchange-rate-service";
+import { isSplitTransaction } from "./balance";
 import {
   computeRemainingCostBasis,
   type InvestmentCostBasisSummary,
@@ -33,6 +34,7 @@ export async function getInvestmentCostBasisSummary(
                 type: true,
                 quantity: true,
                 unitPrice: true,
+                cashDebit: true,
                 createdAt: true,
                 occurrenceDate: true,
               },
@@ -100,6 +102,7 @@ export async function getInvestmentCostBasisSummary(
             type: tx.type,
             quantity: Number(tx.quantity),
             unitPrice: tx.unitPrice == null ? null : Number(tx.unitPrice) * multiplier,
+            isSplit: isSplitTransaction(tx),
           })),
       );
       if (position.hasCostBasis) {

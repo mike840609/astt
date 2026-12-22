@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { createAccountSchema, deleteAccountsSchema } from "@/lib/validators";
 import { ok, validationError } from "@/lib/api-responses";
 import { withAuth } from "@/lib/api-handler";
+import { stampAccountTypes } from "@/lib/services/snapshot-service";
 import { refreshExchangeRates } from "@/lib/services/exchange-rate-service";
 import { log } from "@/lib/logger";
 
@@ -14,7 +15,7 @@ import { log } from "@/lib/logger";
 function invalidateUserCaches(userId: string) {
   revalidateTag(`accounts:${userId}`, { expire: 0 });
   revalidateTag(`net-worth:${userId}`, { expire: 0 });
-  // getAccountMonthlyCashFlow (tagged history:{u}) reads the account set, and
+  // getAccountCashFlowRows (tagged history:{u}) reads the account set, and
   // the [id] sibling route already busts it — keep the two paths aligned.
   revalidateTag(`history:${userId}`, { expire: 0 });
 }
@@ -59,11 +60,14 @@ export const DELETE = withAuth(
     const parsed = deleteAccountsSchema.safeParse(body);
     if (!parsed.success) return validationError(parsed.error);
 
-    await prisma.account.deleteMany({
-      where: {
-        id: { in: parsed.data.ids },
-        userId,
-      },
+    await prisma.$transaction(async (tx) => {
+      await stampAccountTypes(tx, userId, parsed.data.ids);
+      await tx.account.deleteMany({
+        where: {
+          id: { in: parsed.data.ids },
+          userId,
+        },
+      });
     });
     invalidateUserCaches(userId);
     return ok({ ok: true });
@@ -95,8 +99,8 @@ export const POST = withAuth(
         },
       });
       // Ledger completeness: a nonzero opening balance gets an EDIT row so the
-      // transaction history explains cashBalance from day one. EDIT is excluded
-      // from analysis contributions, so this changes no analytics.
+      // transaction history explains cashBalance from day one. Analysis counts
+      // the account's first snapshot value instead of this row, never both.
       if (parsed.data.cashBalance !== 0) {
         await tx.cashTransaction.create({
           data: {

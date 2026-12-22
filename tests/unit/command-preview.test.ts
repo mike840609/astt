@@ -277,6 +277,20 @@ describe("desktop portfolio previews", () => {
     });
   });
 
+  it("divides the average cost after a stock split", async () => {
+    const split = { ...tx("2", "EDIT", "6", null), cashDebit: new Decimal(0) };
+    mockHolding({
+      ...holding,
+      quantity: new Decimal(8),
+      transactions: [tx("1", "BUY", "2", "400"), split],
+    });
+    reads.prices.mockResolvedValue([
+      { updatedAt, quotedAt: null, symbol: "TEST", price: new Decimal(100), currency: "USD" },
+    ]);
+    const result = await getCommandPreviews("user1");
+    expect(result["holding-h"]).toMatchObject({ averageCost: "100", returnRatio: "0" });
+  });
+
   it("handles options, a full exit and late materialization by effective date", async () => {
     reads.rates.set("USD_TWD", 32);
     mockHolding({

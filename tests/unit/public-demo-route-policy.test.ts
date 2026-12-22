@@ -222,7 +222,7 @@ describe("public Demo route policy", () => {
     ],
     [
       "src/lib/services/history-service.ts",
-      "getAccountMonthlyCashFlow",
+      "getAccountCashFlowRows",
       ["history:${userId}", "accounts:${userId}"],
     ],
     [

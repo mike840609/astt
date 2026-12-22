@@ -838,7 +838,8 @@
         "progressHintWithAccounts": "账户已添加，前往面板生成第一条快照。"
       }
     },
-    "activityYear": "{year} 年活动",
+    "activityLastYear": "过去 12 个月",
+    "activityRange": "{start} – {end}",
     "earlierWeeks": "查看较早的周次",
     "laterWeeks": "查看较晚的周次",
     "netWorth": "净资产",
@@ -847,7 +848,7 @@
     "clearSnapshotSelection": "取消选中快照",
     "legendLoss": "下跌",
     "legendGain": "上涨",
-    "activityGridLabel": "{year} 年净资产活动",
+    "activityGridLabel": "每日净资产活动，{range}",
     "cellFuture": "暂无数据",
     "cellEmpty": "没有快照",
     "cellWorth": "净资产 {value}",

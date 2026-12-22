@@ -838,7 +838,8 @@
         "progressHintWithAccounts": "Accounts are connected. Use the dashboard to create the first snapshot."
       }
     },
-    "activityYear": "{year} activity",
+    "activityLastYear": "Last 12 months",
+    "activityRange": "{start} – {end}",
     "earlierWeeks": "Show earlier weeks",
     "laterWeeks": "Show later weeks",
     "netWorth": "Net worth",
@@ -847,7 +848,7 @@
     "clearSnapshotSelection": "Clear snapshot selection",
     "legendLoss": "Loss",
     "legendGain": "Gain",
-    "activityGridLabel": "{year} net worth activity",
+    "activityGridLabel": "Daily net worth activity, {range}",
     "cellFuture": "no data yet",
     "cellEmpty": "no snapshot",
     "cellWorth": "net worth {value}",

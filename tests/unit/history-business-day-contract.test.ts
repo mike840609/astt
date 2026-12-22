@@ -107,6 +107,62 @@ describe("history heatmap anchors on the Taiwan business day", () => {
   });
 });
 
+/** Month labels in reading order, with the column each one starts at. */
+const monthLabels = (html: string) =>
+  [...html.matchAll(/<span class="absolute" style="left:(\d+)px">([^<]*)<\/span>/g)].map((m) => ({
+    col: Number(m[1]) / 14,
+    label: m[2],
+  }));
+
+describe("history heatmap covers the last twelve months", () => {
+  const YEARS = [
+    { id: "a", date: "2024-12-31", netWorth: 70 },
+    { id: "b", date: "2025-01-05", netWorth: 80 },
+    { id: "c", date: "2025-01-06", netWorth: 90 },
+    { id: "d", date: "2025-12-31", netWorth: 100 },
+    { id: "e", date: "2026-01-05", netWorth: 130 },
+  ];
+
+  it("still shows the previous year in January, with the first day's change", () => {
+    at("2026-01-05T04:00:00Z"); // window: 2025-01-06 to 2026-01-05
+    const html = renderHeatmap(YEARS);
+
+    expect(html).toContain("Jan 6, 2025, net worth $90, change +$10");
+    expect(html).toContain("Dec 31, 2025, net worth $100, change +$10");
+    expect(html).toContain("Jan 5, 2026, net worth $130, change +$30, today");
+    // The day before the window is not part of it; the rest of this week is still to come.
+    expect(html).not.toContain("Jan 5, 2025");
+    expect(html).toContain("Jan 6, 2026, no data yet");
+    expect(html).not.toContain("Jan 11, 2026");
+  });
+
+  it("ends on the Taiwan business day across New Year", () => {
+    at("2025-12-31T16:30:00Z"); // 00:30 Taipei on 2026-01-01
+    const html = renderHeatmap(YEARS.slice(0, 4));
+    expect(html).toContain("Jan 1, 2026, no snapshot, today");
+    expect(html).toContain("Dec 31, 2025, net worth $100, change +$10");
+    expect(html).not.toContain("Jan 1, 2025");
+  });
+
+  it("labels every month once and marks the new year", () => {
+    at("2026-09-03T21:35:00.000Z"); // window: 2025-09-05 to 2026-09-04
+    const labels = monthLabels(renderHeatmap(SNAPSHOTS));
+    expect(labels.map((m) => m.label)).toEqual([
+      ...["Sep", "Oct", "Nov", "Dec", "2026", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug"],
+    ]);
+    // Labels need room: never closer than three weeks apart.
+    for (const [i, label] of labels.slice(1).entries()) {
+      expect(label.col - labels[i].col).toBeGreaterThanOrEqual(3);
+    }
+  });
+
+  it("offers earlier records only when there are any", () => {
+    at("2026-01-05T04:00:00Z");
+    expect(renderHeatmap(YEARS)).toContain('aria-label="earlierWeeks"');
+    expect(renderHeatmap(YEARS.slice(2))).not.toContain('aria-label="earlierWeeks"');
+  });
+});
+
 /**
  * DailyChangeChart hides its body behind a mounted flag, so static markup only
  * yields the placeholder — rendering it proves nothing. Its window builder shares

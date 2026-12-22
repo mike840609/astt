@@ -32,7 +32,9 @@ test("desktop summary keeps its annual comparisons and recent weeks after resizi
     await expect(today).toBeInViewport();
     const earlier = page.getByRole("button", { name: "Show earlier weeks" });
     const later = page.getByRole("button", { name: "Show later weeks" });
-    await expect(earlier).toHaveCount(0);
+    // All twelve months fit, but the fixture has older records to page back to.
+    await expect(earlier).toBeEnabled();
+    await expect(later).toBeDisabled();
     await page.setViewportSize({ width: 1024, height: 1000 });
     await expect(earlier).toBeVisible();
     await expect(today).toBeInViewport();
@@ -42,7 +44,7 @@ test("desktop summary keeps its annual comparisons and recent weeks after resizi
     await expect.poll(async () => (await grid.boundingBox())!.x).not.toBe(initialX);
     await expect(goBack ? later : earlier).toBeEnabled();
     await page.setViewportSize({ width: 1680, height: 1000 });
-    await expect(earlier).toHaveCount(0);
+    await expect(later).toBeDisabled();
     await expect(today).toBeInViewport();
   } finally {
     await cleanupAnalysisFixture(fixture);

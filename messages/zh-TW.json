@@ -838,7 +838,8 @@
         "progressHintWithAccounts": "帳戶已連接。從儀表板建立第一筆快照。"
       }
     },
-    "activityYear": "{year} 年活動",
+    "activityLastYear": "過去 12 個月",
+    "activityRange": "{start} – {end}",
     "earlierWeeks": "查看較早的週次",
     "laterWeeks": "查看較晚的週次",
     "netWorth": "淨資產",
@@ -847,7 +848,7 @@
     "clearSnapshotSelection": "清除快照選取",
     "legendLoss": "下跌",
     "legendGain": "上漲",
-    "activityGridLabel": "{year} 年淨資產活動",
+    "activityGridLabel": "每日淨資產活動，{range}",
     "cellFuture": "尚無資料",
     "cellEmpty": "沒有快照",
     "cellWorth": "淨資產 {value}",

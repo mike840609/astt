@@ -1043,7 +1043,7 @@ function ReorderItem({
           <button
             type="button"
             aria-label={t("accountsList.dragHandleLabel")}
-            className="inline-flex items-center justify-center rounded-md p-1 text-muted-foreground hover:bg-muted/60 pointer-coarse:size-11 cursor-grab active:cursor-grabbing touch-none"
+            className="inline-flex items-center justify-center rounded-md p-1 text-muted-foreground hover:bg-muted/60 pointer-coarse:size-11 shrink-0 cursor-grab active:cursor-grabbing touch-none"
             onPointerDown={(event) => dragControls.start(event)}
           >
             <GripVertical className="h-4 w-4" aria-hidden />

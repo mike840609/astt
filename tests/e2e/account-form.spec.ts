@@ -22,8 +22,7 @@ test("a balance typed before switching to a brokerage account is not saved", asy
 
   const [response] = await Promise.all([
     page.waitForResponse(
-      (res) =>
-        new URL(res.url()).pathname === "/api/accounts" && res.request().method() === "POST",
+      (res) => new URL(res.url()).pathname === "/api/accounts" && res.request().method() === "POST",
     ),
     dialog.getByRole("button", { name: "Create Account" }).click(),
   ]);

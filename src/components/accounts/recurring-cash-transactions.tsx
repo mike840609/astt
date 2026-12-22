@@ -66,6 +66,7 @@ export function RecurringCashTransactions({
 
   const [rules, setRules] = useState<Rule[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<Rule | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -81,22 +82,25 @@ export function RecurringCashTransactions({
   const load = useCallback(async () => {
     try {
       const res = await fetch(`/api/accounts/${accountId}/recurring-cash-transactions`);
-      if (!res.ok) {
-        setRules([]);
-        return;
-      }
-      const json = (await res.json().catch(() => null)) as { data?: { rules: Rule[] } } | null;
-      setRules(json?.data?.rules ?? []);
+      if (!res.ok) throw new Error(`recurring rules ${res.status}`);
+      const json = (await res.json()) as { data: { rules: Rule[] } };
+      setRules(json.data.rules);
+      setLoadError(false);
+    } catch {
+      // Keep what was loaded: an empty list would read as "no rules" and invite a duplicate.
+      setLoadError(true);
     } finally {
       setLoading(false);
     }
   }, [accountId]);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     void load();
   }, [load]);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     if (refreshTrigger) void load();
   }, [refreshTrigger, load]);
 
@@ -341,10 +345,26 @@ export function RecurringCashTransactions({
         </Button>
       </div>
 
+      {loadError && (
+        <div
+          role="alert"
+          className="mb-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-sm text-muted-foreground"
+        >
+          <p>{t("loadFailed")}</p>
+          <Button
+            size="sm"
+            variant="secondary"
+            className="min-h-11 md:min-h-7"
+            onClick={() => void load()}
+          >
+            {tCommon("retry")}
+          </Button>
+        </div>
+      )}
       {loading ? (
         <div className="h-10 rounded-xl bg-muted/40 animate-pulse" />
       ) : rules.length === 0 ? (
-        <p className="text-sm text-muted-foreground">{t("empty")}</p>
+        !loadError && <p className="text-sm text-muted-foreground">{t("empty")}</p>
       ) : (
         <ul className="rounded-xl border border-border/50 overflow-hidden divide-y divide-border/50">
           {rules.map((rule) => {

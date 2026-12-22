@@ -587,6 +587,7 @@
     "attributionSubtitle": "Account change over the selected range, split by cash flow and market movement.",
     "attributionNoData": "Not enough history to compute attribution.",
     "attributionNote": "Market = ending value minus starting value minus account cash flow.",
+    "attributionOthers": "{count, plural, one {# other} other {# others}}",
     "attrCash": "Cash flow",
     "attrMarket": "Market",
     "ytdInsufficient": "At least two snapshots are needed"

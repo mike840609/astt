@@ -13,6 +13,7 @@ import { useDensity } from "@/components/layout/density-context";
 import { useChartAnimation } from "@/hooks/use-chart-animation";
 import { ChartTooltipContainer, ChartTooltipRow } from "@/components/ui/chart-tooltip";
 import type { AttributionItem } from "@/lib/services/analysis-service";
+import { attributionRows, type AttributionRow } from "./attribution-rows";
 
 interface Props {
   items: AttributionItem[];
@@ -20,7 +21,7 @@ interface Props {
 }
 
 interface TooltipEntry {
-  payload: AttributionItem;
+  payload: AttributionRow;
 }
 
 function AttributionTooltip({
@@ -47,9 +48,11 @@ function AttributionTooltip({
   const titleNode = (
     <>
       <div className="leading-tight">{item.accountName}</div>
-      <div className="font-normal text-muted-foreground text-[10px] leading-snug mt-0.5">
-        {getCategoryLabel(item.category)}
-      </div>
+      {item.category !== null && (
+        <div className="font-normal text-muted-foreground text-[10px] leading-snug mt-0.5">
+          {getCategoryLabel(item.category)}
+        </div>
+      )}
     </>
   );
 
@@ -111,9 +114,11 @@ export const AttributionChart = memo(function AttributionChart({ items, baseCurr
       totalDelta: items.reduce((s, i) => s + i.totalDelta, 0),
       // Recharts vertical layout renders bottom-to-top, so reverse to put the
       // largest bar at the top of the chart.
-      chartData: [...items].reverse(),
+      chartData: [
+        ...attributionRows(items, (count) => t("attributionOthers", { count })),
+      ].reverse(),
     }),
-    [items],
+    [items, t],
   );
 
   const chartHeight = isCompact ? 180 : 200;

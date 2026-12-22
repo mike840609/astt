@@ -587,6 +587,7 @@
     "attributionSubtitle": "所选区间内各账户变动，拆分为现金流和市场波动。",
     "attributionNoData": "历史数据不足，无法计算归因。",
     "attributionNote": "市场波动 = 期末价值 − 期初价值 − 账户现金流。",
+    "attributionOthers": "其他 {count} 个账户",
     "attrCash": "现金流",
     "attrMarket": "市场波动",
     "ytdInsufficient": "数据不足，至少需要两笔快照"

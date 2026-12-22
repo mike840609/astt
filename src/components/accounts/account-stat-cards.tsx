@@ -1,8 +1,9 @@
 "use client";
 import { useQuickAction } from "./use-quick-action";
 
-import { startTransition, useRef, useState } from "react";
+import { startTransition, useEffect, useEffectEvent, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { accountPrimaryAction, showsHoldings } from "@/lib/account-layout";
 import { formatCurrency } from "@/lib/currencies";
 import { InlineBalanceEditor } from "./inline-balance-editor";
 import { useTranslations } from "next-intl";
@@ -85,6 +86,7 @@ export async function submitOneOffCashTransaction({
 interface AccountStatCardsProps {
   account: SerializedAccountWithHoldings;
   totalHoldingsValue: number;
+  debtShare: number | null;
   onSaveBalance: (newBalance: number, note?: string, occurrenceDate?: string) => Promise<void>;
   onCashTransactionRecorded?: () => void;
 }
@@ -92,6 +94,7 @@ interface AccountStatCardsProps {
 export function AccountStatCards({
   account,
   totalHoldingsValue,
+  debtShare,
   onSaveBalance,
   onCashTransactionRecorded,
 }: AccountStatCardsProps) {
@@ -100,8 +103,8 @@ export function AccountStatCards({
   const { privacyMode } = usePrivacyMode();
   const isMobile = useIsMobile();
   const isBrokerage = account.category === "BROKERAGE" || account.category === "CRYPTO_WALLET";
-  const isBank = account.category === "BANK";
   const isLiability = account.type === "LIABILITY";
+  const primaryAction = accountPrimaryAction(account);
   const depositKey = isLiability ? "typeDepositLiability" : "typeDeposit";
   const withdrawalKey = isLiability ? "typeWithdrawalLiability" : "typeWithdrawal";
   const [cashDialogOpen, setCashDialogOpen] = useState(false);
@@ -124,7 +127,8 @@ export function AccountStatCards({
     parsedCashAmount > account.cashBalance;
 
   function resetCashForm() {
-    setCashType("DEPOSIT");
+    // On a liability a withdrawal lowers what is owed: a payment.
+    setCashType(isLiability ? "WITHDRAWAL" : "DEPOSIT");
     setCashAmount("");
     setCashAmountError(false);
     setCashDate(localToday());
@@ -137,6 +141,13 @@ export function AccountStatCards({
     resetCashForm();
     setCashDialogOpen(true);
   }
+  const openFromKeyboard = useEffectEvent(openCashDialog);
+  useEffect(() => {
+    if (primaryAction !== "cash") return;
+    const handler = () => openFromKeyboard();
+    window.addEventListener("new-item", handler);
+    return () => window.removeEventListener("new-item", handler);
+  }, [primaryAction]);
 
   function handleCashAmountChange(e: React.ChangeEvent<HTMLInputElement>) {
     const next = maskAmountInput(e.target.value);
@@ -305,7 +316,9 @@ export function AccountStatCards({
     </form>
   );
 
-  const cashDialogTitle = t("accountDetail.recordCashTitle");
+  const cashDialogTitle = t(
+    isLiability ? "accountDetail.recordPaymentTitle" : "accountDetail.recordCashTitle",
+  );
   const cashDialog = isMobile ? (
     <Drawer open={cashDialogOpen} onOpenChange={(open) => !open && setCashDialogOpen(false)}>
       <DrawerContent showCloseButton={false}>
@@ -326,21 +339,50 @@ export function AccountStatCards({
     </Dialog>
   );
 
-  // BANK: cash IS the headline value, edited inline at Display scale.
-  if (isBank) {
+  const notePlaceholder = isLiability
+    ? t("accountDetail.notePlaceholderPayment")
+    : isBrokerage
+      ? t("accountDetail.notePlaceholderDeposit")
+      : t("accountDetail.notePlaceholderSalary");
+  const recordButton = isLiability ? (
+    <Button mobileTouch className="mt-3" onClick={openCashDialog}>
+      <Plus aria-hidden="true" />
+      {t("accountDetail.recordPayment")}
+    </Button>
+  ) : (
+    recordCashButton
+  );
+  const debtShareLabel = isLiability && debtShare !== null && (
+    <p className="text-sm text-muted-foreground tabular-nums">
+      {t("accountDetail.debtShare", { share: privacyMode ? HIDDEN : `${debtShare.toFixed(1)}%` })}
+    </p>
+  );
+
+  // No holdings: the balance IS the headline value, edited inline at Display scale.
+  if (!showsHoldings(account)) {
+    const balanceLabel = t(
+      isLiability
+        ? "accountDetail.amountOwed"
+        : primaryAction === "balance"
+          ? "accountDetail.currentValue"
+          : "accountDetail.cashBalance",
+    );
     return (
       <section className="space-y-1">
         <InlineBalanceEditor
           mode="hero"
+          inlineLabel={balanceLabel}
           currentBalance={account.cashBalance}
           currency={account.currency}
-          notePlaceholder={t("accountDetail.notePlaceholderSalary")}
+          notePlaceholder={notePlaceholder}
           onSave={onSaveBalance}
+          opensOnNewItem={primaryAction === "balance"}
         />
-        <div className="flex flex-wrap items-center gap-2">
-          <p className="text-sm text-muted-foreground">{t("accountDetail.cashBalance")}</p>
-          {recordCashButton}
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+          <p className="text-sm text-muted-foreground">{balanceLabel}</p>
+          {isLiability ? debtShareLabel : recordButton}
         </div>
+        {isLiability && recordButton}
         {cashDialog}
       </section>
     );
@@ -349,12 +391,6 @@ export function AccountStatCards({
   // BROKERAGE / CRYPTO / OTHER: primary is total value (cash + holdings);
   // secondary breaks it into editable cash balance + holdings market value.
   const totalValue = account.cashBalance + totalHoldingsValue;
-  const notePlaceholder =
-    account.type === "LIABILITY"
-      ? t("accountDetail.notePlaceholderPayment")
-      : isBrokerage
-        ? t("accountDetail.notePlaceholderDeposit")
-        : t("accountDetail.notePlaceholderSalary");
   return (
     <section className="space-y-1">
       <p
@@ -363,7 +399,10 @@ export function AccountStatCards({
       >
         {privacyMode ? HIDDEN : formatCurrency(totalValue, account.currency)}
       </p>
-      <p className="text-sm text-muted-foreground">{t("accountDetail.totalValue")}</p>
+      <p className="text-sm text-muted-foreground">
+        {t(isLiability ? "accountDetail.amountOwed" : "accountDetail.totalValue")}
+      </p>
+      {debtShareLabel}
       <div className="pt-2 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
         <InlineBalanceEditor
           mode="inline"
@@ -373,7 +412,7 @@ export function AccountStatCards({
           notePlaceholder={notePlaceholder}
           onSave={onSaveBalance}
         />
-        {recordCashButton}
+        {!isLiability && recordButton}
         <span className="text-muted-foreground">
           {t("accountDetail.holdingsValue")}{" "}
           <span className="tabular-nums font-medium text-foreground">
@@ -381,6 +420,7 @@ export function AccountStatCards({
           </span>
         </span>
       </div>
+      {isLiability && recordButton}
       {cashDialog}
     </section>
   );

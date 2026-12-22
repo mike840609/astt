@@ -193,7 +193,7 @@ export const CashFlowChart = memo(function CashFlowChart({ buckets, baseCurrency
                   <YAxis
                     width={50}
                     tick={{ fontSize: 12 }}
-                    tickFormatter={(v) => (privacyMode ? "" : formatChartTick(v))}
+                    tickFormatter={(v) => (privacyMode ? "" : formatChartTick(v, locale))}
                   />
                   <ChartTooltip
                     cursor={{ fill: "var(--muted)", opacity: 0.3 }}

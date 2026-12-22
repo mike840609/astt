@@ -44,6 +44,7 @@ export function FitCurrency({
   privacy: boolean;
   className?: string;
 }) {
+  const locale = useLocale();
   const full = prefix + formatCurrency(amount, currency, { maxDecimals });
   const containerRef = useRef<HTMLSpanElement>(null);
   const measureRef = useRef<HTMLSpanElement>(null);
@@ -74,7 +75,7 @@ export function FitCurrency({
       ) : fits ? (
         full
       ) : (
-        prefix + formatCurrency(amount, currency, { compact: true, maxDecimals })
+        prefix + formatCurrency(amount, currency, { compact: true, locale, maxDecimals })
       )}
       {!privacy && (
         <span
@@ -103,6 +104,7 @@ function AnimatedTotal({
   compact: boolean;
 }) {
   const mobile = useIsMobile();
+  const locale = useLocale();
   const text = useRef<HTMLSpanElement>(null);
 
   // Next.js may restore the same hidden page. Layout effects reconnect in
@@ -123,7 +125,10 @@ function AnimatedTotal({
   // desktop rolls in from zero. Later changes roll only the digits that differ.
   return (
     <span ref={text}>
-      <RollingNumber value={formatCurrency(amount, currency, compact)} rollIn={!mobile} />
+      <RollingNumber
+        value={formatCurrency(amount, currency, { compact, locale: compact ? locale : undefined })}
+        rollIn={!mobile}
+      />
     </span>
   );
 }

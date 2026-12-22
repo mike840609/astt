@@ -50,7 +50,7 @@ import type { LucideIcon } from "lucide-react";
 import { formatCurrency } from "@/lib/currencies";
 import { buildAssetAccountColorMap } from "@/lib/account-colors";
 import { toast } from "sonner";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { usePrivacyMode } from "@/components/layout/privacy-mode-context";
 import { useDensity } from "@/components/layout/density-context";
 import { AccountsOnboarding } from "./accounts-onboarding";
@@ -1229,6 +1229,7 @@ function MobileSummaryStrip({
 }) {
   const { privacyMode } = usePrivacyMode();
   const t = useTranslations();
+  const locale = useLocale();
 
   return (
     <div className="flex items-center justify-between text-sm">
@@ -1236,13 +1237,17 @@ function MobileSummaryStrip({
         <div>
           <p className="text-xs text-muted-foreground">{t("accountsList.assets")}</p>
           <p className="font-semibold tabular-nums text-[var(--gain-ink)]">
-            {privacyMode ? HIDDEN : formatCurrency(totalAssets, baseCurrency, true)}
+            {privacyMode
+              ? HIDDEN
+              : formatCurrency(totalAssets, baseCurrency, { compact: true, locale })}
           </p>
         </div>
         <div>
           <p className="text-xs text-muted-foreground">{t("accountsList.liabilities")}</p>
           <p className="font-semibold tabular-nums text-[var(--loss-ink)]">
-            {privacyMode ? HIDDEN : formatCurrency(totalLiabilities, baseCurrency, true)}
+            {privacyMode
+              ? HIDDEN
+              : formatCurrency(totalLiabilities, baseCurrency, { compact: true, locale })}
           </p>
         </div>
       </div>

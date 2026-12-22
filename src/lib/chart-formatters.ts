@@ -13,28 +13,40 @@ function getMonthFormatter(locale: string): Intl.DateTimeFormat {
   return formatter;
 }
 
-/**
- * Compact axis label (500, 50K, 2.5M). Pass the axis `step` when ticks are closer
- * together than the default precision (one decimal for M, none for K); otherwise
- * neighbours like 1.95M and 2.00M both print as "2.0M". When a unit would need
- * more than two decimals for that step, the next smaller unit is used instead
- * (formatChartTick(1_000_500, 500) -> "1000.5K"), keeping labels distinct. Plain
- * numbers allow up to four decimals. With niceTicks' 1% minimum span, labels stay
- * within ~6 characters; a negative axis near 10M can reach 7 ("-10.05M").
- */
-export function formatChartTick(v: number, step?: number): string {
-  const abs = Math.abs(v);
-  const units: [number, string][] = [
+// The same units formatCurrency shortens to, largest first.
+const TICK_UNITS: Record<string, [number, string][]> = {
+  "en-US": [
+    [1_000_000_000, "B"],
     [1_000_000, "M"],
     [1_000, "K"],
-    [1, ""],
-  ];
+  ],
+  "zh-TW": [
+    [100_000_000, "億"],
+    [10_000, "萬"],
+  ],
+  "zh-CN": [
+    [100_000_000, "亿"],
+    [10_000, "万"],
+  ],
+};
+
+/**
+ * Compact axis label (500, 50K, 2.5M; 250萬 in Chinese), up to three digits. Pass
+ * the axis `step` when ticks are closer together than that; otherwise neighbours
+ * like 1.995M and 2.000M both print as "2M". When a unit would need more than two
+ * decimals for that step, the next smaller unit is used instead
+ * (formatChartTick(1_000_500, "en-US", 500) -> "1000.5K"), keeping labels distinct.
+ * Plain numbers allow up to four decimals. With niceTicks' 1% minimum span, labels
+ * stay within ~6 characters; a negative axis near 10M can reach 7 ("-10.05M").
+ */
+export function formatChartTick(v: number, locale: string, step?: number): string {
+  const abs = Math.abs(v);
+  const units: [number, string][] = [...(TICK_UNITS[locale] ?? TICK_UNITS["en-US"]), [1, ""]];
   for (const [unit, suffix] of units) {
     if (unit > 1 && abs < unit) continue;
     if (!step || step <= 0) {
-      return unit === 1
-        ? String(Math.round(v))
-        : `${(v / unit).toFixed(unit === 1_000_000 ? 1 : 0)}${suffix}`;
+      const scaled = v / unit;
+      return `${Math.abs(scaled) >= 100 ? Math.round(scaled) : Number(scaled.toPrecision(3))}${suffix}`;
     }
     const decimals = Math.max(0, Math.ceil(-Math.log10(step / unit) - 1e-9));
     if (decimals > 2 && unit > 1) continue;

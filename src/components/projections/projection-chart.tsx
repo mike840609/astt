@@ -13,7 +13,7 @@ import {
   ReferenceDot,
   ResponsiveContainer,
 } from "recharts";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { formatCurrency } from "@/lib/currencies";
 import { formatChartTick } from "@/lib/chart-formatters";
 import { usePrivacyMode } from "@/components/layout/privacy-mode-context";
@@ -55,6 +55,7 @@ function ProjectionTooltip({
   t: ReturnType<typeof useTranslations<"projections">>;
   privacyMode?: boolean;
 }) {
+  const locale = useLocale();
   if (!active || !payload?.length) return null;
 
   return (
@@ -72,7 +73,9 @@ function ProjectionTooltip({
               {entry.name}
             </span>
             <span className="font-medium tabular-nums">
-              {privacyMode ? "***" : formatCurrency(entry.value, baseCurrency, true)}
+              {privacyMode
+                ? "***"
+                : formatCurrency(entry.value, baseCurrency, { compact: true, locale })}
             </span>
           </div>
         ))}
@@ -83,7 +86,9 @@ function ProjectionTooltip({
             {t("chartFIRETarget")}
           </span>
           <span className="font-medium tabular-nums">
-            {privacyMode ? "***" : formatCurrency(fireNumber, baseCurrency, true)}
+            {privacyMode
+              ? "***"
+              : formatCurrency(fireNumber, baseCurrency, { compact: true, locale })}
           </span>
         </div>
       )}
@@ -100,6 +105,7 @@ export function ProjectionChart({
   height = 360,
 }: Props) {
   const t = useTranslations("projections");
+  const locale = useLocale();
   const { privacyMode } = usePrivacyMode();
   const [mounted, setMounted] = useState(false);
   const gradientId = useId();
@@ -161,7 +167,7 @@ export function ProjectionChart({
             tickLine={false}
             axisLine={false}
             tick={{ fontSize: 12, fill: "var(--muted-foreground)" }}
-            tickFormatter={(v) => (privacyMode ? "" : formatChartTick(v))}
+            tickFormatter={(v) => (privacyMode ? "" : formatChartTick(v, locale))}
           />
           <Tooltip
             cursor={{ stroke: "var(--border)", strokeWidth: 1 }}

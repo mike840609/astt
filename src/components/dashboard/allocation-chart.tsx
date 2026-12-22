@@ -4,7 +4,7 @@ import { useState, useMemo, useCallback, useRef } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { PieChart, Pie, Cell, Sector, Label } from "recharts";
 import { useContainerWidth } from "@/hooks/use-container-size";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { usePrivacyMode } from "@/components/layout/privacy-mode-context";
 import { useDensity } from "@/components/layout/density-context";
 import { formatCurrency } from "@/lib/currencies";
@@ -30,6 +30,7 @@ export function AllocationChart({ summary }: { summary: NetWorthSummary }) {
   const containerWidth = useContainerWidth(containerRef);
   const [activeIndex, setActiveIndex] = useState<number>(-1);
   const t = useTranslations();
+  const locale = useLocale();
   const { privacyMode } = usePrivacyMode();
   const { isAnimationActive, onAnimationEnd } = useChartAnimation();
   const { density } = useDensity();
@@ -157,7 +158,10 @@ export function AllocationChart({ summary }: { summary: NetWorthSummary }) {
                               ? `${activeItem.percentage}%`
                               : privacyMode
                                 ? "••••"
-                                : formatCurrency(total, summary.baseCurrency, true);
+                                : formatCurrency(total, summary.baseCurrency, {
+                                    compact: true,
+                                    locale,
+                                  });
                             const displayLabel = activeItem
                               ? activeItem.name
                               : t("allocationChart.total");

@@ -36,19 +36,19 @@ describe("chart-formatters", () => {
 
   describe("formatChartTick & getMonthTickInterval", () => {
     it("formats ticks with K and M abbreviations", () => {
-      expect(formatChartTick(500)).toBe("500");
-      expect(formatChartTick(50_000)).toBe("50K");
-      expect(formatChartTick(2_500_000)).toBe("2.5M");
+      expect(formatChartTick(500, "en-US")).toBe("500");
+      expect(formatChartTick(50_000, "en-US")).toBe("50K");
+      expect(formatChartTick(2_500_000, "en-US")).toBe("2.5M");
     });
 
     it("keeps neighbouring ticks distinct when given the axis step", () => {
       const { ticks, step } = niceTicks(1_820_000, 2_120_000);
-      const labels = ticks.map((t) => formatChartTick(t, step));
+      const labels = ticks.map((t) => formatChartTick(t, "en-US", step));
       expect(new Set(labels).size).toBe(labels.length);
       expect(ticks[0]).toBeLessThanOrEqual(1_820_000);
       expect(ticks.at(-1)).toBeGreaterThanOrEqual(2_120_000);
-      expect(formatChartTick(1_950_000, 50_000)).toBe("1.95M");
-      expect(formatChartTick(64_200, 200)).toBe("64.2K");
+      expect(formatChartTick(1_950_000, "en-US", 50_000)).toBe("1.95M");
+      expect(formatChartTick(64_200, "en-US", 200)).toBe("64.2K");
     });
 
     it.each([
@@ -60,10 +60,38 @@ describe("chart-formatters", () => {
       [0.001, 0.002],
     ])("labels a near-flat span %d..%d with distinct, short ticks", (min, max) => {
       const { ticks, step } = niceTicks(min, max);
-      const labels = ticks.map((t) => formatChartTick(t, step));
+      const labels = ticks.map((t) => formatChartTick(t, "en-US", step));
       expect(new Set(labels).size, labels.join(" | ")).toBe(labels.length);
+      for (const locale of ["zh-TW", "zh-CN"]) {
+        const own = ticks.map((t) => formatChartTick(t, locale, step));
+        expect(new Set(own).size, own.join(" | ")).toBe(own.length);
+        for (const label of own) expect(label.length, label).toBeLessThanOrEqual(6);
+      }
       // The axis is 42px wide; keep labels to ~6 characters.
       for (const label of labels) expect(label.length, label).toBeLessThanOrEqual(6);
+    });
+
+    it("uses the units of the language", () => {
+      expect(formatChartTick(1_500_000_000, "en-US")).toBe("1.5B");
+      expect(formatChartTick(1_500_000, "zh-TW")).toBe("150萬");
+      expect(formatChartTick(-12_500, "zh-TW")).toBe("-1.25萬");
+      expect(formatChartTick(150_000_000, "zh-TW")).toBe("1.5億");
+      expect(formatChartTick(150_000_000, "zh-CN")).toBe("1.5亿");
+      expect(formatChartTick(5_000, "zh-CN")).toBe("5000");
+      expect(formatChartTick(1_950_000, "zh-TW", 50_000)).toBe("195萬");
+      expect(formatChartTick(64_200, "zh-TW", 200)).toBe("6.42萬");
+      expect(formatChartTick(0, "zh-TW")).toBe("0");
+    });
+
+    it("keeps ticks distinct on axes that give no step", () => {
+      const ticks = [0, 2_500, 5_000, 7_500, 10_000];
+      expect(ticks.map((v) => formatChartTick(v, "en-US"))).toEqual([
+        "0",
+        "2.5K",
+        "5K",
+        "7.5K",
+        "10K",
+      ]);
     });
 
     it("calculates tick interval correctly", () => {

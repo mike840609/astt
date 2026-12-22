@@ -19,6 +19,7 @@ vi.mock("next/dynamic", () => ({
 }));
 
 vi.mock("next-intl", () => ({
+  useLocale: () => "en-US",
   useTranslations: () => (key: string, values?: { defaultValue?: string }) =>
     values?.defaultValue ?? key,
 }));

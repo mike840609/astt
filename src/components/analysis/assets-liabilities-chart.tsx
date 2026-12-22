@@ -192,7 +192,7 @@ export const AssetsLiabilitiesChart = memo(function AssetsLiabilitiesChart({
                   <YAxis
                     width={50}
                     tick={{ fontSize: 12 }}
-                    tickFormatter={(v) => (privacyMode ? "" : formatChartTick(v))}
+                    tickFormatter={(v) => (privacyMode ? "" : formatChartTick(v, locale))}
                   />
                   <ReferenceLine y={0} stroke="var(--border)" strokeWidth={1.5} />
                   <ChartTooltip

@@ -9,7 +9,7 @@ import {
 } from "@/lib/services/account-service";
 import { fetchUserAccountsWithHoldings } from "@/lib/services/net-worth-service";
 import { getSession } from "@/lib/auth-session";
-import { getAllExchangeRates, resolveRate } from "@/lib/services/exchange-rate-service";
+import { getAllExchangeRates, ratesInto, resolveRate } from "@/lib/services/exchange-rate-service";
 import { log } from "@/lib/logger";
 import { getMessages } from "next-intl/server";
 import { NextIntlClientProvider } from "next-intl";
@@ -27,6 +27,7 @@ const CLIENT_NAMESPACES = [
   "quickAddHolding",
   "optionBuilder",
   "editHolding",
+  "sellHolding",
 ];
 
 async function AccountDetailContent({ params }: { params: Promise<{ id: string }> }) {
@@ -91,6 +92,7 @@ async function AccountDetailContent({ params }: { params: Promise<{ id: string }
             account={serialized}
             priceMap={priceMap}
             ratesMap={ratesMap}
+            tradeRates={ratesInto(allRatesMap, [serialized.currency])}
             isDemo={session.user.isDemo}
           />
         </div>

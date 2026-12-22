@@ -5,7 +5,8 @@ import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 import { createHoldingSchema, updateHoldingSchema, deleteHoldingSchema } from "@/lib/validators";
 import { fetchStockPrices, fetchCryptoPrices } from "@/lib/services/price-service";
-import { refreshExchangeRates } from "@/lib/services/exchange-rate-service";
+import { getFreshExchangeRates, refreshExchangeRates } from "@/lib/services/exchange-rate-service";
+import { tradeCashAmount } from "@/lib/services/balance";
 import { ok, failure, validationError } from "@/lib/api-responses";
 import { withAuth } from "@/lib/api-handler";
 import { parseOccSymbol, formatOptionLabel, OptionError } from "@/lib/options";
@@ -14,6 +15,7 @@ import { log } from "@/lib/logger";
 type IdCtx = { params: Promise<{ id: string }> };
 
 class StaleHoldingError extends Error {}
+class HoldingCurrencyMismatchError extends Error {}
 
 function invalidateUserCaches(userId: string) {
   revalidateTag(`accounts:${userId}`, { expire: 0 });
@@ -80,7 +82,7 @@ export const POST = withAuth<IdCtx>(
 
     const account = await prisma.account.findUnique({
       where: { id, userId },
-      select: { id: true },
+      select: { id: true, type: true, currency: true },
     });
     if (!account) return failure("Not found", 404);
 
@@ -118,42 +120,80 @@ export const POST = withAuth<IdCtx>(
       }
     }
 
+    const { unitPrice, payFromCash, ...holdingData } = parsed.data;
+    const currency = optionMetadata?.currency ?? holdingData.currency;
+    let cashDebit: Decimal | null = null;
+    if (payFromCash && unitPrice !== undefined) {
+      if (account.type !== "ASSET") return failure("A debt account has no cash to pay from", 400);
+      cashDebit = tradeCashAmount(
+        {
+          quantity: holdingData.quantity,
+          unitPrice,
+          multiplier: optionMetadata?.contractMultiplier,
+          currency,
+        },
+        account.currency,
+        await getFreshExchangeRates(),
+      );
+      if (cashDebit === null) {
+        return failure(`No exchange rate from ${currency} to ${account.currency}`, 400);
+      }
+    }
+
     // Atomic upsert: increment on the existing row avoids the read-modify-write
     // race when two adds for the same symbol land concurrently, and the BUY log
     // commits with the holding so the audit trail can't diverge.
-    const holding = await prisma.$transaction(async (tx) => {
-      const { unitPrice: _unitPrice, ...holdingData } = parsed.data;
-      const upserted = await tx.holding.upsert({
-        where: { accountId_symbol: { accountId: id, symbol: parsed.data.symbol } },
-        update: { quantity: { increment: parsed.data.quantity } },
-        create: optionMetadata
-          ? {
-              accountId: id,
-              symbol: parsed.data.symbol,
-              name: optionMetadata.name,
-              quantity: parsed.data.quantity,
-              currency: optionMetadata.currency,
-              assetType: "OPTION",
-              underlyingSymbol: optionMetadata.underlyingSymbol,
-              optionType: optionMetadata.optionType,
-              strike: optionMetadata.strike,
-              expiration: optionMetadata.expiration,
-              contractMultiplier: optionMetadata.contractMultiplier,
-            }
-          : { accountId: id, ...holdingData },
-      });
+    let holding;
+    try {
+      holding = await prisma.$transaction(async (tx) => {
+        const upserted = await tx.holding.upsert({
+          where: { accountId_symbol: { accountId: id, symbol: parsed.data.symbol } },
+          update: { quantity: { increment: parsed.data.quantity } },
+          create: optionMetadata
+            ? {
+                accountId: id,
+                symbol: parsed.data.symbol,
+                name: optionMetadata.name,
+                quantity: parsed.data.quantity,
+                currency: optionMetadata.currency,
+                assetType: "OPTION",
+                underlyingSymbol: optionMetadata.underlyingSymbol,
+                optionType: optionMetadata.optionType,
+                strike: optionMetadata.strike,
+                expiration: optionMetadata.expiration,
+                contractMultiplier: optionMetadata.contractMultiplier,
+              }
+            : { accountId: id, ...holdingData },
+        });
 
-      await tx.holdingTransaction.create({
-        data: {
-          holdingId: upserted.id,
-          type: "BUY",
-          quantity: parsed.data.quantity,
-          ...(parsed.data.unitPrice !== undefined && { unitPrice: parsed.data.unitPrice }),
-        },
-      });
+        await tx.holdingTransaction.create({
+          data: {
+            holdingId: upserted.id,
+            type: "BUY",
+            quantity: parsed.data.quantity,
+            ...(unitPrice !== undefined && { unitPrice }),
+            ...(cashDebit !== null && { cashDebit }),
+          },
+        });
 
-      return upserted;
-    });
+        if (cashDebit !== null) {
+          // An existing row keeps its own currency, so the price just converted
+          // would be stored as an amount in the wrong one.
+          if (upserted.currency !== currency) throw new HoldingCurrencyMismatchError();
+          await tx.account.update({
+            where: { id },
+            data: { cashBalance: { decrement: cashDebit } },
+          });
+        }
+
+        return upserted;
+      });
+    } catch (error) {
+      if (error instanceof HoldingCurrencyMismatchError) {
+        return failure("This account already holds the symbol in another currency", 409);
+      }
+      throw error;
+    }
 
     if (principal.kind === "formal") {
       after(() => warmPriceCacheFor(holding.symbol, holding.assetType));
@@ -175,7 +215,7 @@ export const PATCH = withAuth<IdCtx>(
     const parsed = updateHoldingSchema.safeParse(body);
     if (!parsed.success) return validationError(parsed.error);
 
-    const { id, ...data } = parsed.data;
+    const { id, isSplit, ...data } = parsed.data;
 
     const existing = await prisma.holding.findFirst({
       where: { id, accountId, account: { userId } },
@@ -227,6 +267,9 @@ export const PATCH = withAuth<IdCtx>(
             type: "EDIT",
             quantity: diff,
             note: `Quantity changed from ${existing.quantity} to ${data.quantity}`,
+            // 0 = explained without cash: analysis does not count a split as
+            // money in or out. Closing a position is never a split.
+            ...(isSplit && data.quantity !== 0 && { cashDebit: 0 }),
           },
         });
 

@@ -92,6 +92,8 @@ const baseHoldingFields = {
   quantity: crudDecimalNumber.positive("Quantity must be positive"),
   unitPrice: crudDecimalNumber.positive("Buy unit price must be positive").optional(),
   currency: z.string().length(3).default("USD"),
+  // Take the cost out of the account's cash in the same step.
+  payFromCash: z.boolean().optional(),
 };
 
 const createNonOptionHoldingSchema = z.object({
@@ -117,10 +119,12 @@ const createOptionHoldingSchema = z
     path: ["symbol"],
   });
 
-export const createHoldingSchema = z.discriminatedUnion("assetType", [
-  createNonOptionHoldingSchema,
-  createOptionHoldingSchema,
-]);
+export const createHoldingSchema = z
+  .discriminatedUnion("assetType", [createNonOptionHoldingSchema, createOptionHoldingSchema])
+  .refine((d) => !d.payFromCash || d.unitPrice !== undefined, {
+    message: "A unit price is required to pay from cash",
+    path: ["unitPrice"],
+  });
 
 export const updateHoldingSchema = z.object({
   id: z.string(),
@@ -141,6 +145,16 @@ export const updateHoldingSchema = z.object({
   // those fields server-side from the OCC symbol. The PATCH route also rejects
   // assetType changes on existing OPTION holdings.
   assetType: z.enum(NON_OPTION_ASSET_TYPES).optional(),
+  // The quantity change is a stock split or stock dividend, not a trade.
+  isSplit: z.boolean().optional(),
+});
+
+export const sellHoldingSchema = z.object({
+  id: z.string().min(1, "Holding ID required"),
+  quantity: crudDecimalNumber.positive("Quantity must be positive"),
+  unitPrice: crudDecimalNumber.positive("Sell unit price must be positive"),
+  // False when the proceeds went somewhere this account does not track.
+  toCash: z.boolean().default(true),
 });
 
 export const deleteHoldingSchema = z.object({
@@ -500,9 +514,9 @@ const importNullableTimestamp = z.iso.datetime().optional().nullable();
 // since analysis bucketing falls back to createdAt only when it is null.
 const importOccurrenceDate = z.iso.datetime().optional().nullable();
 const importMaterializedAt = z.iso.datetime().optional().nullable();
-// The exact cash a DCA-materialized buy removed from its account, in the
-// account's currency. Absent in pre-1.5 backups and null on manual rows; those
-// rows fall back to the approximate reversal (see the transactions route).
+// The exact cash a holding transaction moved, in the account's currency:
+// positive for a purchase, negative for a sale, 0 for a split. Absent in pre-1.5
+// backups and null on rows that recorded none.
 const importCashDebit = decimalSchema.optional().nullable();
 const importHoldingTransactionUnitPrice = decimalSchema
   .optional()

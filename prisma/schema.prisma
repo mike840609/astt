@@ -119,9 +119,10 @@ model HoldingTransaction {
   // Durable DCA-generation provenance, mirroring CashTransaction. Unlike
   // recurringId (SetNull) this survives rule deletion, so a generated BUY stays
   // recognizable — and its cash reversible — after the rule is gone.
-  // `cashDebit` is the exact cash the materialization removed from the account,
-  // in the ACCOUNT's currency, so a reversal never re-derives it from price and
-  // today's FX. NULL on manual rows and on rows generated before these columns
+  // `cashDebit` is the exact cash this row removed from the account, in the
+  // ACCOUNT's currency, so a reversal never re-derives it from price and today's
+  // FX. Negative when a sale added cash; 0 on an EDIT row means a stock split.
+  // NULL when no cash was recorded, and on rows generated before these columns
   // existed (their per-occurrence amount is unrecoverable: the rule's `amount`
   // may have been edited since). No `materializedAtEstimated` twin here: this
   // timestamp is provenance only — nothing reads or displays it as an instant.

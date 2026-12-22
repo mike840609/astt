@@ -25,6 +25,7 @@ import { DiscardConfirmDialog } from "@/components/discard-confirm-dialog";
 import type { SerializedAccountWithHoldings } from "@/lib/types";
 import { HoldingSearch } from "./holding-search";
 import type { SearchResult } from "./holding-search";
+import { PayFromCashField, useCashPayment } from "./pay-from-cash";
 import {
   maskAmountInput,
   parseAmountInput,
@@ -58,11 +59,14 @@ export function QuickAddHolding({
   open,
   onClose,
   accounts,
+  rates,
   defaultCurrency = "USD",
 }: {
   open: boolean;
   onClose: () => void;
   accounts: SerializedAccountWithHoldings[];
+  /** Known exchange rates into the accounts' currencies, keyed "FROM_TO". */
+  rates: Record<string, number>;
   defaultCurrency?: string;
 }) {
   const router = useRouter();
@@ -90,6 +94,10 @@ export function QuickAddHolding({
   const [selectedAccountId, setSelectedAccountId] = useState("");
   const [quantityError, setQuantityError] = useState("");
   const [unitPriceError, setUnitPriceError] = useState("");
+  const payment = useCashPayment(
+    accounts.find((a) => a.id === selectedAccountId),
+    rates,
+  );
 
   function handleQuantityChange(e: React.ChangeEvent<HTMLInputElement>) {
     const next = maskAmountInput(e.target.value);
@@ -152,6 +160,7 @@ export function QuickAddHolding({
     setQuantityError("");
     setUnitPriceError("");
     setManualMode(false);
+    payment.reset();
   }
 
   function resetForm() {
@@ -197,6 +206,7 @@ export function QuickAddHolding({
       setUnitPriceError(t("quickAddHolding.invalidUnitPrice"));
       return;
     }
+    if (!payment.confirm(trade)) return;
 
     setLoading(true);
     try {
@@ -234,6 +244,7 @@ export function QuickAddHolding({
           assetType,
           currency,
           ...(unitPriceResult.value !== undefined ? { unitPrice: unitPriceResult.value } : {}),
+          payFromCash: payment.enabled,
         }),
       });
 
@@ -269,6 +280,14 @@ export function QuickAddHolding({
     !unitPriceError &&
     parsedUnitPrice.error !== "invalid";
 
+  const trade = {
+    quantity: parseAmountInput(quantity),
+    unitPrice: parsedUnitPrice.value ?? NaN,
+    multiplier: assetType === "OPTION" ? 100 : 1,
+    currency,
+  };
+  const cashState = payment.check(trade);
+
   const matchingAccounts = getMatchingAccounts();
   const targetCategory = ASSET_TYPE_TO_CATEGORY[assetType] || "BROKERAGE";
   const categoryLabel = t(`categories.${targetCategory}` as Parameters<typeof t>[0], {
@@ -287,6 +306,30 @@ export function QuickAddHolding({
             defaultValue: "Add Option Contract",
           })
         : t("quickAddHolding.titleSearch");
+
+  const unitPriceField = (
+    <div className="space-y-2">
+      <Label htmlFor={unitPriceId} className="text-base font-medium">
+        {t("quickAddHolding.labelUnitPrice")}
+      </Label>
+      <Input
+        id={unitPriceId}
+        type="text"
+        inputMode="decimal"
+        value={unitPrice}
+        onChange={handleUnitPriceChange}
+        onBlur={handleUnitPriceBlur}
+        placeholder={t("quickAddHolding.placeholderUnitPrice")}
+        className="text-lg h-12"
+        aria-invalid={!!unitPriceError}
+      />
+      {unitPriceError && (
+        <p className="text-xs text-destructive" role="alert">
+          {unitPriceError}
+        </p>
+      )}
+    </div>
+  );
 
   const body = (
     <>
@@ -447,27 +490,7 @@ export function QuickAddHolding({
                 )}
               </div>
 
-              <div className="space-y-2">
-                <Label htmlFor={unitPriceId} className="text-base font-medium">
-                  {t("quickAddHolding.labelUnitPrice")}
-                </Label>
-                <Input
-                  id={unitPriceId}
-                  type="text"
-                  inputMode="decimal"
-                  value={unitPrice}
-                  onChange={handleUnitPriceChange}
-                  onBlur={handleUnitPriceBlur}
-                  placeholder={t("quickAddHolding.placeholderUnitPrice")}
-                  className="text-lg h-12"
-                  aria-invalid={!!unitPriceError}
-                />
-                {unitPriceError && (
-                  <p className="text-xs text-destructive" role="alert">
-                    {unitPriceError}
-                  </p>
-                )}
-              </div>
+              {unitPriceField}
 
               {/* ── Actions ── */}
               <div className="flex justify-end gap-2 pt-2">
@@ -550,6 +573,10 @@ export function QuickAddHolding({
             </div>
           )}
 
+          <PayFromCashField payment={payment} trade={trade} />
+          {/* The price is optional on the first step, but paying from cash needs it. */}
+          {payment.enabled && unitPriceField}
+
           <div className="flex justify-between pt-2">
             <Button type="button" variant="ghost" onClick={() => setStep("form")}>
               {t("quickAddHolding.back")}
@@ -558,8 +585,12 @@ export function QuickAddHolding({
               <Button type="button" variant="outline" onClick={requestClose}>
                 {t("quickAddHolding.cancel")}
               </Button>
-              <Button type="button" disabled={loading} onClick={handleSubmit}>
-                {loading ? t("quickAddHolding.adding") : t("quickAddHolding.addHolding")}
+              <Button type="button" disabled={loading || cashState.blocked} onClick={handleSubmit}>
+                {loading
+                  ? t("quickAddHolding.adding")
+                  : cashState.confirming
+                    ? t("quickAddHolding.payFromCashConfirm")
+                    : t("quickAddHolding.addHolding")}
               </Button>
             </div>
           </div>

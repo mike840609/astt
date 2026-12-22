@@ -22,6 +22,7 @@ const expectedPolicies: Record<string, Record<string, DemoPolicy>> = {
     GET: "allow",
     POST: "allow",
   },
+  "src/app/api/accounts/[id]/holdings/sell/route.ts": { POST: "allow" },
   "src/app/api/accounts/[id]/recurring-investments/[recurringId]/route.ts": {
     DELETE: "allow",
     PATCH: "allow",

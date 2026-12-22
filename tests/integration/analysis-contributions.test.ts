@@ -34,6 +34,8 @@ vi.doMock("@/lib/api-handler", () => ({
 
 let accountsRoute: typeof import("@/app/api/accounts/route");
 let accountRoute: typeof import("@/app/api/accounts/[id]/route");
+let holdings: typeof import("@/app/api/accounts/[id]/holdings/route");
+let sellRoute: typeof import("@/app/api/accounts/[id]/holdings/sell/route");
 let history: typeof import("@/lib/services/history-service");
 let createSnapshot: typeof import("@/lib/services/snapshot-service").createSnapshot;
 let computeAnalysisRangeSeries: typeof import("@/lib/services/analysis-series-service").computeAnalysisRangeSeries;
@@ -41,6 +43,8 @@ let computeAnalysisRangeSeries: typeof import("@/lib/services/analysis-series-se
 beforeAll(async () => {
   accountsRoute = await import("@/app/api/accounts/route");
   accountRoute = await import("@/app/api/accounts/[id]/route");
+  holdings = await import("@/app/api/accounts/[id]/holdings/route");
+  sellRoute = await import("@/app/api/accounts/[id]/holdings/sell/route");
   history = await import("@/lib/services/history-service");
   ({ createSnapshot } = await import("@/lib/services/snapshot-service"));
   ({ computeAnalysisRangeSeries } = await import("@/lib/services/analysis-series-service"));
@@ -202,5 +206,135 @@ describe("deleting an account", () => {
 
     const [s] = await prisma.netWorthSnapshot.findMany({ where: { userId: owner } });
     expect((s.breakdown as Record<string, object>)[gone.id]).not.toHaveProperty("type");
+  });
+});
+
+describe("holdings", () => {
+  const price = (value: number) =>
+    prisma.priceCache.upsert({
+      where: { symbol: SYMBOL },
+      update: { price: value },
+      create: { symbol: SYMBOL, price: value, currency: "USD" },
+    });
+  async function broker() {
+    const { id } = await account({ cashBalance: 500_000 });
+    await price(500);
+    await snapshot("2026-06-30");
+    return id;
+  }
+  const buy = async (id: string, payFromCash: boolean) => {
+    const body = {
+      symbol: SYMBOL,
+      name: "Test",
+      assetType: "STOCK",
+      currency: "USD",
+      quantity: 1000,
+      unitPrice: 500,
+      payFromCash,
+    };
+    const response = await holdings.POST(request("POST", body), at(id));
+    expect(response.status).toBe(201);
+    return (await response.json()).data.id as string;
+  };
+
+  it("count as money in when added without cash (scenario 1)", async () => {
+    const id = await broker();
+    await buy(id, false);
+    await enteredOn("2026-07-10");
+    await snapshot("2026-07-11");
+
+    const { july, series } = await analysis();
+    expect(july).toEqual([500_000, 0]);
+    expect(series.investmentReturnPct).toBe(0);
+  });
+
+  it("count as nothing when bought from and sold into cash (scenarios 2 and 5)", async () => {
+    const id = await broker();
+    const holdingId = await buy(id, true);
+    await enteredOn("2026-07-10");
+    await snapshot("2026-07-11");
+    const sale = { id: holdingId, quantity: 1000, unitPrice: 500 };
+    expect((await sellRoute.POST(request("POST", sale), at(id))).status).toBe(200);
+    await enteredOn("2026-08-10");
+    await snapshot("2026-08-11");
+
+    const { july, august } = await analysis();
+    expect(july).toEqual([0, 0]);
+    expect(august).toEqual([0, 0]);
+  });
+
+  it("count a sale whose money went elsewhere as money out", async () => {
+    const id = await broker();
+    const holdingId = await buy(id, true);
+    await enteredOn("2026-07-10");
+    await snapshot("2026-07-11");
+    const sale = { id: holdingId, quantity: 1000, unitPrice: 500, toCash: false };
+    expect((await sellRoute.POST(request("POST", sale), at(id))).status).toBe(200);
+    await enteredOn("2026-08-10");
+    await snapshot("2026-08-11");
+
+    expect((await analysis()).august).toEqual([-500_000, 0]);
+  });
+
+  it("count as nothing for a split (scenario 13), and later prices stay market", async () => {
+    const id = await broker();
+    const holdingId = await buy(id, true);
+    await enteredOn("2026-07-10");
+    await snapshot("2026-07-11");
+    const split = { id: holdingId, quantity: 2000, isSplit: true };
+    expect((await holdings.PATCH(request("PATCH", split), at(id))).status).toBe(200);
+    await enteredOn("2026-07-12");
+    await price(250);
+    await snapshot("2026-07-13");
+    await price(275);
+    await snapshot("2026-08-11");
+
+    const { july, august } = await analysis();
+    expect(july).toEqual([0, 0]);
+    expect(august).toEqual([0, 50_000]);
+  });
+
+  it("count as nothing when a recurring rule bought them (scenario 14)", async () => {
+    const id = await broker();
+    const holding = await prisma.holding.create({
+      data: {
+        accountId: id,
+        symbol: SYMBOL,
+        name: "Test",
+        quantity: 0,
+        assetType: "STOCK",
+        currency: "USD",
+      },
+    });
+    const day = new Date("2026-07-10");
+    const post = (cashDebit: number | null) =>
+      prisma.$transaction([
+        prisma.holdingTransaction.create({
+          data: {
+            holdingId: holding.id,
+            type: "BUY",
+            quantity: 100,
+            unitPrice: 500,
+            cashDebit, // null on rows from before the column existed
+            occurrenceDate: day,
+            createdAt: day,
+            materializedAt: new Date("2026-07-09T21:30:00Z"),
+          },
+        }),
+        prisma.holding.update({
+          where: { id: holding.id },
+          data: { quantity: { increment: 100 } },
+        }),
+        prisma.account.update({ where: { id }, data: { cashBalance: { decrement: 50_000 } } }),
+      ]);
+    await prisma.holding.update({
+      where: { id: holding.id },
+      data: { createdAt: new Date("2026-07-09T21:30:00Z") },
+    });
+    await post(50_000);
+    await post(null);
+    await snapshot("2026-07-11");
+
+    expect((await analysis()).july).toEqual([0, 0]);
   });
 });

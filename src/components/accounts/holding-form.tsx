@@ -16,8 +16,10 @@ import { DiscardConfirmDialog } from "@/components/discard-confirm-dialog";
 import { toast } from "sonner";
 import { HoldingSearch } from "./holding-search";
 import type { SearchResult } from "./holding-search";
+import { PayFromCashField, useCashPayment } from "./pay-from-cash";
 import { OptionBuilder } from "./option-builder";
 import { maskAmountInput, parseAmountInput, formatHoldingAmountInput } from "@/lib/amount-input";
+import type { SerializedAccountWithHoldings } from "@/lib/types";
 
 const ASSET_TYPES = ["STOCK", "ETF", "CRYPTO", "MUTUAL_FUND", "BOND", "OTHER"] as const;
 
@@ -26,12 +28,15 @@ type Mode = "stock" | "option";
 export function HoldingForm({
   open,
   onClose,
-  accountId,
+  account,
+  rates,
   onSuccess,
 }: {
   open: boolean;
   onClose: () => void;
-  accountId: string;
+  account: SerializedAccountWithHoldings;
+  /** Known exchange rates, keyed "FROM_TO". */
+  rates: Record<string, number>;
   onSuccess?: () => void;
 }) {
   const router = useRouter();
@@ -51,6 +56,7 @@ export function HoldingForm({
   const [quantityError, setQuantityError] = useState("");
   const [unitPrice, setUnitPrice] = useState("");
   const [unitPriceError, setUnitPriceError] = useState("");
+  const payment = useCashPayment(account, rates);
 
   function handleQuantityChange(e: React.ChangeEvent<HTMLInputElement>) {
     const next = maskAmountInput(e.target.value);
@@ -114,6 +120,7 @@ export function HoldingForm({
     setUnitPrice("");
     setUnitPriceError("");
     setManualMode(false);
+    payment.reset();
   }
 
   function resetForm() {
@@ -134,12 +141,19 @@ export function HoldingForm({
     currency: string;
     unitPrice?: number;
   }) {
+    const trade = {
+      quantity: payload.quantity,
+      unitPrice: payload.unitPrice ?? NaN,
+      multiplier: payload.assetType === "OPTION" ? 100 : 1,
+      currency: payload.currency,
+    };
+    if (!payment.confirm(trade)) return;
     setLoading(true);
     try {
-      const res = await fetch(`/api/accounts/${accountId}/holdings`, {
+      const res = await fetch(`/api/accounts/${account.id}/holdings`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
+        body: JSON.stringify({ ...payload, payFromCash: payment.enabled }),
       });
 
       if (!res.ok) {
@@ -187,6 +201,13 @@ export function HoldingForm({
     !unitPriceError &&
     (parsedUnitPrice === undefined || parsedUnitPrice > 0);
 
+  const trade = {
+    quantity: parseAmountInput(quantity),
+    unitPrice: parsedUnitPrice ?? NaN,
+    currency,
+  };
+  const cashState = payment.check(trade);
+
   // Dirty once the user has picked/typed a ticker, named it, or set a quantity.
   const isDirty = !!symbol || !!quantity || name.trim() !== "";
   const { confirmOpen, setConfirmOpen, requestClose, confirmDiscard } = useDiscardGuard(
@@ -215,7 +236,12 @@ export function HoldingForm({
       </Tabs>
 
       {mode === "option" ? (
-        <OptionBuilder loading={loading} onSubmit={postHolding} onCancel={requestClose} />
+        <OptionBuilder
+          loading={loading}
+          onSubmit={postHolding}
+          onCancel={requestClose}
+          payment={payment}
+        />
       ) : (
         <form onSubmit={handleSubmit} className="space-y-4">
           {/* ── Ticker section ── */}
@@ -347,13 +373,19 @@ export function HoldingForm({
             {unitPriceError && <p className="text-xs text-destructive">{unitPriceError}</p>}
           </div>
 
+          <PayFromCashField payment={payment} trade={trade} />
+
           {/* ── Actions ── */}
           <div className="flex justify-end gap-2 pt-2">
             <Button type="button" variant="outline" onClick={requestClose}>
               {t("cancel")}
             </Button>
-            <Button type="submit" disabled={loading || !canSubmit}>
-              {loading ? t("adding") : t("addHolding")}
+            <Button type="submit" disabled={loading || !canSubmit || cashState.blocked}>
+              {loading
+                ? t("adding")
+                : cashState.confirming
+                  ? t("payFromCashConfirm")
+                  : t("addHolding")}
             </Button>
           </div>
         </form>

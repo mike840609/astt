@@ -23,6 +23,7 @@ import { springConfig } from "@/lib/motion";
 
 import dynamic from "next/dynamic";
 import { EditHoldingDialog } from "./edit-holding-dialog";
+import { SellHoldingDialog } from "./sell-holding-dialog";
 
 const HoldingForm = dynamic(() => import("./holding-form").then((m) => m.HoldingForm), {
   ssr: false,
@@ -63,11 +64,14 @@ export function AccountDetail({
   account,
   priceMap,
   ratesMap = {},
+  tradeRates = {},
   isDemo = false,
 }: {
   account: SerializedAccountWithHoldings;
   priceMap: AccountPriceMap;
   ratesMap?: Record<string, number>;
+  /** Known rates into the account currency; a missing pair is unknown, not 1. */
+  tradeRates?: Record<string, number>;
   isDemo?: boolean;
 }) {
   const router = useRouter();
@@ -81,6 +85,7 @@ export function AccountDetail({
     return () => window.removeEventListener("new-item", handler);
   }, []);
   const [editingHolding, setEditingHolding] = useState<SerializedHolding | null>(null);
+  const [sellingHolding, setSellingHolding] = useState<HoldingWithPrice | null>(null);
   const [isEditingName, setIsEditingName] = useState(false);
   const [tempName, setTempName] = useState(account.name);
   const [deleting, setDeleting] = useState(false);
@@ -302,6 +307,7 @@ export function AccountDetail({
     showUndoDeleteToast({
       message: t("accountDetail.holdingRemoved"),
       undoLabel: t("common.undo"),
+      duration: 8000, // Long enough to read what else is deleted.
       onUndo: () => {
         pendingHoldingDeletes.current.delete(holdingId);
         setOptimisticHiddenIds((prev) => {
@@ -537,6 +543,7 @@ export function AccountDetail({
                             totalValue={totalHoldingsValue}
                             accountCurrency={account.currency}
                             onEdit={setEditingHolding}
+                            onSell={setSellingHolding}
                             onDelete={deleteHolding}
                             nested={row.nested}
                           />
@@ -598,6 +605,7 @@ export function AccountDetail({
                 sortDirection={sortDirection}
                 onSort={handleSort}
                 onEdit={setEditingHolding}
+                onSell={setSellingHolding}
                 onDelete={deleteHolding}
               />
             )}
@@ -643,7 +651,8 @@ export function AccountDetail({
       <HoldingForm
         open={showHoldingForm}
         onClose={() => setShowHoldingForm(false)}
-        accountId={account.id}
+        account={account}
+        rates={tradeRates}
         onSuccess={() => setRefreshTrigger((prev) => prev + 1)}
       />
 
@@ -653,6 +662,16 @@ export function AccountDetail({
           onClose={() => setEditingHolding(null)}
           holding={editingHolding}
           accountId={account.id}
+          onSuccess={() => setRefreshTrigger((prev) => prev + 1)}
+        />
+      )}
+
+      {sellingHolding && (
+        <SellHoldingDialog
+          holding={sellingHolding}
+          account={account}
+          rates={tradeRates}
+          onClose={() => setSellingHolding(null)}
           onSuccess={() => setRefreshTrigger((prev) => prev + 1)}
         />
       )}

@@ -207,6 +207,7 @@ export function AccountsList({
   archivedAccounts,
   priceMap,
   ratesMap = {},
+  tradeRates = {},
   baseCurrency = "USD",
   overview,
 }: {
@@ -214,6 +215,8 @@ export function AccountsList({
   archivedAccounts: SerializedAccountWithHoldings[];
   priceMap: AccountPriceMap;
   ratesMap?: Record<string, number>;
+  /** Known rates into the account currencies; a missing pair is unknown, not 1. */
+  tradeRates?: Record<string, number>;
   baseCurrency?: string;
   /** Optional overview block (e.g. portfolio composition) rendered before the
    *  account list as an allocation synthesis. Hidden during manage-order mode. */
@@ -831,6 +834,7 @@ export function AccountsList({
           open={showQuickAdd}
           onClose={() => setShowQuickAdd(false)}
           accounts={accounts}
+          rates={tradeRates}
           defaultCurrency={baseCurrency}
         />
       )}

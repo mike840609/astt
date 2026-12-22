@@ -53,6 +53,15 @@ test("editing a holding on a phone opens a bottom sheet that protects unsaved ch
         return [Math.round(box.x), Math.round(box.width), Math.round(box.y + box.height)];
       })
       .toEqual([0, viewport.width, viewport.height]);
+    for (const control of [
+      sheet.getByRole("button", { name: "Reset" }),
+      sheet.getByLabel("Name", { exact: true }),
+      sheet.getByLabel("Asset Type"),
+      sheet.getByRole("button", { name: "Cancel" }),
+      sheet.getByRole("button", { name: "Save Changes" }),
+    ]) {
+      expect((await control.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    }
     // No field is focused on opening, so the keyboard does not cover the sheet.
     await expect(sheet.getByLabel("Number of Shares")).not.toBeFocused();
 

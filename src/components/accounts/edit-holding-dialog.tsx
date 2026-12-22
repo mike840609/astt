@@ -158,7 +158,7 @@ export function EditHoldingDialog({
           variant="ghost"
           size="sm"
           onClick={resetToHolding}
-          className="text-xs text-muted-foreground"
+          className="min-h-11 md:min-h-7 text-xs text-muted-foreground"
         >
           {t("reset")}
         </Button>
@@ -175,6 +175,7 @@ export function EditHoldingDialog({
               onChange={(e) => setName(e.target.value)}
               placeholder={tForm("placeholderName")}
               required
+              className="min-h-11 md:min-h-8"
             />
           </div>
 
@@ -185,7 +186,7 @@ export function EditHoldingDialog({
               id={`${fieldId}-asset-type`}
               value={assetType}
               onChange={(e) => setAssetType(e.target.value as typeof assetType)}
-              className="flex h-9 w-full rounded-lg border border-input bg-background px-3 py-1 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+              className="flex h-9 min-h-11 w-full md:min-h-9 rounded-lg border border-input bg-background px-3 py-1 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
             >
               {ASSET_TYPES.map((value) => (
                 <option key={value} value={value}>
@@ -217,10 +218,15 @@ export function EditHoldingDialog({
       </div>
 
       <div className="flex justify-end gap-2 pt-2">
-        <Button type="button" variant="outline" onClick={requestClose}>
+        <Button
+          type="button"
+          variant="outline"
+          className="min-h-11 md:min-h-8"
+          onClick={requestClose}
+        >
           {tCommon("cancel")}
         </Button>
-        <Button type="submit" disabled={loading}>
+        <Button type="submit" className="min-h-11 md:min-h-8" disabled={loading}>
           {loading ? tCommon("saving") : t("save")}
         </Button>
       </div>

@@ -47,14 +47,10 @@ export async function getProjectionData(
     }),
     prisma.account.findMany({
       where: { userId },
-      select: { id: true, currency: true, type: true },
+      select: { id: true, currency: true, type: true, isActive: true },
     }),
     getAllExchangeRates(),
   ]);
-
-  if (snapshotsRaw.length === 0) {
-    return { latestNetWorth: 0, trailing12mSavings: 0, annualSnapshots: [], hasData: false };
-  }
 
   const normalized = normalizeSnapshots(snapshotsRaw, allRatesMap, baseCurrency, accountsRaw);
 
@@ -62,6 +58,19 @@ export async function getProjectionData(
   // stored snapshot can be a day of price moves old (#842). The snapshot stays
   // the fallback if the live summary can't be computed.
   const live = await getCachedNetWorthSummary(userId, baseCurrency).catch(() => null);
+
+  // Before the first nightly snapshot the live value is enough, but there is no
+  // fallback for it: an empty account list, or a total that leaves out a currency
+  // without a rate, must not become the start of a projection.
+  if (normalized.length === 0) {
+    const usable =
+      live !== null &&
+      !live.unresolvedRatePairs?.length &&
+      accountsRaw.some((account) => account.isActive);
+    if (!usable) {
+      return { latestNetWorth: 0, trailing12mSavings: 0, annualSnapshots: [], hasData: false };
+    }
+  }
   const latestNetWorth = live?.netWorth ?? normalized[normalized.length - 1].netWorth;
 
   // Last snapshot per calendar year

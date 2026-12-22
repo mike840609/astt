@@ -562,7 +562,13 @@ function ProjectionCalculator({ userId, projectionData, baseCurrency, hasAccount
             <div className="flex items-baseline justify-between gap-2">
               <h2 className="text-sm font-semibold tracking-tight">{t("chart")}</h2>
               <p className="hidden text-xs text-muted-foreground sm:block">
-                {t(annualSnapshots.length === 1 ? "chartSubtitleSingle" : "chartSubtitle")}
+                {t(
+                  annualSnapshots.length === 0
+                    ? "chartSubtitleNone"
+                    : annualSnapshots.length === 1
+                      ? "chartSubtitleSingle"
+                      : "chartSubtitle",
+                )}
               </p>
             </div>
             <LazyProjectionChart

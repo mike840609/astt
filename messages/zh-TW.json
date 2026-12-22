@@ -157,11 +157,8 @@
     "syncPricesDesc": "從 Yahoo Finance 與 CoinGecko 取得最新市場價格。",
     "syncRatesTitle": "匯率",
     "syncRatesDesc": "更新法幣轉換匯率。",
-    "syncSnapshotTitle": "手動快照",
-    "syncSnapshotDesc": "將目前的餘額手動記錄至歷史圖表中。",
     "btnRefresh": "更新",
     "btnRefreshMarketData": "更新市場資料",
-    "btnSnapshot": "建立快照",
     "baseCurrency": "基礎貨幣",
     "baseCurrencyDescription": "用於投資組合總額與換算數值",
     "secondaryCurrency": "第二幣別",
@@ -184,7 +181,6 @@
     "refreshPrices": "更新所有價格",
     "refreshing": "更新中...",
     "refreshExchangeRates": "更新匯率",
-    "takeSnapshot": "建立淨資產快照",
     "creating": "建立中...",
     "density": "顯示密度",
     "densityDescription": "調整卡片與列的間距",
@@ -262,8 +258,6 @@
     "marketDataUpdated": "已更新 {prices} 個價格與 {rates} 筆匯率",
     "marketDataFailed": "更新市場資料失敗",
     "ratesRefreshFailed": "匯率更新失敗 — 顯示數值可能使用過期匯率",
-    "snapshotCreated": "快照已建立",
-    "snapshotFailed": "建立快照失敗",
     "exchangeRatesRefreshed": "匯率已更新",
     "failed": "失敗",
     "languageUpdated": "語言已更新",
@@ -334,14 +328,14 @@
         },
         "history": {
           "title": "累積歷史",
-          "description": "第一筆餘額建立後，每日快照會逐漸填滿圖表。"
+          "description": "每天台灣時間 05:30 會自動記錄一次淨資產，圖表從第一筆紀錄開始累積。"
         }
       },
       "aside": {
         "title": "接下來會解鎖什麼",
         "description": "帳戶建立後，這裡會變成追蹤變化、配置、曝險、目標與表現的即時儀表板。",
         "progressLabel": "下一步",
-        "progressHint": "新增第一個帳戶後，儀表板圖表會立即啟用。"
+        "progressHint": "新增帳戶後就能看到總額與配置。走勢圖從第一筆紀錄開始，系統會在台灣時間 05:30 自動建立。"
       }
     }
   },
@@ -601,9 +595,9 @@
     "onboarding": {
       "eyebrow": "預測設定",
       "titleNoAccounts": "先給預測引擎一個投資組合",
-      "titleWithAccounts": "預測正在等待歷史資料",
+      "titleWithAccounts": "預測需要目前的淨資產",
       "descriptionNoAccounts": "先新增帳戶，模型才有目前淨資產、儲蓄軌跡與真實投資組合可作為起點。",
-      "descriptionWithAccounts": "帳戶已準備好。有快照後，這裡就能估算里程碑、FIRE 時間與假設敏感度。",
+      "descriptionWithAccounts": "帳戶已準備好，但目前無法計算總額，請稍後再試。",
       "primaryNoAccounts": "新增帳戶",
       "primaryWithAccounts": "前往儀表板",
       "preview": {
@@ -643,7 +637,7 @@
         },
         "history": {
           "title": "建立歷史",
-          "description": "快照會為圖表提供真實錨點與儲蓄脈絡。"
+          "description": "每日紀錄會把過去的淨資產加進圖表。"
         },
         "assumptions": {
           "title": "調整輸入",
@@ -652,10 +646,10 @@
       },
       "aside": {
         "title": "預測從證據開始",
-        "description": "當預測以已記錄的淨資產為基礎，而不是空白估計時，才會更有用。",
+        "description": "預測從帳戶裡的實際淨資產開始，不是憑空估計。",
         "progressLabel": "下一步",
-        "progressHintNoAccounts": "先新增投資組合，歷史與假設才有真實資料可用。",
-        "progressHintWithAccounts": "帳戶已連接。擷取快照後即可啟用模型。"
+        "progressHintNoAccounts": "先新增帳戶，預測會馬上從目前的淨資產開始計算。",
+        "progressHintWithAccounts": "也可以等第一筆紀錄，系統會在台灣時間 05:30 自動建立。"
       }
     },
     "fireNumber": "FIRE 目標金額",
@@ -673,6 +667,7 @@
     "invalidAssumption": "整數最多 15 位，小數最多 6 位。",
     "restoreSavingsHint": "清空可恢復過去 12 個月的估算值。",
     "chartSubtitleSingle": "歷史快照（圓點）與預測淨資產（虛線）。",
+    "chartSubtitleNone": "預測淨資產（虛線）。有歷史紀錄後會一併顯示。",
     "annualSavingsHint": "根據過去 12 個月淨存款預先填入",
     "expectedReturn": "預期年報酬率",
     "withdrawalRate": "提款率",
@@ -682,7 +677,7 @@
     "chartHistorical": "歷史",
     "chartProjected": "預測",
     "chartFIRETarget": "FIRE 目標",
-    "noData": "建立淨資產快照以開始預測。",
+    "noData": "新增帳戶後即可查看預測。",
     "enterExpenses": "請在上方輸入年支出",
     "howItWorks": "如何使用",
     "step1Title": "設定目標",
@@ -747,7 +742,7 @@
     "colChange": "變化",
     "dailyChange30": "近 30 日每日變化",
     "dailyChangeNoData": "近期快照不足，無法顯示每日變化。",
-    "noData": "尚無快照。請從儀表板建立快照以開始追蹤歷史。",
+    "noData": "尚無紀錄。新增帳戶後，系統會在台灣時間 05:30 自動建立第一筆。",
     "noDataForRange": "此範圍內無資料。",
     "noSnapshot": "無快照",
     "noPreviousSnapshot": "無前一筆快照可比較",
@@ -793,7 +788,6 @@
       "toastFailed": "儲存快照詳細資料失敗"
     },
     "emptyTitle": "尚無歷史記錄",
-    "emptyDesc": "每日擷取一次淨值快照。第一份快照完成後，您的趨勢、活動月曆和完整分類帳就會顯示在此處。快照每日自動執行，您也可以立即從儀表板手動觸發。",
     "emptyHint": "系統每日擷取快照，隨著歷史累積，圖表會逐漸顯示。",
     "emptyCtaAddAccount": "新增第一個帳戶",
     "emptyCtaDashboard": "前往儀表板",
@@ -803,7 +797,7 @@
       "titleNoAccounts": "先用帳戶開啟這本分類帳",
       "titleWithAccounts": "歷史正在等待快照",
       "descriptionNoAccounts": "新增想追蹤的帳戶後，每次快照都會成為淨資產分類帳中的一筆日期紀錄。",
-      "descriptionWithAccounts": "帳戶已準備好。快照執行後，這裡會顯示趨勢線、活動月曆與每一筆變化。",
+      "descriptionWithAccounts": "帳戶已準備好。有了第一筆紀錄後，這裡會顯示趨勢線、活動月曆與每一筆變化。",
       "primaryNoAccounts": "新增帳戶",
       "primaryWithAccounts": "前往儀表板",
       "preview": {
@@ -832,7 +826,7 @@
         "description": "在至少有一筆淨資產快照前，這個頁面會刻意保持安靜。",
         "progressLabel": "下一步",
         "progressHintNoAccounts": "先新增帳戶，快照才有餘額可以記錄。",
-        "progressHintWithAccounts": "帳戶已連接。從儀表板建立第一筆快照。"
+        "progressHintWithAccounts": "不需要其他操作，系統會在台灣時間 05:30 自動建立第一筆紀錄。"
       }
     },
     "activityYear": "{year} 年活動",

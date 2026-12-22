@@ -157,11 +157,8 @@
     "syncPricesDesc": "Fetch the latest market prices from Yahoo Finance and CoinGecko.",
     "syncRatesTitle": "Exchange Rates",
     "syncRatesDesc": "Update fiat currency conversion rates.",
-    "syncSnapshotTitle": "Manual Snapshot",
-    "syncSnapshotDesc": "Manually record your current balances to the history chart.",
     "btnRefresh": "Refresh",
     "btnRefreshMarketData": "Refresh market data",
-    "btnSnapshot": "Snapshot",
     "baseCurrency": "Base Currency",
     "baseCurrencyDescription": "Used for portfolio totals and converted values",
     "secondaryCurrency": "Secondary currency",
@@ -184,7 +181,6 @@
     "refreshPrices": "Refresh All Prices",
     "refreshing": "Refreshing...",
     "refreshExchangeRates": "Refresh Exchange Rates",
-    "takeSnapshot": "Take Net Worth Snapshot",
     "creating": "Creating...",
     "density": "Display Density",
     "densityDescription": "Control the spacing of cards and rows",
@@ -262,8 +258,6 @@
     "marketDataUpdated": "Updated {prices} prices and {rates} exchange rates",
     "marketDataFailed": "Failed to refresh market data",
     "ratesRefreshFailed": "Exchange rates could not be refreshed — values may use stale rates",
-    "snapshotCreated": "Snapshot created",
-    "snapshotFailed": "Failed to create snapshot",
     "exchangeRatesRefreshed": "Exchange rates refreshed",
     "failed": "Failed",
     "languageUpdated": "Language updated",
@@ -334,14 +328,14 @@
         },
         "history": {
           "title": "Build history",
-          "description": "Daily snapshots fill charts after your first tracked balance."
+          "description": "Net worth is recorded every day at 05:30 Taiwan time. Charts fill in from the first record."
         }
       },
       "aside": {
         "title": "What unlocks next",
         "description": "Once an account exists, this view becomes your live cockpit for changes, allocation, exposure, goals, and performance.",
         "progressLabel": "Next step",
-        "progressHint": "The first account unlocks dashboard charts immediately."
+        "progressHint": "Totals and allocation appear as soon as you add an account. The charts start with the first record, made automatically at 05:30 Taiwan time."
       }
     }
   },
@@ -601,9 +595,9 @@
     "onboarding": {
       "eyebrow": "Projection setup",
       "titleNoAccounts": "Give the projection engine a portfolio",
-      "titleWithAccounts": "Projections are waiting on history",
+      "titleWithAccounts": "Projections need your net worth",
       "descriptionNoAccounts": "Add accounts first so the model has a current net worth, savings trail, and a real portfolio to project from.",
-      "descriptionWithAccounts": "Your accounts are ready. Once snapshots exist, this page can estimate milestones, FIRE timing, and assumption sensitivity.",
+      "descriptionWithAccounts": "Your accounts are ready, but their total could not be calculated just now. Try again later.",
       "primaryNoAccounts": "Add account",
       "primaryWithAccounts": "View dashboard",
       "preview": {
@@ -643,7 +637,7 @@
         },
         "history": {
           "title": "Build history",
-          "description": "Snapshots give the chart real anchors and savings context."
+          "description": "Daily records add your past net worth to the chart."
         },
         "assumptions": {
           "title": "Tune inputs",
@@ -652,10 +646,10 @@
       },
       "aside": {
         "title": "A projection starts with evidence",
-        "description": "The forecast stays useful when it is grounded in recorded net worth instead of a blank estimate.",
+        "description": "The forecast starts from the net worth in your accounts, not from a guess.",
         "progressLabel": "Next step",
-        "progressHintNoAccounts": "Add the portfolio first; history and assumptions will have something real to work with.",
-        "progressHintWithAccounts": "Accounts are connected. Capture snapshots to unlock the model."
+        "progressHintNoAccounts": "Add an account first. The projection starts from your current net worth right away.",
+        "progressHintWithAccounts": "You can also wait for the first record, made automatically at 05:30 Taiwan time."
       }
     },
     "fireNumber": "FIRE Number",
@@ -673,6 +667,7 @@
     "invalidAssumption": "Use up to 15 whole digits and 6 decimal places.",
     "restoreSavingsHint": "Clear to restore the 12-month estimate.",
     "chartSubtitleSingle": "Historical snapshot (dot) and projected net worth (dashed).",
+    "chartSubtitleNone": "Projected net worth (dashed). Past records appear once they exist.",
     "annualSavingsHint": "Pre-filled from trailing 12-month deposits",
     "expectedReturn": "Expected Annual Return",
     "withdrawalRate": "Withdrawal Rate",
@@ -682,7 +677,7 @@
     "chartHistorical": "Historical",
     "chartProjected": "Projected",
     "chartFIRETarget": "FIRE Target",
-    "noData": "Take a net worth snapshot to start projecting.",
+    "noData": "Add an account to see a projection.",
     "enterExpenses": "Enter annual expenses above",
     "howItWorks": "How it works",
     "step1Title": "Set your target",
@@ -747,7 +742,7 @@
     "colChange": "Change",
     "dailyChange30": "Daily Change, 30 Days",
     "dailyChangeNoData": "Not enough recent snapshots to show daily changes.",
-    "noData": "No snapshots yet. Take a snapshot from the dashboard to start tracking.",
+    "noData": "No records yet. The first one is made automatically at 05:30 Taiwan time after you add an account.",
     "noDataForRange": "No data for this range.",
     "noSnapshot": "No snapshot",
     "noPreviousSnapshot": "No previous snapshot to compare",
@@ -793,7 +788,6 @@
       "toastFailed": "Failed to save snapshot details"
     },
     "emptyTitle": "No history yet",
-    "emptyDesc": "Net worth is captured once a day as a snapshot. After your first one, your trend, activity calendar, and full ledger appear here. Snapshots run automatically each day; you can also trigger one now from the dashboard.",
     "emptyHint": "Snapshots are captured daily, so charts fill in as your history grows.",
     "emptyCtaAddAccount": "Add your first account",
     "emptyCtaDashboard": "Go to dashboard",
@@ -803,7 +797,7 @@
       "titleNoAccounts": "Start the ledger with your accounts",
       "titleWithAccounts": "History is waiting for snapshots",
       "descriptionNoAccounts": "Add the accounts you want tracked, then each snapshot becomes a dated row in the net-worth ledger.",
-      "descriptionWithAccounts": "Your accounts are ready. Once snapshots run, this page shows the trend line, activity calendar, and every recorded change.",
+      "descriptionWithAccounts": "Your accounts are ready. After the first record, this page shows the trend line, activity calendar, and every recorded change.",
       "primaryNoAccounts": "Add account",
       "primaryWithAccounts": "View dashboard",
       "preview": {
@@ -832,7 +826,7 @@
         "description": "The page stays intentionally quiet until there is at least one recorded net-worth snapshot.",
         "progressLabel": "Next step",
         "progressHintNoAccounts": "Add accounts first so snapshots have balances to record.",
-        "progressHintWithAccounts": "Accounts are connected. Use the dashboard to create the first snapshot."
+        "progressHintWithAccounts": "Nothing more to do. The first record is made automatically at 05:30 Taiwan time."
       }
     },
     "activityYear": "{year} activity",

@@ -20,10 +20,16 @@ interface CashTransactionFixture {
 }
 const h = vi.hoisted(() => ({
   snapshots: [] as SnapshotFixture[],
-  accounts: [] as { id: string; currency: string; type: "ASSET" | "LIABILITY" }[],
+  accounts: [] as {
+    id: string;
+    currency: string;
+    type: "ASSET" | "LIABILITY";
+    isActive?: boolean;
+  }[],
   cashTransactions: [] as CashTransactionFixture[],
   rates: new Map<string, number>(),
   liveNetWorth: null as number | null,
+  unresolvedRatePairs: [] as string[],
 }));
 
 vi.mock("next/cache", () => ({ cacheTag: () => {}, cacheLife: () => {} }));
@@ -58,7 +64,7 @@ vi.mock("@/lib/services/net-worth-service", () => ({
   getCachedNetWorthSummary: vi.fn(async () =>
     h.liveNetWorth == null
       ? Promise.reject(new Error("no live value"))
-      : { netWorth: h.liveNetWorth },
+      : { netWorth: h.liveNetWorth, unresolvedRatePairs: h.unresolvedRatePairs },
   ),
 }));
 vi.mock("@/lib/services/exchange-rate-service", async (importOriginal) => {
@@ -75,6 +81,7 @@ describe("getProjectionData annual bucketing", () => {
     h.cashTransactions = [];
     h.rates = new Map<string, number>();
     h.liveNetWorth = null;
+    h.unresolvedRatePairs = [];
   });
 
   // Regression for #514: snapshots are stored at UTC-midnight and deduped by
@@ -197,6 +204,37 @@ describe("getProjectionData annual bucketing", () => {
     expect(result.latestNetWorth).toBe(61_226);
     // History keeps the stored snapshot.
     expect(result.annualSnapshots).toEqual([{ year: 2026, netWorth: 64_000 }]);
+  });
+
+  it("starts from the live net worth when there is an account but no snapshot yet", async () => {
+    h.accounts = [{ id: "a1", currency: "USD", type: "ASSET", isActive: true }];
+    h.liveNetWorth = 61_226;
+    h.cashTransactions = [{ accountId: "a1", amount: 500, type: "DEPOSIT" }];
+    expect(await getProjectionData("u1", "USD")).toEqual({
+      latestNetWorth: 61_226,
+      trailing12mSavings: 500,
+      annualSnapshots: [],
+      hasData: true,
+    });
+  });
+
+  it("has nothing to project without an active account", async () => {
+    h.liveNetWorth = 0;
+    expect((await getProjectionData("u1", "USD")).hasData).toBe(false);
+    h.accounts = [{ id: "a1", currency: "USD", type: "ASSET", isActive: false }];
+    expect((await getProjectionData("u1", "USD")).hasData).toBe(false);
+  });
+
+  it("does not project from zero when neither a snapshot nor the live value exists", async () => {
+    h.accounts = [{ id: "a1", currency: "USD", type: "ASSET", isActive: true }];
+    expect((await getProjectionData("u1", "USD")).hasData).toBe(false);
+  });
+
+  it("does not project from a total that is missing an exchange rate", async () => {
+    h.accounts = [{ id: "a1", currency: "TWD", type: "ASSET", isActive: true }];
+    h.liveNetWorth = 0;
+    h.unresolvedRatePairs = ["TWD_USD"];
+    expect((await getProjectionData("u1", "USD")).hasData).toBe(false);
   });
 
   it("builds projections from latest-rate mixed-currency breakdown values", async () => {

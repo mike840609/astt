@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-test("a failed transaction load shows an error with Retry, not an empty history", async ({
+test("a failed transaction load shows an error with a retry, not an empty history", async ({
   page,
 }, testInfo) => {
   test.skip(testInfo.project.name !== "chromium", "Desktop-only data mutation flow");
@@ -26,7 +26,7 @@ test("a failed transaction load shows an error with Retry, not an empty history"
     await expect(page.getByText("No transactions yet.")).toHaveCount(0);
 
     await page.unroute("**/api/accounts/*/transactions?**");
-    await page.getByRole("button", { name: "Retry" }).click();
+    await page.getByRole("button", { name: "Try again", exact: true }).click();
     await expect(page.getByText("Couldn't load transactions.")).toHaveCount(0);
     await expect(page.getByText("Opening balance")).toBeVisible();
   } finally {

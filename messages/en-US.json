@@ -1748,7 +1748,7 @@
     "deleteSuccessSymbol": "{symbol} transaction deleted",
     "deleteFailed": "Failed to delete transaction",
     "loadFailed": "Couldn't load transactions.",
-    "retry": "Retry"
+    "retry": "Try again"
   },
   "recurring": {
     "title": "Recurring",
@@ -1832,7 +1832,7 @@
   "offline": {
     "title": "You are offline",
     "description": "astt needs a connection to load fresh data. You can retry when you are back online.",
-    "retry": "Retry"
+    "retry": "Try again"
   },
   "changelog": {
     "title": "What's New",

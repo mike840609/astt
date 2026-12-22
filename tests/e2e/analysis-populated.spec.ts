@@ -298,3 +298,71 @@ test("history identifies the latest snapshot and pins desktop column headings", 
     await cleanupAnalysisFixture(fixture);
   }
 });
+
+test("draws losses on the negative side and totals every account", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== "chromium", "Populated Analysis QA is desktop-only.");
+  test.skip(!hasAnalysisFixtureDatabase(), "Populated Analysis QA requires DATABASE_URL.");
+  const fixture = await seedAnalysisFixture();
+
+  try {
+    await authenticateAnalysisFixture(page.context(), fixture);
+    await setAnalysisFixtureLocale(page.context(), "en-US");
+    await page.setViewportSize({ width: 1440, height: 900 });
+    // A month, and twelve accounts, with a deposit and a market loss.
+    await page.route("**/api/analysis/series?range=All", async (route) => {
+      const response = await route.fetch();
+      const body = await response.json();
+      Object.assign(body.data.cashFlowBuckets.at(-1), {
+        isEmpty: false,
+        contributions: 150_000,
+        marketPerformance: -55_160,
+        deltaNetWorth: 94_840,
+      });
+      body.data.attributionItems = Array.from({ length: 12 }, (_, i) => ({
+        accountId: `a${i}`,
+        accountName: `Account ${i}`,
+        category: "BROKERAGE",
+        startValue: 0,
+        endValue: 50_000,
+        totalDelta: 50_000,
+        cashContribution: 70_000,
+        marketPerformance: -20_000,
+      }));
+      await route.fulfill({ response, json: body });
+    });
+    await page.goto("/analysis");
+    const allRange = page.waitForResponse("**/api/analysis/series?range=All");
+    await page.getByRole("button", { name: "All", exact: true }).click();
+    await allRange;
+    await page.getByRole("heading", { name: /^Movement/ }).scrollIntoViewIfNeeded();
+
+    const bars = async (title: string) => {
+      const card = page
+        .locator('[data-slot="card"]')
+        .filter({ has: page.getByRole("heading", { name: title, exact: true }) })
+        .last();
+      const last = (series: number) =>
+        card.locator(".recharts-bar").nth(series).locator("path").last().boundingBox();
+      const [deposit, loss] = [await last(0), await last(1)];
+      if (!deposit || !loss) throw new Error(`${title} has no bars`);
+      return { deposit, loss };
+    };
+
+    // Both bars start at zero: the deposit goes up from it, the loss down.
+    await expect(async () => {
+      const { deposit, loss } = await bars("Cash Flow Decomposition");
+      expect(Math.abs(loss.y - (deposit.y + deposit.height))).toBeLessThan(1.5);
+      expect(loss.height / deposit.height).toBeCloseTo(55_160 / 150_000, 1);
+    }).toPass({ timeout: 10_000 });
+
+    await page.getByText("Performance Attribution").scrollIntoViewIfNeeded();
+    await expect(async () => {
+      const { deposit, loss } = await bars("Performance Attribution");
+      expect(Math.abs(loss.x + loss.width - deposit.x)).toBeLessThan(1.5);
+    }).toPass({ timeout: 10_000 });
+    await expect(page.getByText("2 others", { exact: true })).toBeVisible();
+    await expect(page.getByText("+$600,000", { exact: true })).toBeVisible();
+  } finally {
+    await cleanupAnalysisFixture(fixture);
+  }
+});

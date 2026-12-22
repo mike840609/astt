@@ -174,6 +174,7 @@ export const AttributionChart = memo(function AttributionChart({ items, baseCurr
                 <BarChart
                   layout="vertical"
                   data={chartData}
+                  stackOffset="sign"
                   margin={{ top: 4, right: 16, left: 0, bottom: 4 }}
                 >
                   <CartesianGrid

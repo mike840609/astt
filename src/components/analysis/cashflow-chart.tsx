@@ -177,6 +177,7 @@ export const CashFlowChart = memo(function CashFlowChart({ buckets, baseCurrency
               >
                 <ComposedChart
                   data={chartData}
+                  stackOffset="sign"
                   margin={{ top: 8, right: 4, left: 0, bottom: 12 }}
                   {...crosshairHandlers}
                 >
@@ -243,8 +244,8 @@ export const CashFlowChart = memo(function CashFlowChart({ buckets, baseCurrency
                       />
                     ))}
                   </Bar>
-                  {/* Net delta line — always shows the true monthly change, even in
-                      mixed-sign months where the stacked bars don't sum visually. */}
+                  {/* Net delta line — in mixed-sign months the bars point both ways
+                      from zero, and this shows what is left. */}
                   <Line
                     type="monotone"
                     dataKey="deltaLine"

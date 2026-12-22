@@ -729,6 +729,8 @@ export function computeInvestmentReturnSeries(
 /** One position in the concentration breakdown (share of total assets). */
 interface ConcentrationPosition {
   label: string;
+  /** OCC symbol of an option contract, so the view can name it in the app language. */
+  optionSymbol?: string;
   /** 0..100 — this holding's percent of total assets. */
   pct: number;
 }
@@ -756,6 +758,7 @@ const CASH_CATEGORIES = new Set(["BANK", "BROKERAGE", "CRYPTO_WALLET"]);
 export function computeConcentration(summary: NetWorthSummary): ConcentrationResult {
   const totalAssets = summary.totalAssets;
   const valueByLabel = new Map<string, number>();
+  const optionSymbols = new Map<string, string>();
   const add = (label: string, value: number) => {
     if (value > 0) valueByLabel.set(label, (valueByLabel.get(label) ?? 0) + value);
   };
@@ -768,6 +771,7 @@ export function computeConcentration(summary: NetWorthSummary): ConcentrationRes
         const value = h.marketValueInBaseCurrency ?? 0;
         holdingsValue += value;
         add(h.name || h.symbol, value);
+        if (h.assetType === "OPTION") optionSymbols.set(h.name || h.symbol, h.symbol);
       }
       if (!CASH_CATEGORIES.has(account.category)) {
         add(account.name, account.totalValueInBaseCurrency - holdingsValue);
@@ -780,7 +784,8 @@ export function computeConcentration(summary: NetWorthSummary): ConcentrationRes
   for (const [label, value] of valueByLabel) {
     const weight = value / totalAssets;
     hhi += weight * weight;
-    positions.push({ label, pct: weight * 100 });
+    const optionSymbol = optionSymbols.get(label);
+    positions.push({ label, pct: weight * 100, ...(optionSymbol ? { optionSymbol } : {}) });
   }
 
   positions.sort((a, b) => b.pct - a.pct);

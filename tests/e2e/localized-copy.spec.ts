@@ -66,6 +66,21 @@ test("an option holding and a category goal have no English labels", async ({ pa
     await expect(page.getByText(/AAPL 2029年1月19日/).filter({ visible: true })).toBeVisible();
     await expect(page.getByText(/Jan 19|contracts|\/share/)).toHaveCount(0);
 
+    await page.goto("/");
+    const largest = page.getByTestId("portfolio-concentration-row").filter({ visible: true });
+    await largest.scrollIntoViewIfNeeded();
+    await expect(largest.getByText(/AAPL 2029年1月19日/)).toBeVisible();
+    await expect(largest.getByText(/Jan 19/)).toHaveCount(0);
+
+    const tiles = page.locator("svg text").filter({ hasText: "E2E zh-TW" }).first();
+    await tiles.scrollIntoViewIfNeeded();
+    // The label lets clicks through to the tile below it.
+    const box = (await tiles.boundingBox())!;
+    await page.mouse.click(box.x + 4, box.y + 4);
+    await expect(page.getByText(/AAPL 2029年1月19日/).last()).toBeAttached();
+    await expect(page.locator('[role="img"] .sr-only').getByText(/AAPL 2029年/)).toBeAttached();
+    await expect(page.getByText(/Jan 19/)).toHaveCount(0);
+
     await page.goto("/goals");
     const card = page.locator(`#goal-${goal.id}`);
     await expect(card).toContainText("信用卡");

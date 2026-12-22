@@ -715,6 +715,19 @@ describe("computeConcentration", () => {
     expect(r.top[0].pct).toBeCloseTo(40);
   });
 
+  it("passes on an option's contract code so that its name can be translated", () => {
+    const option = {
+      name: "AAPL Jan 19 '29 $150 Call",
+      symbol: "AAPL290119C00150000",
+      assetType: "OPTION",
+      marketValueInBaseCurrency: 300,
+    };
+    const stock = { name: "Apple", symbol: "AAPL", marketValueInBaseCurrency: 200 };
+    const r = computeConcentration(assetSummary(1000, [option, stock]));
+    expect(r.top[0]).toMatchObject({ label: option.name, optionSymbol: option.symbol });
+    expect(r.top[1]).not.toHaveProperty("optionSymbol");
+  });
+
   it("falls back to symbol when a holding has no name", () => {
     const r = computeConcentration(
       assetSummary(500, [{ name: "", symbol: "BTC", marketValueInBaseCurrency: 500 }]),

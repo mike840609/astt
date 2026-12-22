@@ -17,6 +17,12 @@ test("a card entered as an asset can be corrected to a liability", async ({ page
     let dialog = page.getByRole("dialog", { name: "Edit account" });
     await expect(dialog.getByText("Past records are corrected too.")).toBeVisible();
     await expect(dialog.getByText("The currency can't be changed.")).toBeVisible();
+    if (test.info().project.name === "Mobile Chrome") {
+      for (const field of ["Name", "Type", "Category"]) {
+        const box = await dialog.getByLabel(field).boundingBox();
+        expect(box!.height, field).toBeGreaterThanOrEqual(44);
+      }
+    }
     await dialog.getByLabel("Category").click();
     await expect(page.getByRole("option", { name: "Vehicle" })).toBeVisible();
     await expect(page.getByRole("option", { name: "Credit Card" })).toHaveCount(0);

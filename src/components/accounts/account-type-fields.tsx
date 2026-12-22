@@ -38,7 +38,7 @@ export function AccountTypeFields({
       <div className="space-y-2">
         <Label htmlFor={typeId}>{t("accountForm.labelType")}</Label>
         <Select value={type} onValueChange={(v) => v && changeType(v as AccountType)}>
-          <SelectTrigger id={typeId}>
+          <SelectTrigger id={typeId} className="pointer-coarse:min-h-11">
             <SelectValue>
               {type === "ASSET" ? t("accountForm.optionAsset") : t("accountForm.optionLiability")}
             </SelectValue>
@@ -53,7 +53,7 @@ export function AccountTypeFields({
       <div className="space-y-2">
         <Label htmlFor={categoryId}>{t("accountForm.labelCategory")}</Label>
         <Select value={category} onValueChange={(v) => v && onChange(type, v)}>
-          <SelectTrigger id={categoryId}>
+          <SelectTrigger id={categoryId} className="pointer-coarse:min-h-11">
             <SelectValue>{t(`categories.${category}`)}</SelectValue>
           </SelectTrigger>
           <SelectContent>

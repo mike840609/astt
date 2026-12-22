@@ -70,6 +70,7 @@ export function EditAccountDialog({
         <Label htmlFor={nameId}>{t("accountForm.labelName")}</Label>
         <Input
           id={nameId}
+          className="pointer-coarse:min-h-11"
           value={name}
           onChange={(e) => setName(e.target.value)}
           maxLength={100}

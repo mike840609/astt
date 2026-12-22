@@ -161,6 +161,7 @@ The default palette is a cool financial neutral field with emerald as the active
 - `--gain` and `--loss` are semantic tokens controlled by the active color schema. Do not add Taiwan/US red-up or green-up switches.
 - `--gain` always follows the schema identity (`--chart-1`). `--loss` defaults to `--chart-2`, but a schema whose `chart-1`/`chart-2` hues sit too close (Ocean, Violet, Amber, Rose all started within ~20–40°) overrides `--loss` with a distinct counter-hue so direction stays legible. Keep loss off the red/green axis (cool, non-locale) rather than forcing a red down-color.
 - Positive and negative states must remain visually distinct through color, icon direction, labels, and context. The diverging history heatmap (gain and loss tiles in one grid) is the binding constraint: any new schema must keep gain↔loss separated there.
+- In the analysis charts only market performance carries `--gain`/`--loss`. Deposits and withdrawals are neutral (`--muted-foreground`) and the net line is `--foreground`: chart-2 can be the loss color, and chart-3 sits too close to gain in Ocean, Amber, and Rose.
 - App marks use `--app-icon-gradient-start` and `--app-icon-gradient-end`, a fixed emerald gradient shared across all color schemas and both themes.
 
 ### Named Rules

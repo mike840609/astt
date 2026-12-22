@@ -186,6 +186,7 @@ export function RecurringCashTransactions({
       });
       await assertOk(res, tCommon("sessionExpired"));
       await load();
+      onChange?.();
     } catch (error) {
       toast.error(errorText(error, t("updateFailed")));
     }

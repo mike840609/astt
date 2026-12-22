@@ -591,6 +591,37 @@ describe("dataImportSchema", () => {
     ]);
   });
 
+  it("restores a sold-out holding, its cash proceeds and an account saved with a mismatch", () => {
+    const result = dataImportSchema.safeParse({
+      version: "1.5",
+      accounts: [
+        {
+          name: "Old",
+          type: "ASSET",
+          category: "CREDIT_CARD",
+          currency: "USD",
+          cashBalance: "1500",
+          holdings: [
+            {
+              symbol: "NVDA",
+              name: "NVIDIA",
+              quantity: "0",
+              currency: "USD",
+              assetType: "STOCK",
+              transactions: [
+                { type: "SELL", quantity: "5", unitPrice: "300", cashDebit: "-1500.00000000" },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+    expect(result.success).toBe(true);
+    const holding = result.data?.accounts[0].holdings?.[0];
+    expect(holding?.quantity).toBe("0");
+    expect(holding?.transactions?.[0].cashDebit).toBe("-1500.00000000");
+  });
+
   it("preserves holding transaction DCA provenance and bounds its cash debit", () => {
     const backup = (cashDebit: unknown) => ({
       version: "1.5",

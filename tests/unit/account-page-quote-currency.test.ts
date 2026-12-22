@@ -136,6 +136,25 @@ describe("account pages use the cached quote currency", () => {
     expect(html).not.toContain("$50,000");
   });
 
+  it("shows no gain when quote and cost are in different currencies", async () => {
+    const { AccountDetail } = await import("@/components/accounts/account-detail");
+    const render = (currency: string) =>
+      renderToStaticMarkup(
+        React.createElement(AccountDetail, {
+          account: { ...account, holdings: account.holdings.map((h) => ({ ...h, currency })) },
+          priceMap: quotedInEuros,
+          ratesMap: euroToUsd,
+          holdingCosts: { "holding-btc": { average: 40_000, quantity: 1 } },
+        }),
+      );
+
+    expect(render("EUR")).toContain("+€10,000");
+    expect(render("EUR")).toContain("+25.00%");
+    // A EUR quote minus a USD cost is no amount in any currency.
+    expect(render("USD")).not.toContain("10,000");
+    expect(render("USD")).not.toContain("+25.00%");
+  });
+
   it("falls back to the holding currency when a cached quote has no currency", async () => {
     const { AccountsList } = await import("@/components/accounts/accounts-list");
 

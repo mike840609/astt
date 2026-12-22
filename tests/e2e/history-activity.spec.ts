@@ -60,6 +60,14 @@ test("the activity calendar ends today and older months stay reachable", async (
     }).toPass({ timeout: 20_000 });
     await expect(page.getByText("Last 12 months", { exact: true })).toBeVisible();
     await expect(day(latest)).toBeInViewport();
+
+    // Turning the phone or folding the sidebar must not jump back a year.
+    const { width, height } = page.viewportSize()!;
+    await page.setViewportSize({ width: width - 40, height });
+    await expect(earlier).toBeEnabled();
+    await page.waitForTimeout(300);
+    await expect(day(latest)).toBeInViewport();
+    await expect(later).toBeDisabled();
   } finally {
     await cleanupAnalysisFixture(fixture);
   }

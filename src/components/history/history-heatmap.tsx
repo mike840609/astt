@@ -321,6 +321,8 @@ export function HistoryHeatmap({
       } else {
         el.scrollLeft = landAtStart.current ? 0 : el.scrollWidth;
       }
+      // Only the first placement: a later resize brings the newest weeks back.
+      landAtStart.current = false;
       measure();
     });
     observer.observe(el);

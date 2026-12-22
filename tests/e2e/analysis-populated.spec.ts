@@ -355,7 +355,24 @@ test("draws losses on the negative side and totals every account", async ({ page
       expect(loss.height / deposit.height).toBeCloseTo(55_160 / 150_000, 1);
     }).toPass({ timeout: 10_000 });
 
+    // Both free ends are rounded.
+    const corners = (title: string, series: number) =>
+      page
+        .locator('[data-slot="card"]')
+        .filter({ has: page.getByRole("heading", { name: title, exact: true }) })
+        .last()
+        .locator(".recharts-bar")
+        .nth(series)
+        .locator("path")
+        .last();
+    for (const series of [0, 1]) {
+      await expect(corners("Cash Flow Decomposition", series)).toHaveAttribute("d", /A/);
+    }
+
     await page.getByText("Performance Attribution").scrollIntoViewIfNeeded();
+    for (const series of [0, 1]) {
+      await expect(corners("Performance Attribution", series)).toHaveAttribute("d", /A/);
+    }
     await expect(async () => {
       const { deposit, loss } = await bars("Performance Attribution");
       expect(Math.abs(loss.x + loss.width - deposit.x)).toBeLessThan(1.5);

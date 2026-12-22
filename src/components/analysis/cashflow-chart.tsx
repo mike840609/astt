@@ -23,6 +23,7 @@ import type { CashFlowBucket } from "@/lib/services/analysis-service";
 import { useChartCrosshair } from "@/hooks/use-chart-crosshair";
 import { useChartAnimation } from "@/hooks/use-chart-animation";
 import { ChartTooltipContainer, ChartTooltipRow } from "@/components/ui/chart-tooltip";
+import { stackEndBar } from "./stack-end-bar";
 
 interface Props {
   buckets: CashFlowBucket[];
@@ -97,6 +98,8 @@ function CashFlowTooltip({
 }
 
 const cashflowConfig = {} satisfies ChartConfig;
+
+const depositBar = stackEndBar("contributions", "marketPerformance", [4, 4, 0, 0]);
 
 export const CashFlowChart = memo(function CashFlowChart({ buckets, baseCurrency }: Props) {
   const t = useTranslations("analysis");
@@ -210,7 +213,7 @@ export const CashFlowChart = memo(function CashFlowChart({ buckets, baseCurrency
                     dataKey="contributions"
                     name={t("seriesContributions")}
                     stackId="a"
-                    radius={[0, 0, 0, 0]}
+                    shape={depositBar}
                     isAnimationActive={isAnimationActive}
                     onAnimationEnd={onAnimationEnd}
                   >

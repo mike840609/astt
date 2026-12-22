@@ -14,6 +14,7 @@ import { useChartAnimation } from "@/hooks/use-chart-animation";
 import { ChartTooltipContainer, ChartTooltipRow } from "@/components/ui/chart-tooltip";
 import type { AttributionItem } from "@/lib/services/analysis-service";
 import { attributionRows, type AttributionRow } from "./attribution-rows";
+import { stackEndBar } from "./stack-end-bar";
 
 interface Props {
   items: AttributionItem[];
@@ -93,6 +94,8 @@ const truncate = (s: string) =>
   s.length > MAX_LABEL_LEN ? s.slice(0, MAX_LABEL_LEN - 1) + "…" : s;
 
 const attributionConfig = {} satisfies ChartConfig;
+
+const cashBar = stackEndBar("cashContribution", "marketPerformance", [0, 4, 4, 0]);
 
 export const AttributionChart = memo(function AttributionChart({ items, baseCurrency }: Props) {
   const t = useTranslations("analysis");
@@ -210,7 +213,7 @@ export const AttributionChart = memo(function AttributionChart({ items, baseCurr
                     dataKey="cashContribution"
                     name={t("attrCash")}
                     stackId="split"
-                    radius={[0, 0, 0, 0]}
+                    shape={cashBar}
                     isAnimationActive={isAnimationActive}
                     onAnimationEnd={onAnimationEnd}
                   >

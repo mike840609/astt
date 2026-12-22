@@ -25,6 +25,8 @@ import { DiscardConfirmDialog } from "@/components/discard-confirm-dialog";
 import type { SerializedAccountWithHoldings } from "@/lib/types";
 import { HoldingSearch } from "./holding-search";
 import type { SearchResult } from "./holding-search";
+import { useOptionLabels } from "./use-option-labels";
+import { getOptionDisplay } from "@/lib/options";
 import {
   maskAmountInput,
   parseAmountInput,
@@ -67,6 +69,7 @@ export function QuickAddHolding({
 }) {
   const router = useRouter();
   const t = useTranslations();
+  const optionLabels = useOptionLabels();
   const isMobile = useIsMobile();
   // Stable field ids so every <Label> binds to its control (htmlFor/id).
   const fieldId = useId();
@@ -304,8 +307,8 @@ export function QuickAddHolding({
             }}
           >
             <TabsList>
-              <TabsTrigger value="stock">Stock / ETF / Crypto</TabsTrigger>
-              <TabsTrigger value="option">Option</TabsTrigger>
+              <TabsTrigger value="stock">{t("quickAddHolding.tabStock")}</TabsTrigger>
+              <TabsTrigger value="option">{t("quickAddHolding.tabOption")}</TabsTrigger>
             </TabsList>
           </Tabs>
 
@@ -395,7 +398,7 @@ export function QuickAddHolding({
                       className="text-primary underline underline-offset-2 hover:text-primary/80"
                       onClick={() => setManualMode(false)}
                     >
-                      Search instead
+                      {t("quickAddHolding.searchInstead")}
                     </button>
                   </p>
                 </div>
@@ -501,7 +504,11 @@ export function QuickAddHolding({
             </div>
             <p className="text-sm text-muted-foreground mt-0.5">
               {assetType === "OPTION"
-                ? `${name} · ${quantity} contract${parseAmountInput(quantity) !== 1 ? "s" : ""}`
+                ? t("quickAddHolding.contractsSummary", {
+                    name: getOptionDisplay({ symbol, assetType }, optionLabels)?.long ?? name,
+                    quantity,
+                    count: parseAmountInput(quantity) ?? 0,
+                  })
                 : t("quickAddHolding.sharesSummary", { name, quantity })}
             </p>
           </div>

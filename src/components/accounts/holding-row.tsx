@@ -10,6 +10,7 @@ import {
 import { ChevronRight, MoreHorizontal, Pencil, Trash2 } from "lucide-react";
 import { formatCurrency, formatPrice, formatQuantity } from "@/lib/currencies";
 import { getOptionDisplay } from "@/lib/options";
+import { useOptionLabels } from "./use-option-labels";
 import { useTranslations } from "next-intl";
 import { usePrivacyMode } from "@/components/layout/privacy-mode-context";
 import { useDensity } from "@/components/layout/density-context";
@@ -46,7 +47,7 @@ export function HoldingRow({
   const { privacyMode } = usePrivacyMode();
   const { density } = useDensity();
   const isCompact = density === "compact";
-  const optionDisplay = getOptionDisplay(h);
+  const optionDisplay = getOptionDisplay(h, useOptionLabels());
   const symbolLabel = optionDisplay ? optionDisplay.short : h.symbol;
   const nameLabel = optionDisplay ? optionDisplay.long : h.name;
   const isOption = h.assetType === "OPTION";
@@ -88,11 +89,13 @@ export function HoldingRow({
         <p className="text-xs text-muted-foreground mt-0.5 truncate">{nameLabel}</p>
         <p className="text-xs text-muted-foreground mt-0.5 tabular-nums">
           {privacyMode ? HIDDEN : formatQuantity(h.quantity, h.assetType)}
-          {!privacyMode && isOption && <span className="ml-1">contracts</span>}
+          {!privacyMode && isOption && (
+            <span className="ml-1">{t("optionBuilder.contractUnit", { count: h.quantity })}</span>
+          )}
           {!privacyMode && h.currentPrice !== null && (
             <span className="ml-2">
               @ {formatPrice(h.currentPrice, h.currentPriceCurrency || h.currency || "USD")}
-              {isOption && <span>/share</span>}
+              {isOption && <span>{t("optionBuilder.perShare")}</span>}
             </span>
           )}
         </p>

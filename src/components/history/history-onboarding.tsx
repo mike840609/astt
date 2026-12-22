@@ -20,7 +20,7 @@ export function HistoryOnboarding({ hasAccounts }: { hasAccounts?: boolean }) {
             </p>
           </div>
           <div className="flex rounded-lg bg-muted/70 p-1 text-xs font-medium text-muted-foreground">
-            {["1M", "3M", "1Y"].map((range, index) => (
+            {(["1M", "3M", "1Y"] as const).map((range, index) => (
               <span
                 key={range}
                 className={cn(
@@ -28,7 +28,7 @@ export function HistoryOnboarding({ hasAccounts }: { hasAccounts?: boolean }) {
                   index === 2 && "bg-background text-foreground shadow-sm",
                 )}
               >
-                {range}
+                {t(`preview.range${range}`)}
               </span>
             ))}
           </div>

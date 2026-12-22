@@ -2,7 +2,7 @@
 import { usePrivacyMode } from "@/components/layout/privacy-mode-context";
 
 import { useCallback, useEffect, useState } from "react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -54,6 +54,7 @@ export function RecurringInvestments({
   const { privacyMode } = usePrivacyMode();
   const t = useTranslations("recurringInvest");
   const tCommon = useTranslations("common");
+  const locale = useLocale();
   const isMobile = useIsMobile();
 
   const [rules, setRules] = useState<Rule[]>([]);
@@ -429,7 +430,9 @@ export function RecurringInvestments({
                     ) : null}
                   </div>
                   <p className="text-xs text-muted-foreground mt-0.5 truncate">
-                    {!inactive ? t("nextRun", { date: formatRunDate(rule.nextRunDate) }) : null}
+                    {!inactive
+                      ? t("nextRun", { date: formatRunDate(rule.nextRunDate, locale) })
+                      : null}
                     {!privacyMode && rule.note ? `${!inactive ? " · " : ""}${rule.note}` : ""}
                   </p>
                 </div>

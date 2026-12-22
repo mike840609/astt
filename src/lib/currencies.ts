@@ -130,6 +130,11 @@ export function formatQuantity(qty: number, assetType: string): string {
   return formatNumber(qty, decimals);
 }
 
+/** Currency name in the app language, e.g. "日圓" for JPY in zh-TW. */
+export function currencyName(code: string, locale: string): string {
+  return new Intl.DisplayNames([locale], { type: "currency" }).of(code) ?? code;
+}
+
 export function getLocaleDefaultCurrency(locale: Locale): string {
   if (locale === "zh-TW") return "TWD";
   if (locale === "zh-CN") return "CNY";

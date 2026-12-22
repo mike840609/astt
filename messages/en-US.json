@@ -812,6 +812,9 @@
       "preview": {
         "chartTitle": "Net worth trail",
         "chartSubtitle": "Each snapshot becomes a point on the curve.",
+        "range1M": "1M",
+        "range3M": "3M",
+        "range1Y": "1Y",
         "tooltipTitle": "Latest snapshot",
         "calendarTitle": "Activity calendar",
         "tableTitle": "Snapshot ledger"
@@ -928,7 +931,13 @@
     "seriesName": "Net Worth",
     "pctToggleTitle": "Toggle % return view",
     "absToggleTitle": "Show absolute values",
-    "valueModeLabel": "Value display mode"
+    "valueModeLabel": "Value display mode",
+    "range1M": "1M",
+    "range3M": "3M",
+    "range6M": "6M",
+    "rangeYTD": "YTD",
+    "range1Y": "1Y",
+    "rangeAll": "All"
   },
   "allocationChart": {
     "title": "Asset Allocation",
@@ -1099,6 +1108,8 @@
     "askLabel": " — ask ${price}",
     "loadHint": "Enter an underlying symbol above and click <b>Load</b> (or press Enter) to see available expirations and strikes.",
     "numContracts": "Number of Contracts",
+    "contractUnit": "{count, plural, one {contract} other {contracts}}",
+    "perShare": "/share",
     "placeholderContracts": "e.g. 1",
     "contractNote": "1 contract = 100 shares",
     "invalidQuantity": "Invalid quantity",
@@ -1109,6 +1120,9 @@
     "placeholderOcc": "e.g. AAPL250117C00150000",
     "use": "Use",
     "invalidOccSymbol": "Invalid option symbol",
+    "miniNotSupported": "Mini-options (10-share contracts) are not supported",
+    "expiryTooFar": "Expiration is more than 5 years out",
+    "expiryTooOld": "Expiration is more than 30 days in the past",
     "next": "Next",
     "adding": "Adding…",
     "addOption": "Add Option"
@@ -1146,6 +1160,7 @@
     "selectAccount": "Select Account",
     "chooseAccount": "Choose an account",
     "sharesSummary": "{name} · {quantity} shares",
+    "contractsSummary": "{name} · {quantity} {count, plural, one {contract} other {contracts}}",
     "noAccountFound": "No {category} account found. A new \"{name}\" account will be created automatically.",
     "addedSymbol": "Added {symbol}",
     "addFailed": "Failed to add holding",

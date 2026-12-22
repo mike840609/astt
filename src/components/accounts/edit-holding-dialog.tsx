@@ -17,6 +17,7 @@ import { DiscardConfirmDialog } from "@/components/discard-confirm-dialog";
 import type { SerializedHolding } from "@/lib/types";
 
 import { getOptionDisplay } from "@/lib/options";
+import { useOptionLabels } from "./use-option-labels";
 import {
   maskAmountInput,
   parseAmountInput,
@@ -57,7 +58,7 @@ export function EditHoldingDialog({
     "STOCK" | "ETF" | "CRYPTO" | "MUTUAL_FUND" | "BOND" | "OTHER" | "OPTION"
   >(holding.assetType);
   const isOption = holding.assetType === "OPTION";
-  const optionDisplay = getOptionDisplay(holding);
+  const optionDisplay = getOptionDisplay(holding, useOptionLabels());
   const isMobile = useIsMobile();
   const isDirty =
     parseAmountInput(quantity) !== holding.quantity ||

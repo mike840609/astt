@@ -812,6 +812,9 @@
       "preview": {
         "chartTitle": "净资产轨迹",
         "chartSubtitle": "每一条快照都是曲线上一个节点。",
+        "range1M": "1个月",
+        "range3M": "3个月",
+        "range1Y": "1年",
         "tooltipTitle": "最新快照",
         "calendarTitle": "活动日历",
         "tableTitle": "快照台账"
@@ -928,7 +931,13 @@
     "seriesName": "净资产",
     "pctToggleTitle": "切换百分比收益视图",
     "absToggleTitle": "显示绝对值",
-    "valueModeLabel": "数值展示模式"
+    "valueModeLabel": "数值展示模式",
+    "range1M": "1个月",
+    "range3M": "3个月",
+    "range6M": "6个月",
+    "rangeYTD": "今年",
+    "range1Y": "1年",
+    "rangeAll": "全部"
   },
   "allocationChart": {
     "title": "资产配置",
@@ -1099,6 +1108,8 @@
     "askLabel": " — 卖价 ${price}",
     "loadHint": "在上方输入标的代码并点击 <b>加载</b>（或按回车键）查看可用到期日与行权价。",
     "numContracts": "合约数量",
+    "contractUnit": "张",
+    "perShare": "/股",
     "placeholderContracts": "例如：1",
     "contractNote": "1 张合约 = 100 股",
     "invalidQuantity": "数量无效",
@@ -1109,6 +1120,9 @@
     "placeholderOcc": "例如：AAPL250117C00150000",
     "use": "使用",
     "invalidOccSymbol": "无效的期权代码",
+    "miniNotSupported": "不支持迷你期权（10 股合约）",
+    "expiryTooFar": "到期日在 5 年以后",
+    "expiryTooOld": "到期日已过 30 天以上",
     "next": "下一步",
     "adding": "新增中…",
     "addOption": "新增期权"
@@ -1146,6 +1160,7 @@
     "selectAccount": "选择账户",
     "chooseAccount": "选择一个账户",
     "sharesSummary": "{name} · {quantity} 股",
+    "contractsSummary": "{name} · {quantity} 张",
     "noAccountFound": "找不到 {category} 账户。将自动创建名为「{name}」的新账户。",
     "addedSymbol": "已新增 {symbol}",
     "addFailed": "新增持仓失败",

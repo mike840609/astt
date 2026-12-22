@@ -12,6 +12,7 @@ import { Badge } from "@/components/ui/badge";
 import { ChevronRight, MoreHorizontal } from "lucide-react";
 import { formatCurrency, formatPrice, formatQuantity } from "@/lib/currencies";
 import { getOptionDisplay, type HoldingGroupItem } from "@/lib/options";
+import { useOptionLabels } from "./use-option-labels";
 import { useTranslations } from "next-intl";
 import { usePrivacyMode } from "@/components/layout/privacy-mode-context";
 import { useDensity } from "@/components/layout/density-context";
@@ -87,6 +88,7 @@ export function HoldingsTable({
     if (collapsed) onToggleGroup(collapsed);
   }, [collapsed, onToggleGroup]);
   const t = useTranslations();
+  const optionLabels = useOptionLabels();
   const { privacyMode } = usePrivacyMode();
   const { density } = useDensity();
   const isCompact = density === "compact";
@@ -117,7 +119,7 @@ export function HoldingsTable({
   }
 
   function renderHoldingRow(h: HoldingWithPrice, nested: boolean) {
-    const optionDisplay = getOptionDisplay(h);
+    const optionDisplay = getOptionDisplay(h, optionLabels);
     const symbolLabel = optionDisplay ? optionDisplay.short : h.symbol;
     const nameLabel = optionDisplay ? optionDisplay.long : h.name;
 

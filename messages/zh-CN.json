@@ -119,7 +119,7 @@
     "close": "关闭",
     "holdingActionsFor": "{name} 持仓的操作",
     "transactionActionsFor": "{name} 交易（{type}，{time}）的操作",
-    "recurringActionsFor": "{name} 定期规则的操作",
+    "recurringActionsFor": "{name} 周期性规则的操作",
     "sessionExpired": "登录已过期，请重新登录。",
     "cash": "现金"
   },

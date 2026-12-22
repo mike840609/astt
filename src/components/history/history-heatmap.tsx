@@ -413,12 +413,12 @@ export function HistoryHeatmap({
       {/* Header: period on the left, intensity legend on the right. Sits
           above the grid (not overlaid) so it never collides with the month
           labels, and gives the heatmap a visible title. */}
-      <div className="mb-2 flex items-center justify-between gap-3">
-        <div className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+        <div className="flex items-center gap-2 text-xs font-medium whitespace-nowrap text-muted-foreground max-md:gap-0">
           <span aria-live="polite">{page === 0 ? t("activityLastYear") : rangeLabel}</span>
           {!privacyMode &&
             (canPage || (showWeekControls && (scrollEdges.left || scrollEdges.right))) && (
-              <div className={cn("-my-2 flex", !canPage && "max-md:hidden")}>
+              <div className={cn("-my-2 flex max-md:-mr-3", !canPage && "max-md:hidden")}>
                 {(["left", "right"] as const).map((side) => {
                   const earlier = side === "left";
                   const Icon = earlier ? ChevronLeft : ChevronRight;
@@ -481,7 +481,7 @@ export function HistoryHeatmap({
         })()}
         className="overflow-x-auto scrollbar-none pb-1"
       >
-        <div className="inline-flex flex-col min-w-max">
+        <div className="inline-flex flex-col min-w-max pr-0.5">
           {/* Month Labels */}
           <div className="flex text-xs text-muted-foreground mb-1 ml-6 relative h-4">
             {monthLabels.map((m, i) => (

@@ -9,7 +9,7 @@
     "tabBar": "Tab bar",
     "profileMenu": "Profile menu",
     "keyboardShortcuts": "Keyboard shortcuts",
-    "profileChangelog": "Changelog",
+    "profileChangelog": "What's New",
     "expandSidebar": "Expand sidebar",
     "collapseSidebar": "Collapse sidebar",
     "dashboard": "Dashboard",
@@ -244,7 +244,7 @@
     "versionCurrent": "Current version",
     "versionReleased": "Released {date}",
     "versionWhatsNew": "What's new in {version}",
-    "versionViewChangelog": "View changelog",
+    "versionViewChangelog": "View what's new",
     "versionSourceCode": "Source code",
     "versionOpenSourceTitle": "Open source",
     "versionOpenSource": "astt is free, open-source software released under the <license>MIT License</license>. Anyone can read the code, self-host their own copy, or contribute."
@@ -559,7 +559,7 @@
     "tabMovers": "Movers",
     "cashFlow": "Cash Flow Decomposition",
     "cashFlowSubtitle": "Monthly net-worth change split into cash flow and residual movement.",
-    "seriesContributions": "Contributions",
+    "seriesContributions": "Deposits / withdrawals",
     "seriesMarket": "Market Performance",
     "categoryTrend": "Category Trend",
     "categoryTrendSubtitle": "Category totals use each month's latest snapshot.",
@@ -742,7 +742,7 @@
     "lensHintReal": "Future values shown in today's purchasing power."
   },
   "history": {
-    "title": "Net Worth History",
+    "title": "History",
     "colDate": "Date",
     "colNetWorth": "Net Worth",
     "colAssets": "Assets",

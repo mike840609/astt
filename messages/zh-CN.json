@@ -9,7 +9,7 @@
     "tabBar": "标签栏",
     "profileMenu": "个人菜单",
     "keyboardShortcuts": "键盘快捷键",
-    "profileChangelog": "更新记录",
+    "profileChangelog": "更新日志",
     "expandSidebar": "展开侧边栏",
     "collapseSidebar": "收起侧边栏",
     "dashboard": "面板",
@@ -68,7 +68,7 @@
     "groupNavigation": "导航",
     "groupShortcuts": "快捷键",
     "toggleSidebar": "展开/收起侧边栏",
-    "openPalette": "打开指令面板",
+    "openPalette": "打开命令面板",
     "navigateTabs": "切换主标签页",
     "goToShortcut": "快捷跳转",
     "goSequence": "先按 g，再按 d/a/g/t/n/p/h/s",
@@ -280,7 +280,7 @@
     "choose": "选择账户",
     "title": "快速新增",
     "buy": "新增买入交易",
-    "cash": "存款／取款",
+    "cash": "存入／取出",
     "balance": "更新账户余额",
     "holding": "新增持仓",
     "account": "新增账户"
@@ -304,7 +304,7 @@
       "sinceFirst": "自首次记录",
       "comparison": "比较基准日",
       "missing": "暂无快照",
-      "method": "本周、本月及今年以期初前最后一笔快照为准。近 90 天与近一年采用对应日期当天或之前最近的快照。“自首次记录”采用第一笔快照。变化包含存取款。"
+      "method": "本周、本月及今年以期初前最后一笔快照为准。近 90 天与近一年采用对应日期当天或之前最近的快照。“自首次记录”采用第一笔快照。变化包含存入与取出。"
     },
     "viewFullHistory": "查看完整历史记录",
     "onboarding": {
@@ -464,7 +464,7 @@
     "smallestLoss": "最小跌幅",
     "portfolioReturn": "投资收益率",
     "portfolioReturnHint": "投资账户",
-    "portfolioReturnMethodology": "投资收益率仅统计券商与加密账户；期间入金采用半权重（修正迪茨法近似），未年化。",
+    "portfolioReturnMethodology": "投资收益率仅统计券商与加密账户；期间存入采用半权重（修正迪茨法近似），未年化。",
     "avgMonthly": "月均变动",
     "ytdGrowth": "年初至今",
     "analysisSummary": "分析摘要",
@@ -559,15 +559,15 @@
     "tabMovers": "最大变动",
     "cashFlow": "现金流拆解",
     "cashFlowSubtitle": "将每月净资产变动拆分为现金流和其余波动。",
-    "seriesContributions": "入金/出金",
+    "seriesContributions": "存入/取出",
     "seriesMarket": "市场收益",
     "categoryTrend": "分类趋势",
     "categoryTrendSubtitle": "分类总额使用每月最新快照。",
     "categoryTrendSubtitleLimited": "按最新价值展示前 {count} / {total} 个分类。",
     "total": "合计",
     "cumulativeGrowth": "累计增长",
-    "cumulativeGrowthSubtitle": "所选区间内入金和市场收益的累计总和。",
-    "cumulativeGrowthNote": "市场收益 = 净资产累计变动 − 净入金/出金。",
+    "cumulativeGrowthSubtitle": "所选区间内存入和市场收益的累计总和。",
+    "cumulativeGrowthNote": "市场收益 = 净资产累计变动 − 净存入/取出。",
     "drawdown": "回撤",
     "drawdownSubtitle": "净资产相对前期高点的跌幅。",
     "drawdownNote": "0% 代表创出新高；回撤是阶段高点到低点的跌幅。",
@@ -582,10 +582,10 @@
     "costBasisPartialNote": "成本基数与未实现损益仅统计有买入单价的持仓。",
     "returnTrend": "投资收益走势",
     "returnTrendSubtitle": "月度投资收益率与累计收益指数，仅统计券商和加密账户。",
-    "returnTrendNote": "月度收益采用修正迪茨近似法（入金半权重），折线为几何链式累计值，未年化。",
+    "returnTrendNote": "月度收益采用修正迪茨近似法（存入半权重），折线为几何链式累计值，未年化。",
     "seriesMonthlyReturn": "月度收益",
     "seriesCumulativeReturn": "累计收益",
-    "cashFlowNote": "市场收益 = 月度变动 − 净入金/出金。",
+    "cashFlowNote": "市场收益 = 月度变动 − 净存入/取出。",
     "attribution": "收益归因",
     "attributionSubtitle": "所选区间内各账户变动，拆分为现金流和市场波动。",
     "attributionNoData": "历史数据不足，无法计算归因。",
@@ -595,9 +595,9 @@
     "ytdInsufficient": "数据不足，至少需要两笔快照"
   },
   "projections": {
-    "title": "资产预测",
+    "title": "财务预测",
     "subtitle": "估算达成财务自由的时间。",
-    "emptyHint": "资产预测基于你当前的储蓄和投资表现估算。",
+    "emptyHint": "财务预测基于你当前的储蓄和投资表现估算。",
     "emptyCtaAddAccount": "添加第一个账户",
     "emptyCtaDashboard": "前往面板",
     "onboarding": {
@@ -691,7 +691,7 @@
     "step1Title": "设置目标",
     "step1Desc": "填写年支出，计算FIRE目标金额——也就是可以不用工作、维持现有生活水平所需资产规模。",
     "step2Title": "调整假设参数",
-    "step2Desc": "年储蓄已根据过去12个月入金自动填充。按需调整预期收益率与提取率。",
+    "step2Desc": "年储蓄已根据过去12个月的净存入自动填充。按需调整预期收益率与提取率。",
     "step3Title": "解读预测图表",
     "step3Desc": "图表同时展示历史净资产（实线）和未来预测走势（虚线），标记资产达到FIRE目标的预计年份。",
     "fireRuleTitle": "理解4%提取率",
@@ -703,7 +703,7 @@
     "indFireNumberDesc": "达成财务自由需要的总资产，计算公式：年支出 ÷ 提取率。4%提取率下等于年支出的25倍。",
     "indFireNumberExample": "例：60000/年 ÷ 4% = 目标150万",
     "indCurrentNW": "当前净资产",
-    "indCurrentNWDesc": "当前净资产（与仪表板一致），作为全部预测的起点。",
+    "indCurrentNWDesc": "当前净资产（与面板一致），作为全部预测的起点。",
     "indCurrentNWExample": "例：当前累计30万",
     "indProgress": "FIRE进度",
     "indProgressDesc": "当前净资产占FIRE目标金额的百分比，100%代表达成财务自由。",
@@ -742,7 +742,7 @@
     "lensHintReal": "以今日购买力展示未来金额。"
   },
   "history": {
-    "title": "净资产历史",
+    "title": "历史记录",
     "colDate": "日期",
     "colNetWorth": "净资产",
     "colAssets": "总资产",
@@ -897,7 +897,7 @@
     "offline": "离线中，显示上次数据",
     "freshnessTitle": "数据更新时间（台北）",
     "prices": "最近持仓同步",
-    "rates": "基准货币汇率",
+    "rates": "基础货币汇率",
     "lastRefresh": "最近同步（含自选股）",
     "updatedCount": "已更新 {count} 条报价",
     "partial": "部分报价未更新",
@@ -1066,8 +1066,8 @@
     "cancel": "取消",
     "creating": "创建中...",
     "create": "创建账户",
-    "created": "账户已建立",
-    "createFailed": "建立账户失败"
+    "created": "账户已创建",
+    "createFailed": "创建账户失败"
   },
   "holdingSearch": {
     "searching": "搜索中…",
@@ -1164,7 +1164,7 @@
     "noAccountFound": "找不到 {category} 账户。将自动创建名为「{name}」的新账户。",
     "addedSymbol": "已新增 {symbol}",
     "addFailed": "新增持仓失败",
-    "createAccountFailed": "建立账户失败",
+    "createAccountFailed": "创建账户失败",
     "assetTypes": {
       "STOCK": "股票",
       "ETF": "ETF",
@@ -1243,7 +1243,7 @@
     "notePlaceholderSalary": "备注（例如：薪资、租金...）",
     "labelOccurredOn": "发生日期",
     "recordCash": "记录现金",
-    "recordCashTitle": "记录存款或提款",
+    "recordCashTitle": "记录存入或取出",
     "recordCashSuccess": "现金交易已记录",
     "cashPrecision": "整数最多 15 位，小数最多 8 位。",
     "recordCashFailed": "记录现金交易失败",
@@ -1251,16 +1251,16 @@
     "accountUpdated": "账户已更新",
     "updateFailed": "更新账户失败",
     "labelAccountName": "账户名称",
-    "placeholderAccountName": "例如：玉山银行",
+    "placeholderAccountName": "例如：工商银行",
     "showMore": "显示另外 {count} 个",
     "groupPositions": "{count} 个仓位",
     "dangerZone": "危险区域",
     "deleteAccountPermanently": "删除此账户",
-    "overdraftWarning": "此次提款后余额将变为 {balance}。再按一次即可仍然记录。",
-    "overdraftConfirm": "仍要提款"
+    "overdraftWarning": "此次取出后余额将变为 {balance}。再按一次即可仍然记录。",
+    "overdraftConfirm": "仍要取出"
   },
   "dataManagement": {
-    "title": "备份与恢复",
+    "title": "备份与还原",
     "demoTitle": "演示版无法使用备份功能",
     "demoDescription": "演示数据为临时数据。请登录以导入、导出或还原您自己的数据。",
     "demoAction": "登录以管理数据",
@@ -1357,7 +1357,7 @@
     "feature": {
       "currency": {
         "title": "多币种",
-        "body": "保留原始余额，按基准币种查看。"
+        "body": "保留原始余额，按基础货币查看。"
       },
       "accounts": {
         "title": "全部账户，统一视图",
@@ -1368,12 +1368,12 @@
         "body": "从支持的行情源更新股票、ETF、加密货币、期权与汇率。"
       },
       "watchlist": {
-        "title": "观察清单",
+        "title": "自选股",
         "body": "集中跟踪标的代码与即将发布的财报。"
       },
       "history": {
         "title": "每日历史快照",
-        "body": "切换基准币种，历史快照依然准确。"
+        "body": "切换基础货币，历史快照依然准确。"
       },
       "goals": {
         "title": "目标与预测",
@@ -1385,7 +1385,7 @@
       },
       "analysis": {
         "title": "投资组合分析",
-        "body": "查看资产配置、集中度、币种、回撤与成本基准。"
+        "body": "查看资产配置、集中度、币种、回撤与成本基数。"
       },
       "devices": {
         "title": "桌面与移动端",
@@ -1428,7 +1428,7 @@
         "caption": "移动端面板"
       },
       "mobileWatchlist": {
-        "caption": "移动端观察清单"
+        "caption": "移动端自选股"
       },
       "mobileGoals": {
         "caption": "移动端目标规划"
@@ -1611,11 +1611,11 @@
     "emptyHint": "添加股票，将你的买入价和实时行情做对比。",
     "onboarding": {
       "eyebrow": "跟踪一只股票",
-      "title": "使用自定义参考价建立观察清单。",
+      "title": "使用自定义参考价建立自选股列表。",
       "description": "添加股票代码，记录你关注的价格与日期，再和更新后的行情对比。",
       "primaryAction": "新增股票",
       "preview": {
-        "watchlistTitle": "自选清单预览",
+        "watchlistTitle": "自选股预览",
         "watchlistSubtitle": "每一行都会对比你的记录价格和最新报价。",
         "manual": "手动记录",
         "colSymbol": "代码",
@@ -1639,9 +1639,9 @@
       },
       "aside": {
         "title": "独立于账户",
-        "description": "自选清单可以先记录投资想法，后续再加入账户持仓。",
+        "description": "自选股可以先记录投资想法，后续再加入账户持仓。",
         "progressLabel": "下一步",
-        "progressHint": "添加一只股票，即可创建第一条自选记录。"
+        "progressHint": "添加一只股票，即可创建第一只自选股。"
       }
     },
     "searchLabel": "搜索股票或 ETF",
@@ -1669,7 +1669,7 @@
     "selectStockFirst": "请先选择股票。",
     "stockOnly": "仅支持跟踪股票和 ETF。",
     "tracked": "已跟踪",
-    "alreadyTracked": "该股票已在跟踪清单内。",
+    "alreadyTracked": "该股票已在自选股内。",
     "addSuccess": "已新增 {symbol}",
     "addFailed": "新增股票失败",
     "updateSuccess": "已更新 {symbol}",
@@ -1691,13 +1691,13 @@
     "dashboardEmptyTitle": "还没有添加自选股",
     "dashboardEmptyBody": "先单独记录投资想法，之后再加入账户持仓。",
     "dashboardPreviewCount": "展示 {shown} / {count} 只自选股",
-    "alreadyFresh": "跟踪清单价格已是最新",
+    "alreadyFresh": "自选股价格已是最新",
     "refreshCooldown": "请等待 {seconds} 秒后再次刷新",
     "manageOrder": "调整排序",
     "manageOrderHint": "拖拽重新排序清单。新增股票会加到列表底部。",
     "dragHandleLabel": "拖拽调整顺序",
-    "reorderSaved": "跟踪清单排序已保存",
-    "reorderSaveFailed": "保存跟踪清单排序失败",
+    "reorderSaved": "自选股排序已保存",
+    "reorderSaveFailed": "保存自选股排序失败",
     "events": {
       "title": "近期事件",
       "period": "未来 30 天",

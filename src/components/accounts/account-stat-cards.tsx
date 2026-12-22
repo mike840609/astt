@@ -331,6 +331,7 @@ export function AccountStatCards({
           currency={account.currency}
           notePlaceholder={t("accountDetail.notePlaceholderSalary")}
           onSave={onSaveBalance}
+          allowNegative
         />
         <div className="flex flex-wrap items-center gap-2">
           <p className="text-sm text-muted-foreground">{t("accountDetail.cashBalance")}</p>
@@ -367,6 +368,8 @@ export function AccountStatCards({
           currency={account.currency}
           notePlaceholder={notePlaceholder}
           onSave={onSaveBalance}
+          // An overpaid debt is already negative; it must stay editable.
+          allowNegative={!isLiability || account.cashBalance < 0}
         />
         {recordCashButton}
         <span className="text-muted-foreground">

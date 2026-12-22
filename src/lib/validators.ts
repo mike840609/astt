@@ -191,6 +191,11 @@ export const updateTransactionSchema = z
   .object({
     id: z.string(),
     quantity: crudDecimalNumber.optional(),
+    // null clears it. The smallest price is the column's last decimal place.
+    unitPrice: crudDecimalNumber
+      .gte(0.00000001, "Unit price must be positive")
+      .nullable()
+      .optional(),
     type: z.enum(HOLDING_TRANSACTION_TYPES).optional(),
     note: z.string().max(500).optional().nullable(),
     createdAt: z.iso.datetime().optional(),

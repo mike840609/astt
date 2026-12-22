@@ -6,8 +6,14 @@ import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { formatQuantity } from "@/lib/currencies";
-import { maskAmountInput, parseAmountInput, formatAmountInput } from "@/lib/amount-input";
+import { formatPrice, formatQuantity } from "@/lib/currencies";
+import {
+  maskAmountInput,
+  parseAmountInput,
+  formatAmountInput,
+  formatHoldingAmountInput,
+  parseQuickAddUnitPrice,
+} from "@/lib/amount-input";
 import type { SerializedTransaction } from "@/lib/types";
 import {
   compareTransactionsDesc,
@@ -29,6 +35,7 @@ import { useCommandTarget } from "@/hooks/use-command-target";
 import { useIsMobile } from "@/hooks/use-is-mobile";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { SignToggle } from "@/components/ui/sign-toggle";
 import {
   Select,
   SelectContent,
@@ -119,6 +126,11 @@ function SwipeableTxRow({
       </div>
       <div className="text-right shrink-0">
         <p className="text-sm font-medium tabular-nums">{privacyMode ? "***" : qty}</p>
+        {!privacyMode && tx.unitPrice != null && (
+          <p className="text-xs text-muted-foreground tabular-nums mt-0.5">
+            @ {formatPrice(tx.unitPrice, tx.holding?.currency ?? "USD")}
+          </p>
+        )}
       </div>
       {/* Keyboard / screen-reader path — swipe is the primary touch affordance */}
       <DropdownMenu>
@@ -217,6 +229,9 @@ export function TransactionHistory({
   // Form state
   const [editType, setEditType] = useState("BUY");
   const [editQuantity, setEditQuantity] = useState("");
+  const quantityRef = useRef<HTMLInputElement>(null);
+  const [editUnitPrice, setEditUnitPrice] = useState("");
+  const [unitPriceError, setUnitPriceError] = useState("");
   const [editNote, setEditNote] = useState("");
   const [editDate, setEditDate] = useState("");
   // Cash only: the calendar day the cash flow happened (YYYY-MM-DD). Cleared
@@ -225,8 +240,14 @@ export function TransactionHistory({
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   function handleEditQuantityChange(e: React.ChangeEvent<HTMLInputElement>) {
-    const next = maskAmountInput(e.target.value);
+    const next = maskAmountInput(e.target.value, { allowNegative: editType === "EDIT" });
     if (next !== null) setEditQuantity(next);
+  }
+
+  // Only an adjustment has a sign; the other types say the direction themselves.
+  function handleEditTypeChange(type: string) {
+    setEditType(type);
+    if (type !== "EDIT") setEditQuantity((prev) => prev.replace(/^-/, ""));
   }
 
   function handleEditQuantityBlur() {
@@ -236,6 +257,19 @@ export function TransactionHistory({
     if (isNaN(parsed)) return;
     setEditQuantity(formatAmountInput(parsed, 6));
   }
+
+  const pricedEdit =
+    Boolean(editingTx) &&
+    !(editingTx as SerializedTransaction & { isCash?: boolean }).isCash &&
+    (editType === "BUY" || editType === "SELL");
+  const parsedUnitPrice = parseQuickAddUnitPrice(editUnitPrice);
+  const nextUnitPrice = parsedUnitPrice.value ?? null;
+  const unitPriceChanged = pricedEdit && nextUnitPrice !== (editingTx?.unitPrice ?? null);
+  // Mirrors the server: filling in a price that was missing moves no cash.
+  const cashWillChange =
+    Boolean(editingTx?.movesCash) &&
+    (Math.abs(parseAmountInput(editQuantity)) !== Math.abs(editingTx!.quantity) ||
+      (unitPriceChanged && editingTx!.unitPrice != null && nextUnitPrice != null));
 
   const [transactions, setTransactions] = useState<SerializedTransaction[]>([]);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
@@ -306,6 +340,8 @@ export function TransactionHistory({
     setEditingTx(t);
     setEditType(t.type);
     setEditQuantity(formatAmountInput(t.quantity, 6));
+    setEditUnitPrice(t.unitPrice == null ? "" : formatHoldingAmountInput(t.unitPrice));
+    setUnitPriceError("");
     setEditNote(t.note || "");
 
     // Format date for datetime-local input
@@ -329,6 +365,24 @@ export function TransactionHistory({
     const editingIsCash = Boolean(
       (editingTx as SerializedTransaction & { isCash?: boolean }).isCash,
     );
+    if (!Number.isFinite(parseAmountInput(editQuantity))) {
+      toast.error(t("quantityInvalid"));
+      quantityRef.current?.focus();
+      return;
+    }
+    if (pricedEdit) {
+      const clearsPrice = editingTx.unitPrice != null && !parsedUnitPrice.value;
+      const problem = parsedUnitPrice.error
+        ? t("unitPriceInvalid")
+        : clearsPrice && editingTx.movesCash
+          ? t("unitPriceRequired")
+          : "";
+      setUnitPriceError(problem);
+      if (problem) {
+        document.getElementById("unitPrice")?.focus();
+        return;
+      }
+    }
     setIsSubmitting(true);
     try {
       const res = await fetch(`/api/accounts/${accountId}/transactions/${editingTx.id}`, {
@@ -338,6 +392,7 @@ export function TransactionHistory({
           id: editingTx.id,
           type: editType,
           quantity: Number(editQuantity.replace(/,/g, "")),
+          ...(unitPriceChanged && { unitPrice: nextUnitPrice }),
           note: editNote,
           ...((editingIsCash || !editingTx.occurrenceDate) && {
             createdAt: new Date(editDate).toISOString(),
@@ -436,7 +491,7 @@ export function TransactionHistory({
     <div className="space-y-4">
       <div className="space-y-2">
         <Label htmlFor="type">{t("labelType")}</Label>
-        <Select value={editType} onValueChange={(v) => v && setEditType(v)}>
+        <Select value={editType} onValueChange={(v) => v && handleEditTypeChange(v)}>
           <SelectTrigger id="type" className="w-full min-h-11 md:min-h-8">
             <SelectValue>
               {(() => {
@@ -467,16 +522,60 @@ export function TransactionHistory({
       </div>
       <div className="space-y-2">
         <Label htmlFor="quantity">{t("labelQuantity")}</Label>
-        <Input
-          id="quantity"
-          type="text"
-          inputMode="decimal"
-          value={editQuantity}
-          onChange={handleEditQuantityChange}
-          onBlur={handleEditQuantityBlur}
-          className="min-h-11 md:min-h-8"
-        />
+        <div className="flex gap-2">
+          <Input
+            id="quantity"
+            ref={quantityRef}
+            type="text"
+            inputMode="decimal"
+            value={editQuantity}
+            onChange={handleEditQuantityChange}
+            onBlur={handleEditQuantityBlur}
+            className="min-h-11 md:min-h-8"
+          />
+          {editType === "EDIT" && (
+            <SignToggle value={editQuantity} onChange={setEditQuantity} inputRef={quantityRef} />
+          )}
+        </div>
       </div>
+      {pricedEdit && (
+        <div className="space-y-2">
+          <Label htmlFor="unitPrice">{t("labelUnitPrice")}</Label>
+          <div className="flex items-center gap-2">
+            <Input
+              id="unitPrice"
+              type="text"
+              inputMode="decimal"
+              autoComplete="off"
+              value={editUnitPrice}
+              onChange={(e) => {
+                const next = maskAmountInput(e.target.value);
+                if (next === null) return;
+                setUnitPriceError("");
+                setEditUnitPrice(next);
+              }}
+              onBlur={() => {
+                const { value } = parseQuickAddUnitPrice(editUnitPrice);
+                if (value) setEditUnitPrice(formatHoldingAmountInput(value));
+              }}
+              aria-invalid={unitPriceError ? true : undefined}
+              aria-describedby={unitPriceError ? "unitPrice-error" : undefined}
+              className="min-w-0 flex-1 min-h-11 md:min-h-8"
+            />
+            <span className="text-xs text-muted-foreground shrink-0">
+              {editingTx?.holding?.currency}
+            </span>
+          </div>
+          {unitPriceError && (
+            <p id="unitPrice-error" role="alert" className="text-xs text-destructive">
+              {unitPriceError}
+            </p>
+          )}
+        </div>
+      )}
+      <p role="status" className="text-xs text-muted-foreground empty:my-0">
+        {cashWillChange ? t("cashWillChange") : null}
+      </p>
       <div className="space-y-2">
         <Label htmlFor="date">{t("labelDate")}</Label>
         <Input

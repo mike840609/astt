@@ -4,6 +4,7 @@ import {
   parseAmountInput,
   formatAmountInput,
   formatHoldingAmountInput,
+  toggleAmountSign,
 } from "@/lib/amount-input";
 
 describe("maskAmountInput", () => {
@@ -29,6 +30,42 @@ describe("maskAmountInput", () => {
     expect(maskAmountInput("12a")).toBeNull();
     expect(maskAmountInput("abc")).toBeNull();
     expect(maskAmountInput("1.2.3")).toBeNull();
+  });
+});
+
+describe("negative amounts", () => {
+  it("are rejected unless the field allows them", () => {
+    expect(maskAmountInput("-5")).toBeNull();
+    expect(maskAmountInput("−5")).toBeNull();
+  });
+
+  it("keep a leading minus while typing", () => {
+    expect(maskAmountInput("-", { allowNegative: true })).toBe("-");
+    expect(maskAmountInput("-1234.5", { allowNegative: true })).toBe("-1,234.5");
+    expect(maskAmountInput("-.5", { allowNegative: true })).toBe("-.5");
+    expect(maskAmountInput("1234", { allowNegative: true })).toBe("1,234");
+  });
+
+  it("accept the minus sign and full-width hyphen that keyboards and pasted text use", () => {
+    expect(maskAmountInput("−5", { allowNegative: true })).toBe("-5");
+    expect(maskAmountInput("－5", { allowNegative: true })).toBe("-5");
+  });
+
+  it("reject a minus anywhere else", () => {
+    expect(maskAmountInput("5-", { allowNegative: true })).toBeNull();
+    expect(maskAmountInput("--5", { allowNegative: true })).toBeNull();
+  });
+
+  it("toggle their sign, also before a number is typed", () => {
+    expect(toggleAmountSign("1,234.5")).toBe("-1,234.5");
+    expect(toggleAmountSign("-1,234.5")).toBe("1,234.5");
+    expect(toggleAmountSign("")).toBe("-");
+    expect(toggleAmountSign("-")).toBe("");
+  });
+
+  it("never format as negative zero", () => {
+    expect(formatAmountInput(-0)).toBe("0");
+    expect(formatAmountInput(-0.001)).toBe("0");
   });
 });
 

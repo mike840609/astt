@@ -3,9 +3,7 @@ import { headers } from "next/headers";
 import { isMobileUserAgent } from "@/lib/mobile-hub-route";
 import { DeferredDashboardSection } from "./deferred-dashboard-section";
 import { Suspense, cache } from "react";
-import { cacheLife, cacheTag } from "next/cache";
 import { getMarketFreshness } from "@/lib/services/market-freshness";
-import { prisma } from "@/lib/prisma";
 import { LargeTitleHeading } from "@/components/layout/large-title-heading";
 import { NetWorthCard } from "@/components/dashboard/net-worth-card";
 import {
@@ -22,10 +20,15 @@ import {
   getCachedNetWorthSummary,
   fetchUserAccountsWithHoldings,
   baselineIncludingNewAccounts,
+  newAccountValues,
 } from "@/lib/services/net-worth-service";
 import { getAllExchangeRates, resolveRate } from "@/lib/services/exchange-rate-service";
 import { getOrCreateSettings } from "@/lib/services/settings-service";
-import { getFullNormalizedHistory } from "@/lib/services/history-service";
+import {
+  getFullNormalizedHistory,
+  getLatestSnapshotBaseline,
+  getRecordedAccounts,
+} from "@/lib/services/history-service";
 import { HistoryHeatmap } from "@/components/history/history-heatmap";
 import { ActiveDayBoundary } from "@/components/history/active-day-context";
 import { computeGoalsWithProgress } from "@/lib/services/goal-service";
@@ -56,39 +59,8 @@ import { getCachedTrackedStocks } from "@/lib/services/stock-watch-service";
 import { countActiveAccounts } from "@/lib/services/account-service";
 import type { GoalWithProgress } from "@/lib/types";
 
-/**
- * Cached previous-snapshot read — on the LCP critical path (NetWorthSection),
- * so it must not cost a live DB roundtrip per view. Snapshots are only written
- * by the cron and the data import, both of which revalidate `snapshots` /
- * `history:${userId}`. Returns a serialized shape (`"use cache"` can't carry
- * Prisma Decimal/Date).
- */
-async function fetchPreviousSnapshotInner(userId: string) {
-  "use cache";
-  cacheTag("snapshots");
-  cacheTag(`history:${userId}`);
-  cacheLife("hours");
-  const snapshot = await prisma.netWorthSnapshot.findFirst({
-    where: { userId },
-    orderBy: { date: "desc" },
-    select: { date: true, netWorth: true, baseCurrency: true, createdAt: true, breakdown: true },
-  });
-  if (!snapshot) return null;
-  const { breakdown } = snapshot;
-  return {
-    date: snapshot.date.toISOString(),
-    netWorth: Number(snapshot.netWorth),
-    baseCurrency: snapshot.baseCurrency,
-    createdAt: snapshot.createdAt.toISOString(),
-    // Keys only: which accounts the snapshot knew about.
-    accountIds:
-      breakdown && typeof breakdown === "object" && !Array.isArray(breakdown)
-        ? Object.keys(breakdown)
-        : null,
-  };
-}
-
-const fetchPreviousSnapshot = cache(fetchPreviousSnapshotInner);
+/** Shared by the hero and the actions bar within one render. */
+const fetchPreviousSnapshot = cache(getLatestSnapshotBaseline);
 
 /* ---------- Streaming section components ---------- */
 
@@ -104,7 +76,7 @@ async function DashboardActionsSection({
   baseCurrency: string;
 }) {
   const [previousSnapshot, freshness] = await Promise.all([
-    fetchPreviousSnapshot(userId),
+    fetchPreviousSnapshot(userId, baseCurrency),
     getMarketFreshness(userId, baseCurrency),
   ]);
 
@@ -126,7 +98,7 @@ async function NetWorthSection({
 }) {
   const [summary, previousSnapshot] = await Promise.all([
     getCachedNetWorthSummary(userId, baseCurrency),
-    fetchPreviousSnapshot(userId),
+    fetchPreviousSnapshot(userId, baseCurrency),
   ]);
 
   if (summary.accounts.length === 0) return null;
@@ -135,25 +107,12 @@ async function NetWorthSection({
     ? resolveRate(await getAllExchangeRates(), baseCurrency, secondaryCurrency)
     : undefined;
 
-  let previousNetWorth: number | undefined;
-  let snapshotValue: number | undefined;
-  if (previousSnapshot) {
-    if (previousSnapshot.baseCurrency === baseCurrency) {
-      previousNetWorth = previousSnapshot.netWorth;
-    } else {
-      const rateMap = await getAllExchangeRates();
-      const rate = resolveRate(rateMap, previousSnapshot.baseCurrency, baseCurrency);
-      if (rate !== undefined) previousNetWorth = previousSnapshot.netWorth * rate;
-    }
-    if (previousNetWorth !== undefined) {
-      snapshotValue = previousNetWorth;
-      previousNetWorth = baselineIncludingNewAccounts(
-        previousNetWorth,
-        previousSnapshot.accountIds,
-        summary.accounts,
-      );
-    }
-  }
+  // Null: the snapshot's currency has no exchange rate, so there is no change to show.
+  const snapshotValue = previousSnapshot?.netWorth ?? undefined;
+  const previousNetWorth =
+    previousSnapshot && snapshotValue !== undefined
+      ? baselineIncludingNewAccounts(snapshotValue, previousSnapshot.accountIds, summary.accounts)
+      : undefined;
 
   return (
     <NetWorthCard
@@ -251,13 +210,18 @@ async function TrendSection({
   baseCurrency: string;
   mobile: boolean;
 }) {
-  const [history, summary, t] = await Promise.all([
+  const [history, summary, t, recorded] = await Promise.all([
     getFullNormalizedHistory(userId, baseCurrency),
     getCachedNetWorthSummary(userId, baseCurrency),
     getTranslations("dashboard"),
+    getRecordedAccounts(userId, baseCurrency),
   ]);
 
-  const snapshots = dashboardHistory(history, new Date());
+  const snapshots = dashboardHistory(
+    history,
+    new Date(),
+    newAccountValues(recorded, summary.accounts),
+  );
   // Same live balance the hero and period changes use, so every "since" agrees.
   const live = {
     netWorth: summary.netWorth,
@@ -295,13 +259,20 @@ async function TrendSection({
 }
 
 async function ChangesSection({ userId, baseCurrency }: { userId: string; baseCurrency: string }) {
-  const [history, summary] = await Promise.all([
+  const [history, summary, recorded] = await Promise.all([
     getFullNormalizedHistory(userId, baseCurrency),
     getCachedNetWorthSummary(userId, baseCurrency),
+    getRecordedAccounts(userId, baseCurrency),
   ]);
+  // Same rule as the hero: an account added since a snapshot is not a gain.
+  const added = newAccountValues(recorded, summary.accounts);
+  const baselines = history.map(({ date, netWorth }) => ({
+    date,
+    netWorth: netWorth + added(date),
+  }));
   return (
     <PeriodChangesCard
-      rows={periodChanges(history, summary.netWorth, new Date())}
+      rows={periodChanges(baselines, summary.netWorth, new Date())}
       baseCurrency={baseCurrency}
     />
   );

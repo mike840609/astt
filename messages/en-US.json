@@ -303,7 +303,7 @@
       "sinceFirst": "Since start",
       "comparison": "Comparison dates",
       "missing": "No snapshot",
-      "method": "Changes include deposits and withdrawals. Each period uses the last snapshot before it began. Rolling periods use the closest snapshot on or before the comparison date. “Since start” uses your first snapshot."
+      "method": "Changes include deposits and withdrawals, but not the opening value of accounts added during the period. Each period uses the last snapshot before it began. Rolling periods use the closest snapshot on or before the comparison date. “Since start” uses your first snapshot."
     },
     "viewFullHistory": "View full history",
     "onboarding": {
@@ -918,6 +918,7 @@
     "title": "Net Worth Trend",
     "noData": "No data to display yet. Add accounts and your net worth will be tracked automatically each day.",
     "seriesChange": "Net worth change",
+    "excludesNewAccounts": "Excludes opening value of added accounts",
     "liveNow": "Now",
     "pctUnavailable": "Starting net worth is 0, so percent change can't be calculated",
     "seriesName": "Net Worth",

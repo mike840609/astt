@@ -1126,6 +1126,7 @@
     "labelAssetType": "资产类型",
     "labelName": "名称",
     "placeholderName": "例如：Apple Inc.",
+    "labelCurrency": "币种",
     "labelShares": "持有数量",
     "placeholderShares": "例如：100",
     "labelUnitPrice": "买入单价",

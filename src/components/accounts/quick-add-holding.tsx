@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
+import { CURRENCIES } from "@/lib/currencies";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   Select,
@@ -77,6 +78,7 @@ export function QuickAddHolding({
   const symbolId = `${fieldId}-symbol`;
   const assetTypeId = `${fieldId}-asset-type`;
   const nameId = `${fieldId}-name`;
+  const currencyId = `${fieldId}-currency`;
   const quantityId = `${fieldId}-quantity`;
   const unitPriceId = `${fieldId}-unit-price`;
   const accountId = `${fieldId}-account`;
@@ -90,6 +92,8 @@ export function QuickAddHolding({
   const [assetType, setAssetType] = useState("STOCK");
   const [currency, setCurrency] = useState(defaultCurrency);
   const [unitPrice, setUnitPrice] = useState("");
+  // Picked from the search, as opposed to a code being typed in by hand.
+  const [fromSearch, setFromSearch] = useState(false);
   const [manualMode, setManualMode] = useState(false);
   const [selectedAccountId, setSelectedAccountId] = useState("");
   const [quantityError, setQuantityError] = useState("");
@@ -147,6 +151,7 @@ export function QuickAddHolding({
     setName(result.name);
     setAssetType(result.type);
     setCurrency(result.currency);
+    setFromSearch(true);
     setManualMode(false);
   }
 
@@ -155,6 +160,7 @@ export function QuickAddHolding({
     setName("");
     setAssetType("STOCK");
     setCurrency(defaultCurrency);
+    setFromSearch(false);
     setUnitPrice("");
     setQuantity("");
     setQuantityError("");
@@ -271,10 +277,9 @@ export function QuickAddHolding({
     }
   }
 
-  const tickerSelected = !!symbol;
   const parsedUnitPrice = parseQuickAddUnitPrice(unitPrice);
   const canProceed =
-    (tickerSelected || (manualMode && symbol && name)) &&
+    (fromSearch || (manualMode && symbol && name.trim())) &&
     !!quantity &&
     parseAmountInput(quantity) > 0 &&
     !unitPriceError &&
@@ -372,7 +377,7 @@ export function QuickAddHolding({
           ) : (
             <>
               {/* ── Ticker section ── */}
-              {tickerSelected ? (
+              {fromSearch ? (
                 <div className="flex items-center justify-between rounded-lg border bg-muted/50 p-3">
                   <div>
                     <div className="flex items-center gap-2">
@@ -400,7 +405,7 @@ export function QuickAddHolding({
                       <Input
                         id={symbolId}
                         value={symbol}
-                        onChange={(e) => setSymbol(e.target.value.toUpperCase())}
+                        onChange={(e) => setSymbol(e.target.value.toUpperCase().replace(/\s/g, ""))}
                         placeholder={t("quickAddHolding.placeholderSymbol")}
                         autoFocus={!isMobile}
                         required
@@ -431,6 +436,21 @@ export function QuickAddHolding({
                       placeholder={t("quickAddHolding.placeholderName")}
                       required
                     />
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor={currencyId}>{t("quickAddHolding.labelCurrency")}</Label>
+                    <select
+                      id={currencyId}
+                      value={currency}
+                      onChange={(e) => setCurrency(e.target.value)}
+                      className="flex h-9 w-full rounded-lg border border-input bg-background px-3 py-1 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                    >
+                      {CURRENCIES.map((c) => (
+                        <option key={c.code} value={c.code}>
+                          {c.code} ({c.symbol})
+                        </option>
+                      ))}
+                    </select>
                   </div>
                   <p className="text-xs text-muted-foreground">
                     <button
@@ -478,7 +498,7 @@ export function QuickAddHolding({
                   onChange={handleQuantityChange}
                   onBlur={handleQuantityBlur}
                   placeholder={t("quickAddHolding.placeholderShares")}
-                  autoFocus={tickerSelected && !isMobile}
+                  autoFocus={fromSearch && !isMobile}
                   className="text-lg h-12"
                   aria-invalid={!!quantityError}
                   aria-describedby={quantityError ? `${quantityId}-error` : undefined}

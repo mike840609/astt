@@ -1126,6 +1126,7 @@
     "labelAssetType": "Asset Type",
     "labelName": "Name",
     "placeholderName": "e.g. Apple Inc.",
+    "labelCurrency": "Currency",
     "labelShares": "Number of Shares",
     "placeholderShares": "e.g. 100",
     "labelUnitPrice": "Buy unit price",

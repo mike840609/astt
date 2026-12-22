@@ -14,7 +14,7 @@ import { usePrivacyMode } from "@/components/layout/privacy-mode-context";
 import { useIsMobile } from "@/hooks/use-is-mobile";
 import { formatHoldingAmountInput, maskAmountInput, parseBoundedAmount } from "@/lib/amount-input";
 import { assertOk, errorText } from "@/lib/api-error";
-import { formatCurrency, formatQuantity } from "@/lib/currencies";
+import { formatCurrency } from "@/lib/currencies";
 import { getOptionDisplay } from "@/lib/options";
 import { previewTradeCash } from "@/lib/trade-cash";
 import type { SerializedAccountWithHoldings } from "@/lib/types";
@@ -68,7 +68,7 @@ export function SellHoldingDialog({
   // Contracts are whole; shares keep the 8 decimals they are stored with.
   const parsedQuantity = parseBoundedAmount(quantity.replaceAll(",", ""), isOption ? 0 : 8);
   const parsedPrice = parseBoundedAmount(unitPrice.replaceAll(",", ""), 8);
-  const held = privacyMode ? HIDDEN : formatQuantity(holding.quantity, holding.assetType);
+  const held = privacyMode ? HIDDEN : formatHoldingAmountInput(holding.quantity);
   const quantityError =
     parsedQuantity !== null && parsedQuantity > holding.quantity
       ? t("tooMany", { quantity: held })

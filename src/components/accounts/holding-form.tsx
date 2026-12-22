@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
+import { CURRENCIES } from "@/lib/currencies";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useIsMobile } from "@/hooks/use-is-mobile";
 import { useDiscardGuard } from "@/hooks/use-discard-guard";
@@ -51,7 +52,9 @@ export function HoldingForm({
   const [name, setName] = useState("");
   const [quantity, setQuantity] = useState("");
   const [assetType, setAssetType] = useState("STOCK");
-  const [currency, setCurrency] = useState("USD");
+  const [currency, setCurrency] = useState(account.currency);
+  // Picked from the search, as opposed to a code being typed in by hand.
+  const [fromSearch, setFromSearch] = useState(false);
   const [manualMode, setManualMode] = useState(false);
   const [quantityError, setQuantityError] = useState("");
   const [unitPrice, setUnitPrice] = useState("");
@@ -107,6 +110,7 @@ export function HoldingForm({
     setName(result.name);
     setAssetType(result.type);
     setCurrency(result.currency);
+    setFromSearch(true);
     setManualMode(false);
   }
 
@@ -114,7 +118,8 @@ export function HoldingForm({
     setSymbol("");
     setName("");
     setAssetType("STOCK");
-    setCurrency("USD");
+    setCurrency(account.currency);
+    setFromSearch(false);
     setQuantity("");
     setQuantityError("");
     setUnitPrice("");
@@ -192,10 +197,9 @@ export function HoldingForm({
     });
   }
 
-  const tickerSelected = !!symbol;
   const parsedUnitPrice = unitPrice ? parseAmountInput(unitPrice) : undefined;
   const canSubmit =
-    (tickerSelected || (manualMode && symbol && name)) &&
+    (fromSearch || (manualMode && symbol && name.trim())) &&
     !!quantity &&
     parseAmountInput(quantity) > 0 &&
     !unitPriceError &&
@@ -245,7 +249,7 @@ export function HoldingForm({
       ) : (
         <form onSubmit={handleSubmit} className="space-y-4">
           {/* ── Ticker section ── */}
-          {tickerSelected ? (
+          {fromSearch ? (
             <div className="flex items-center justify-between rounded-lg border bg-muted/50 p-3">
               <div>
                 <div className="flex items-center gap-2">
@@ -271,7 +275,7 @@ export function HoldingForm({
                   <Input
                     id={`${fieldId}-symbol`}
                     value={symbol}
-                    onChange={(e) => setSymbol(e.target.value.toUpperCase())}
+                    onChange={(e) => setSymbol(e.target.value.toUpperCase().replace(/\s/g, ""))}
                     placeholder={t("placeholderSymbol")}
                     autoFocus={!isMobile}
                     required
@@ -302,6 +306,21 @@ export function HoldingForm({
                   placeholder={t("placeholderName")}
                   required
                 />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor={`${fieldId}-currency`}>{t("labelCurrency")}</Label>
+                <select
+                  id={`${fieldId}-currency`}
+                  value={currency}
+                  onChange={(e) => setCurrency(e.target.value)}
+                  className="flex h-9 w-full rounded-lg border border-input bg-background px-3 py-1 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                >
+                  {CURRENCIES.map((c) => (
+                    <option key={c.code} value={c.code}>
+                      {c.code} ({c.symbol})
+                    </option>
+                  ))}
+                </select>
               </div>
               <p className="text-xs text-muted-foreground">
                 <button
@@ -350,7 +369,7 @@ export function HoldingForm({
               onBlur={handleQuantityBlur}
               placeholder={t("placeholderShares")}
               required
-              autoFocus={tickerSelected && !isMobile}
+              autoFocus={fromSearch && !isMobile}
               className="text-lg h-12"
             />
             {quantityError && <p className="text-xs text-destructive">{quantityError}</p>}

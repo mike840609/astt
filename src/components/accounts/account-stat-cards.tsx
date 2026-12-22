@@ -141,7 +141,10 @@ export function AccountStatCards({
     resetCashForm();
     setCashDialogOpen(true);
   }
-  const openFromKeyboard = useEffectEvent(openCashDialog);
+  const openFromKeyboard = useEffectEvent(() => {
+    // Opening resets the form, which would discard what is being entered.
+    if (!cashDialogOpen) openCashDialog();
+  });
   useEffect(() => {
     if (primaryAction !== "cash") return;
     const handler = () => openFromKeyboard();

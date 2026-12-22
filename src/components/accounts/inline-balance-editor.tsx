@@ -53,10 +53,11 @@ export function InlineBalanceEditor({
   }
   useQuickAction("balance", startEditing);
   useEffect(() => {
-    if (!opensOnNewItem) return;
+    // Opening again would put a chosen date back to today.
+    if (!opensOnNewItem || editing) return;
     window.addEventListener("new-item", startEditing);
     return () => window.removeEventListener("new-item", startEditing);
-  }, [opensOnNewItem]);
+  }, [opensOnNewItem, editing]);
   function handleBalanceChange(e: React.ChangeEvent<HTMLInputElement>) {
     const next = maskAmountInput(e.target.value);
     if (next === null) return;

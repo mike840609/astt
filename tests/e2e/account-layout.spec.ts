@@ -19,6 +19,11 @@ test("account pages show the layout and main action of their type", async ({ pag
     };
     const main = page.locator("main");
     const dialog = page.getByRole("dialog");
+    // Two frames: long enough for a wrong reset to reach the fields.
+    const settle = () =>
+      page.evaluate(
+        () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
+      );
 
     await test.step("a credit card shows debt and records payments", async () => {
       await open("CREDIT_CARD");
@@ -31,6 +36,11 @@ test("account pages show the layout and main action of their type", async ({ pag
       await expect(dialog.getByRole("heading", { name: "Record payment or charge" })).toBeVisible();
       await expect(dialog.getByRole("combobox")).toContainText("Payment");
       await dialog.getByLabel("Amount").fill("200");
+      // Pressing the key again, outside a text field, must not reset the form.
+      await dialog.getByRole("button", { name: "Save" }).focus();
+      await page.keyboard.press("n");
+      await settle();
+      await expect(dialog.getByLabel("Amount")).toHaveValue("200");
       await dialog.getByRole("button", { name: "Save" }).click();
       await expect(main.getByRole("button", { name: "Amount owed $2,000. Edit" })).toBeVisible();
     });
@@ -41,6 +51,13 @@ test("account pages show the layout and main action of their type", async ({ pag
       await page.keyboard.press("n");
       await expect(main.getByPlaceholder("466,000")).toBeFocused();
       await expect(dialog).toHaveCount(0);
+
+      const date = main.getByLabel("Occurred on");
+      await date.fill("2026-01-15");
+      await main.getByRole("button", { name: "Save" }).focus();
+      await page.keyboard.press("n");
+      await settle();
+      await expect(date).toHaveValue("2026-01-15");
     });
 
     await test.step("a brokerage still adds holdings", async () => {

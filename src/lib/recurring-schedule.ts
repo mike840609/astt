@@ -5,6 +5,9 @@ import type { RecurringFrequency } from "@/generated/prisma/client";
  * occurrences, and the rule forms, which say beforehand how many there are.
  */
 
+/** An earlier start date is a typing error, and would post every period since. */
+export const EARLIEST_RECURRING_START = "1970-01-01";
+
 /** Floors a Date to UTC midnight (calendar-day granularity). */
 export function utcDateOnly(d: Date): Date {
   return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));

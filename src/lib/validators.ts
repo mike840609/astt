@@ -11,6 +11,7 @@ import {
 } from "./enums";
 import { SUPPORTED_LOCALES } from "@/i18n/config";
 import { parseDateOnly } from "@/lib/calendar-date";
+import { EARLIEST_RECURRING_START } from "@/lib/recurring-schedule";
 import { CALENDAR_ENTRY_CATEGORIES } from "@/lib/types";
 import { CURRENCIES } from "@/lib/currencies";
 
@@ -279,13 +280,17 @@ export const updateCashTransactionSchema = z
 // occurrences at its run time.
 const RECURRING_CASH_TYPES = ["DEPOSIT", "WITHDRAWAL"] as const;
 
+const recurringStart = z.iso
+  .date("Must be a valid YYYY-MM-DD date")
+  .refine((d) => d >= EARLIEST_RECURRING_START, "Date is too far in the past");
+
 export const createRecurringCashTransactionSchema = z
   .object({
     type: z.enum(RECURRING_CASH_TYPES),
     amount: positiveCashAmount,
     frequency: z.enum(RECURRING_FREQUENCIES),
     note: cashNoteField,
-    startDate: z.iso.date("Must be a valid YYYY-MM-DD date"),
+    startDate: recurringStart,
     endDate: z.iso.date("Must be a valid YYYY-MM-DD date").optional().nullable(),
     // false: start with the next period instead of posting the past ones.
     backfill: z.boolean().optional(),
@@ -330,7 +335,7 @@ export const createRecurringInvestmentSchema = z
     amount: positiveCashAmount,
     frequency: z.enum(RECURRING_FREQUENCIES),
     note: cashNoteField,
-    startDate: z.iso.date("Must be a valid YYYY-MM-DD date"),
+    startDate: recurringStart,
     endDate: z.iso.date("Must be a valid YYYY-MM-DD date").optional().nullable(),
     // false: start with the next period instead of posting the past ones.
     backfill: z.boolean().optional(),

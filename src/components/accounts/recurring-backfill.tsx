@@ -6,17 +6,19 @@ import { usePrivacyMode } from "@/components/layout/privacy-mode-context";
 import { taiwanCalendarDay } from "@/lib/app-day";
 import { parseAmountInput } from "@/lib/amount-input";
 import { formatCurrency } from "@/lib/currencies";
-import { backfillPlan } from "@/lib/recurring-schedule";
+import { backfillPlan, EARLIEST_RECURRING_START } from "@/lib/recurring-schedule";
 import { localToday } from "@/lib/utils";
 import { formatRunDate } from "./recurring-utils";
 
 /**
  * Null when the start date leaves nothing to ask. Counts on the server's
  * business day, but west of Taiwan the form's default start, today, can already
- * be yesterday there: that is not a start in the past to the user.
+ * be yesterday there: that is not a start in the past to the user. Years before
+ * 1970, which the API rejects, are ones like 0202 that a date input passes
+ * through while 2025 is typed; walking the schedule from there is slow.
  */
 export function currentBackfillPlan(rule: Parameters<typeof backfillPlan>[0]) {
-  if (rule.startDate >= localToday()) return null;
+  if (rule.startDate < EARLIEST_RECURRING_START || rule.startDate >= localToday()) return null;
   return backfillPlan(rule, taiwanCalendarDay(new Date()));
 }
 

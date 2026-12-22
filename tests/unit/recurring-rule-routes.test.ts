@@ -665,6 +665,17 @@ describe("recurring rule POST routes — start date in the past", () => {
     expect(h.afterTasks).toHaveLength(1);
   });
 
+  it.each(routes)(
+    "%s: rejects a mistyped year instead of posting since then",
+    async (_n, load, body) => {
+      const { POST } = await load();
+      const request = jsonRequest({ ...body, startDate: "0202-01-15" });
+      const response = await POST(request as never, params("unused") as never);
+      expect(response.status).toBe(400);
+      expect(h.afterTasks).toHaveLength(0);
+    },
+  );
+
   it.each(routes)("%s: a future start date is unaffected", async (_name, load, body) => {
     const rule = await create(load, { ...body, startDate: "2026-05-01", backfill: false });
     expect(rule.nextRunDate).toBe("2026-05-01");

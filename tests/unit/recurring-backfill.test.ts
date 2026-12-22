@@ -71,4 +71,14 @@ describe("currentBackfillPlan", () => {
     // From the day before, it counts on Taiwan's day like the server: 12/16 and 12/23.
     expect(plan("2026-12-16")).toEqual({ count: 2, next: "2026-12-23" });
   });
+
+  it("ignores the years a date input passes through while 2025 is typed", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-22T04:00:00.000Z"));
+    const plan = (startDate: string) =>
+      currentBackfillPlan({ startDate, endDate: "", frequency: "WEEKLY" });
+    for (const year of ["0002", "0020", "0202", "1969"]) expect(plan(`${year}-01-15`)).toBeNull();
+    expect(plan("1970-01-15")?.count).toBe(2971);
+    expect(plan("2025-01-15")?.count).toBe(101);
+  });
 });

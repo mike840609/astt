@@ -1,7 +1,7 @@
 "use client";
 import { usePrivacyMode } from "@/components/layout/privacy-mode-context";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -82,10 +82,11 @@ export function RecurringCashTransactions({
   const [note, setNote] = useState("");
   const [backfill, setBackfill] = useState(true);
   // Only creating a rule posts past periods, and the Demo never posts.
-  const plan =
-    editing || isDemo || !dialogOpen
-      ? null
-      : currentBackfillPlan({ startDate, endDate, frequency });
+  const asksBackfill = dialogOpen && !editing && !isDemo;
+  const plan = useMemo(
+    () => (asksBackfill ? currentBackfillPlan({ startDate, endDate, frequency }) : null),
+    [asksBackfill, startDate, endDate, frequency],
+  );
 
   const load = useCallback(async () => {
     try {

@@ -34,6 +34,10 @@ test("a recurring rule that starts in the past asks before it posts", async ({ p
       await cash.getByRole("button", { name: "Add", exact: true }).click();
       await dialog.getByLabel("Amount", { exact: true }).fill("10000");
       await expect(dialog.getByRole("radio")).toHaveCount(0);
+      // While a year is typed, the input reports years like 0202.
+      await dialog.getByLabel("Start date").fill("0202-01-01");
+      await expect(dialog.getByLabel("Start date")).toHaveValue("0202-01-01");
+      await expect(dialog.getByRole("radio")).toHaveCount(0);
       await dialog.getByLabel("Start date").fill(yearAgo());
       await dialog.getByLabel("Note", { exact: true }).fill(note);
       await expect(post).toBeChecked();

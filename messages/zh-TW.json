@@ -1215,6 +1215,7 @@
     "gainPartial": "{total} 中有 {known} 已知成本",
     "dayChange": "當日",
     "dayChangeHint": "與前一個交易日收盤價相比",
+    "dayChangeHintCrypto": "過去一天的漲跌",
     "colPercentage": "%",
     "sortLabel": "排序",
     "deleteConfirm": "確定要刪除此帳戶？此操作無法復原。",

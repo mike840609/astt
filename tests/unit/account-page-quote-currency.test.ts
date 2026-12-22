@@ -155,6 +155,21 @@ describe("account pages use the cached quote currency", () => {
     expect(render("USD")).not.toContain("+25.00%");
   });
 
+  it("does not call a 24-hour crypto change a change since the previous close", async () => {
+    const { AccountDetail } = await import("@/components/accounts/account-detail");
+    const render = (assetType: "CRYPTO" | "STOCK") =>
+      renderToStaticMarkup(
+        React.createElement(AccountDetail, {
+          account: { ...account, holdings: account.holdings.map((h) => ({ ...h, assetType })) },
+          priceMap: { "BTC-EUR": { price: 50_000, currency: "EUR", previousClose: 49_000 } },
+          ratesMap: euroToUsd,
+        }),
+      );
+
+    expect(render("CRYPTO")).toContain('title="accountDetail.dayChangeHintCrypto"');
+    expect(render("STOCK")).toContain('title="accountDetail.dayChangeHint"');
+  });
+
   it("falls back to the holding currency when a cached quote has no currency", async () => {
     const { AccountsList } = await import("@/components/accounts/accounts-list");
 

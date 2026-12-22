@@ -1215,6 +1215,7 @@
     "gainPartial": "{known} of {total} with known cost",
     "dayChange": "Day",
     "dayChangeHint": "Change since the previous close",
+    "dayChangeHintCrypto": "Change over the past day",
     "colPercentage": "%",
     "sortLabel": "Sort",
     "deleteConfirm": "Delete this account? This cannot be undone.",

@@ -170,7 +170,14 @@ export function HoldingsTable({
               ? formatPrice(h.currentPrice, h.currentPriceCurrency || h.currency || "USD")
               : "—"}
           {!privacyMode && (
-            <span className="block text-xs" title={t("accountDetail.dayChangeHint")}>
+            <span
+              className="block text-xs"
+              title={t(
+                h.assetType === "CRYPTO"
+                  ? "accountDetail.dayChangeHintCrypto"
+                  : "accountDetail.dayChangeHint",
+              )}
+            >
               <span className="sr-only">{t("accountDetail.dayChange")} </span>
               <DayChange holding={h} />
             </span>

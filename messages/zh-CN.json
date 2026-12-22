@@ -660,6 +660,7 @@
     "alreadyFired": "已达成财务自由！",
     "neverLabel": "按当前参数无法达成",
     "assumptions": "预测假设",
+    "restoreDefaults": "恢复默认值",
     "annualExpenses": "年支出",
     "annualSavings": "年储蓄",
     "privateAssumption": "关闭隐私模式后即可编辑金额",

@@ -16,6 +16,8 @@ function key(name: string, legacy: string): ClientStorageKey {
   return { current: `${CLIENT_STORAGE_PREFIX}:${name}`, legacy };
 }
 
+const PROJECTION_AMOUNT_PREFIX = `${CLIENT_STORAGE_PREFIX}:projection:`;
+
 /** App-owned Web Storage keys. Cookies and dependency-owned keys are separate. */
 export const CLIENT_STORAGE_KEYS = {
   privacyMode: key("privacy-mode", "privacy-mode"),
@@ -26,7 +28,9 @@ export const CLIENT_STORAGE_KEYS = {
     key(`recent-commands:${userId}`, `asset-tracker:recent-commands:${userId}`),
   density: key("density", "asset-tracker:density"),
   projectionAmount: (userId: string, currency: string, field: "expenses" | "savings") =>
-    `${CLIENT_STORAGE_PREFIX}:projection:${userId}:${currency}:${field}`,
+    `${PROJECTION_AMOUNT_PREFIX}${userId}:${currency}:${field}`,
+  projectionRate: (field: "return" | "inflation" | "withdrawal") =>
+    `${CLIENT_STORAGE_PREFIX}:projection-rate:${field}`,
   projectionsGuideOpen: key("projections-guide-open", "asset-tracker:projections-guide-open"),
   pwaInstallPromptDismissed: key(
     "pwa-install-prompt-dismissed",
@@ -69,5 +73,15 @@ export function writeClientStorage(
     storage.setItem(storageKey.current, value);
   } catch {
     // Client preferences are optional; storage failures must not break rendering.
+  }
+}
+
+/** Removes stored money amounts. Preferences without amounts stay on the device. */
+export function clearPrivateClientData(
+  storage: Pick<Storage, "length" | "key" | "removeItem">,
+): void {
+  const keys = Array.from({ length: storage.length }, (_, index) => storage.key(index));
+  for (const name of keys) {
+    if (name?.startsWith(PROJECTION_AMOUNT_PREFIX)) storage.removeItem(name);
   }
 }

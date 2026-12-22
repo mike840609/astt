@@ -660,6 +660,7 @@
     "alreadyFired": "已達財務獨立！",
     "neverLabel": "以目前設定無法達成",
     "assumptions": "預測假設",
+    "restoreDefaults": "還原預設值",
     "annualExpenses": "年支出",
     "annualSavings": "年儲蓄",
     "privateAssumption": "關閉隱私模式後即可編輯金額",

@@ -516,7 +516,7 @@ function ProjectionCalculator({ userId, projectionData, baseCurrency, hasAccount
                       ? t("restoreSavingsHint")
                       : trailing12mSavings > 0
                         ? t("annualSavingsHint")
-                        : undefined
+                        : t("savingsInflationHint")
                   }
                   value={savings.overridden || annualSavings > 0 ? annualSavings : null}
                   onChange={savings.onChange}

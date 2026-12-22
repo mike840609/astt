@@ -17,6 +17,7 @@ import { pickMessages } from "@/lib/i18n-utils";
 
 const CLIENT_NAMESPACES = [
   "accountDetail",
+  "accountForm",
   "common",
   "categories",
   "transactionHistory",

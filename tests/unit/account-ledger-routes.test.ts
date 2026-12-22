@@ -268,7 +268,7 @@ describe("account ledger routes", () => {
     expect(h.calls).toEqual([]);
   });
 
-  it("rejects account type changes without writing", async () => {
+  it("rejects a type that does not match the stored category without writing", async () => {
     const { PATCH } = await import("@/app/api/accounts/[id]/route");
 
     const response = await PATCH(jsonRequest("PATCH", { type: "LIABILITY" }), {

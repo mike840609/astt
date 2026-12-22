@@ -8,6 +8,7 @@ import {
   RECURRING_FREQUENCIES,
   OPTION_TYPES,
   GOAL_SCOPES,
+  isCategoryOfType,
 } from "./enums";
 import { SUPPORTED_LOCALES } from "@/i18n/config";
 import { parseDateOnly } from "@/lib/calendar-date";
@@ -40,13 +41,21 @@ const strikeDecimalNumber = z
   .gt(-STRIKE_DECIMAL_ABS_MAX, "Value exceeds supported precision")
   .lt(STRIKE_DECIMAL_ABS_MAX, "Value exceeds supported precision");
 
-export const createAccountSchema = z.object({
+const accountFields = z.object({
   name: z.string().trim().min(1, "Name is required").max(100),
   type: z.enum(ACCOUNT_TYPES),
   category: z.enum(ACCOUNT_CATEGORIES),
   currency: supportedCurrencySchema,
   cashBalance: crudDecimalNumber.default(0),
 });
+
+export const createAccountSchema = accountFields.refine(
+  (d) => isCategoryOfType(d.category, d.type),
+  {
+    message: "Category does not match the account type",
+    path: ["category"],
+  },
+);
 
 // Bounded to 1970 .. tomorrow in UTC, the latest calendar day anywhere on Earth (UTC+14).
 const pastCalendarDay = z.iso
@@ -57,10 +66,11 @@ const pastCalendarDay = z.iso
     "Date cannot be in the future",
   );
 
-export const updateAccountSchema = createAccountSchema
+// A changed type or category is checked against the stored other half in the
+// PATCH route, so an account saved with a mismatch can still be renamed.
+export const updateAccountSchema = accountFields
   .extend({
     currency: z.never("Currency cannot be changed after account creation"),
-    type: z.never("Account type cannot be changed after account creation"),
     isActive: z.boolean(),
     isPinned: z.boolean(),
     note: z.string().max(500).optional().nullable(),
@@ -550,6 +560,8 @@ export const dataImportSchema = z.object({
         id: z.string().optional(),
         name: z.string().min(1).max(100),
         type: z.enum(ACCOUNT_TYPES),
+        // Not checked against the type: older accounts may be saved with a
+        // mismatch, and their backups must still import.
         category: z.enum(ACCOUNT_CATEGORIES),
         currency: z.string().length(3),
         cashBalance: decimalSchema,

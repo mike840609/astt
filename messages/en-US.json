@@ -1053,7 +1053,13 @@
     "creating": "Creating...",
     "create": "Create Account",
     "created": "Account created",
-    "createFailed": "Failed to create account"
+    "createFailed": "Failed to create account",
+    "editTitle": "Edit account",
+    "pastRecordsNote": "Past records are corrected too.",
+    "currencyFixedNote": "The currency can't be changed. For another currency, add a new account.",
+    "hasHoldings": "This account has holdings, so it can't become a liability or a bank account.",
+    "updated": "Account updated",
+    "updateFailed": "Could not update the account"
   },
   "holdingSearch": {
     "searching": "Searching…",

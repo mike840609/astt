@@ -24,6 +24,7 @@ import { springConfig } from "@/lib/motion";
 import dynamic from "next/dynamic";
 import { EditHoldingDialog } from "./edit-holding-dialog";
 import { SellHoldingDialog } from "./sell-holding-dialog";
+import { EditAccountDialog } from "./edit-account-dialog";
 
 const HoldingForm = dynamic(() => import("./holding-form").then((m) => m.HoldingForm), {
   ssr: false,
@@ -86,6 +87,7 @@ export function AccountDetail({
   }, []);
   const [editingHolding, setEditingHolding] = useState<SerializedHolding | null>(null);
   const [sellingHolding, setSellingHolding] = useState<HoldingWithPrice | null>(null);
+  const [editingAccount, setEditingAccount] = useState(false);
   const [isEditingName, setIsEditingName] = useState(false);
   const [tempName, setTempName] = useState(account.name);
   const [deleting, setDeleting] = useState(false);
@@ -401,7 +403,7 @@ export function AccountDetail({
               </button>
             </h1>
           )}
-          <div className="flex items-center gap-2 mt-1.5">
+          <div className="flex flex-wrap items-center gap-x-2 mt-1.5">
             <Badge variant={account.type === "ASSET" ? "default" : "destructive"}>
               {t(`common.${account.type.toLowerCase()}`, { defaultValue: account.type })}
             </Badge>
@@ -409,6 +411,16 @@ export function AccountDetail({
               {t(`categories.${account.category}`, { defaultValue: account.category })} ·{" "}
               {account.currency}
             </span>
+            <Button
+              variant="ghost"
+              size="sm"
+              mobileTouch
+              className="text-primary"
+              onClick={() => setEditingAccount(true)}
+            >
+              <Pencil aria-hidden />
+              {t("accountForm.editTitle")}
+            </Button>
           </div>
         </div>
         <div className="hidden md:block shrink-0 pt-1">
@@ -664,6 +676,10 @@ export function AccountDetail({
           accountId={account.id}
           onSuccess={() => setRefreshTrigger((prev) => prev + 1)}
         />
+      )}
+
+      {editingAccount && (
+        <EditAccountDialog account={account} onClose={() => setEditingAccount(false)} />
       )}
 
       {sellingHolding && (

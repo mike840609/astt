@@ -49,8 +49,8 @@ describe("updateAccountSchema", () => {
     expect(updateAccountSchema.safeParse({ currency: "JPY" }).success).toBe(false);
   });
 
-  it("rejects account type changes", () => {
-    expect(updateAccountSchema.safeParse({ type: "LIABILITY" }).success).toBe(false);
+  it("accepts a corrected account type, which the route checks against the category", () => {
+    expect(updateAccountSchema.safeParse({ type: "LIABILITY" }).success).toBe(true);
   });
 
   it("accepts category, name, and cashBalance edits", () => {

@@ -2,6 +2,7 @@ import { revalidateTag } from "next/cache";
 import { Decimal } from "@/generated/prisma/internal/prismaNamespace";
 import { prisma } from "@/lib/prisma";
 import { updateAccountSchema } from "@/lib/validators";
+import { isCategoryOfType } from "@/lib/enums";
 import { ok, failure, validationError } from "@/lib/api-responses";
 import { withAuth } from "@/lib/api-handler";
 import { stampAccountTypes } from "@/lib/services/snapshot-service";
@@ -42,11 +43,39 @@ export const PATCH = withAuth<IdCtx>(
     // `currency` is immutable via PATCH — updateAccountSchema rejects it
     // (z.never()): cash transactions store no currency of their own, so a
     // currency change would silently re-denominate all history (#557, #563).
-    // `type` is immutable for the same reason: snapshot breakdowns store only
-    // value+currency per account, and the sign is derived from the account's
-    // live type at read time, so flipping ASSET/LIABILITY would re-sign the
-    // entire stored history (#733).
+    // `type` can be corrected (#733 revisited): history takes each account's sign
+    // from its live type, so a card entered as an asset turns into a debt in the
+    // past as well, which is what the edit form says it does.
     const { note, occurrenceDate, ...accountData } = parsed.data;
+
+    let sortOrder: number | undefined;
+    if (accountData.type !== undefined || accountData.category !== undefined) {
+      const type = accountData.type ?? existingAccount.type;
+      const category = accountData.category ?? existingAccount.category;
+      if (!isCategoryOfType(category, type)) {
+        return failure("Category does not match the account type", 400);
+      }
+      // Holdings are assets. Sold-out ones count too: they are still part of the
+      // values in past snapshots. A bank account's page would hide held ones.
+      const holdings = { where: category === "BANK" ? { quantity: { gt: 0 } } : {} };
+      const { _count } = await prisma.account.findUniqueOrThrow({
+        where: { id, userId },
+        select: { _count: { select: { holdings, recurringInvestments: true } } },
+      });
+      if (
+        (type === "LIABILITY" || category === "BANK") &&
+        _count.holdings + _count.recurringInvestments > 0
+      ) {
+        return failure("An account with holdings cannot be a debt or a bank account", 409);
+      }
+      if (type !== existingAccount.type) {
+        const last = await prisma.account.aggregate({
+          where: { userId, type, isActive: true },
+          _max: { sortOrder: true },
+        });
+        sortOrder = (last._max.sortOrder ?? -1) + 1;
+      }
+    }
 
     // A manual balance edit logs the difference as an EDIT cash transaction. The
     // diff must be measured against the balance we actually write over, so the
@@ -63,7 +92,7 @@ export const PATCH = withAuth<IdCtx>(
         if (!balanceChanging) {
           return tx.account.update({
             where: { id, userId },
-            data: accountData,
+            data: { ...accountData, sortOrder },
           });
         }
 
@@ -84,7 +113,7 @@ export const PATCH = withAuth<IdCtx>(
 
         const result = await tx.account.updateMany({
           where: { id, userId, cashBalance: existingAccount.cashBalance },
-          data: accountData,
+          data: { ...accountData, sortOrder },
         });
         if (result.count !== 1) {
           throw new StaleAccountError();

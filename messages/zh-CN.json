@@ -1053,7 +1053,13 @@
     "creating": "创建中...",
     "create": "创建账户",
     "created": "账户已建立",
-    "createFailed": "建立账户失败"
+    "createFailed": "建立账户失败",
+    "editTitle": "编辑账户",
+    "pastRecordsNote": "过去的记录也会一起更正。",
+    "currencyFixedNote": "币种不能更改。需要其他币种时，请新增账户。",
+    "hasHoldings": "此账户有持仓，不能改成负债或银行账户。",
+    "updated": "账户已更新",
+    "updateFailed": "更新账户失败"
   },
   "holdingSearch": {
     "searching": "搜索中…",

@@ -1053,7 +1053,13 @@
     "creating": "建立中...",
     "create": "建立帳戶",
     "created": "帳戶已建立",
-    "createFailed": "建立帳戶失敗"
+    "createFailed": "建立帳戶失敗",
+    "editTitle": "編輯帳戶",
+    "pastRecordsNote": "過去的紀錄也會一起更正。",
+    "currencyFixedNote": "幣別不能更改。需要其他幣別時，請新增帳戶。",
+    "hasHoldings": "這個帳戶有持倉，不能改成負債或銀行帳戶。",
+    "updated": "帳戶已更新",
+    "updateFailed": "更新帳戶失敗"
   },
   "holdingSearch": {
     "searching": "搜尋中…",

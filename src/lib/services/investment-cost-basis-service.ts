@@ -75,7 +75,9 @@ export async function getHoldingCosts(
       const cost = {
         average: position.costBasis / position.costedQuantity,
         // An edited ledger can disagree with the holding, which is the truth.
-        quantity: Math.min(position.costedQuantity, Number(holding.quantity)),
+        // Rounded to the stored 8 decimals: a float sum of trades (0.7 + 0.1) can
+        // end just below the holding and would look like a partly known cost.
+        quantity: Math.min(Number(position.costedQuantity.toFixed(8)), Number(holding.quantity)),
       };
       return [[holding.id, cost]];
     }),

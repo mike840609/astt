@@ -347,6 +347,26 @@ describe("getHoldingCosts", () => {
     ).toBeUndefined();
   });
 
+  it("covers a fractional holding completely despite float sums", async () => {
+    // 0.7 + 0.1 is 0.7999999999999999 as floats; the holding stores 0.8.
+    expect(
+      await costOf({
+        quantity: 0.8,
+        transactions: [
+          tx({ id: "1", type: "BUY", quantity: 0.7, unitPrice: 100 }),
+          tx({ id: "2", type: "BUY", quantity: 0.1, unitPrice: 100 }),
+        ],
+      }),
+    ).toMatchObject({ quantity: 0.8 });
+    // The smallest stored difference still counts as a partly known cost.
+    expect(
+      await costOf({
+        quantity: 0.8,
+        transactions: [tx({ id: "1", type: "BUY", quantity: 0.79999999, unitPrice: 100 })],
+      }),
+    ).toMatchObject({ quantity: 0.79999999 });
+  });
+
   it("never covers more shares than the holding has", async () => {
     expect(
       await costOf({

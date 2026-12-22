@@ -1254,6 +1254,7 @@
     "importing": "Importing...",
     "importSuccess": "Data imported successfully",
     "importFailed": "Failed to import data",
+    "importTooLarge": "This backup is too large. The limit is 16 MB (4 MB compressed).",
     "exportFailed": "Failed to export data",
     "confirmImport": "Are you sure you want to import data? This will replace all your current accounts and transactions. This cannot be undone.",
     "confirmImportTitle": "Replace current data?",

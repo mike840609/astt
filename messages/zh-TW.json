@@ -1254,6 +1254,7 @@
     "importing": "匯入中...",
     "importSuccess": "資料匯入成功",
     "importFailed": "匯入資料失敗",
+    "importTooLarge": "備份檔太大。上限為 16 MB（壓縮後 4 MB）。",
     "exportFailed": "匯出資料失敗",
     "confirmImport": "您確定要匯入資料嗎？這將替換您目前所有的帳戶和交易資料。此操作無法復原。",
     "confirmImportTitle": "替換目前資料？",

@@ -1254,6 +1254,7 @@
     "importing": "导入中...",
     "importSuccess": "数据导入成功",
     "importFailed": "导入数据失败",
+    "importTooLarge": "备份文件过大。上限为 16 MB（压缩后 4 MB）。",
     "exportFailed": "导出数据失败",
     "confirmImport": "您确定要导入数据吗？这将替换您当前所有的账户和交易数据。该操作无法恢复。",
     "confirmImportTitle": "替换当前数据？",

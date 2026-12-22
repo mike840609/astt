@@ -21,13 +21,13 @@ const DEMO_EMAIL = "e2e-test@preview.local";
 // Offline prices/FX so nothing needs a live API to render. Point-in-time
 // (2026-07-17 closes); holdings values just need to be plausible, not live.
 const PRICES = {
-  "2330.TW": { price: 2290, currency: "TWD" },
-  "0050.TW": { price: 100.15, currency: "TWD" },
-  NVDA: { price: 202.81, currency: "USD" },
-  TSLA: { price: 380.84, currency: "USD" },
-  AAPL: { price: 333.74, currency: "USD" },
-  VOO: { price: 683.17, currency: "USD" },
-  GOOGL: { price: 346.77, currency: "USD" },
+  "2330.TW": { price: 2290, previousClose: 2265, currency: "TWD" },
+  "0050.TW": { price: 100.15, previousClose: 100.85, currency: "TWD" },
+  NVDA: { price: 202.81, previousClose: 207.4, currency: "USD" },
+  TSLA: { price: 380.84, previousClose: 374.12, currency: "USD" },
+  AAPL: { price: 333.74, previousClose: 331.9, currency: "USD" },
+  VOO: { price: 683.17, previousClose: 685.03, currency: "USD" },
+  GOOGL: { price: 346.77, previousClose: 344.2, currency: "USD" },
 };
 const USD_TO_TWD = 32.37;
 
@@ -91,11 +91,11 @@ try {
     await db.query(`DELETE FROM "${table}" WHERE "userId" = $1`, [userId]);
   }
 
-  for (const [symbol, { price, currency }] of Object.entries(PRICES)) {
+  for (const [symbol, { price, previousClose, currency }] of Object.entries(PRICES)) {
     await db.query(
-      `INSERT INTO "PriceCache" (symbol, price, currency, "updatedAt") VALUES ($1, $2, $3, now())
-       ON CONFLICT (symbol) DO UPDATE SET price = EXCLUDED.price, currency = EXCLUDED.currency, "updatedAt" = now()`,
-      [symbol, price, currency],
+      `INSERT INTO "PriceCache" (symbol, price, currency, "previousClose", "updatedAt") VALUES ($1, $2, $3, $4, now())
+       ON CONFLICT (symbol) DO UPDATE SET price = EXCLUDED.price, currency = EXCLUDED.currency, "previousClose" = EXCLUDED."previousClose", "updatedAt" = now()`,
+      [symbol, price, currency, previousClose],
     );
   }
   for (const [from, to, rate] of [

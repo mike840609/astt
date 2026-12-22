@@ -27,6 +27,7 @@ interface AccountFixture {
 
 const h = vi.hoisted(() => ({
   accounts: [] as AccountFixture[],
+  holdings: [] as (HoldingFixture & { id: string })[],
   prices: [] as { symbol: string; price: number; currency: string }[],
   rates: new Map<string, number>(),
 }));
@@ -34,16 +35,19 @@ const h = vi.hoisted(() => ({
 vi.mock("@/lib/prisma", () => ({
   prisma: {
     account: { findMany: vi.fn(async () => h.accounts) },
+    holding: { findMany: vi.fn(async () => h.holdings) },
     priceCache: { findMany: vi.fn(async () => h.prices) },
   },
 }));
+
+vi.mock("next/cache", () => ({ cacheLife: vi.fn(), cacheTag: vi.fn() }));
 
 vi.mock("@/lib/services/exchange-rate-service", async (importActual) => {
   const actual = await importActual<typeof import("@/lib/services/exchange-rate-service")>();
   return { ...actual, getAllExchangeRates: vi.fn(async () => h.rates) };
 });
 
-const { getInvestmentCostBasisSummary } =
+const { getHoldingCosts, getInvestmentCostBasisSummary } =
   await import("@/lib/services/investment-cost-basis-service");
 
 function tx(
@@ -78,6 +82,7 @@ function account(over: Partial<AccountFixture> = {}): AccountFixture {
 
 beforeEach(() => {
   h.accounts = [];
+  h.holdings = [];
   h.prices = [];
   h.rates = new Map<string, number>();
 });
@@ -278,5 +283,76 @@ describe("getInvestmentCostBasisSummary", () => {
     expect(summary.marketValue).toBeCloseTo(40000, 6);
     // Cost basis stays in the holding's stored currency (USD): 10000.
     expect(summary.costBasis).toBeCloseTo(10000, 6);
+  });
+});
+
+describe("getHoldingCosts", () => {
+  const costOf = async (over: Partial<HoldingFixture>) => {
+    h.holdings = [
+      {
+        id: "h1",
+        ...holding({ symbol: "X", quantity: 1, currency: "USD", assetType: "STOCK" }),
+        ...over,
+      },
+    ];
+    return (await getHoldingCosts("u1", "a1")).h1;
+  };
+
+  it("averages the shares that are left after a sale", async () => {
+    expect(
+      await costOf({
+        quantity: 25,
+        transactions: [
+          // Entered late, so the order of createdAt is not the order of trades.
+          tx({ id: "3", type: "SELL", quantity: 5, occurrenceDate: new Date("2026-03-01") }),
+          tx({ id: "1", type: "BUY", quantity: 20, unitPrice: 170, occurrenceDate: created }),
+          tx({
+            id: "2",
+            type: "BUY",
+            quantity: 10,
+            unitPrice: 200,
+            occurrenceDate: new Date("2026-02-01"),
+          }),
+        ],
+      }),
+    ).toEqual({ average: 180, quantity: 25 });
+  });
+
+  it("covers only the shares with a known price", async () => {
+    expect(
+      await costOf({
+        quantity: 30,
+        transactions: [
+          tx({ id: "1", type: "EDIT", quantity: 18 }),
+          tx({ id: "2", type: "BUY", quantity: 12, unitPrice: 50 }),
+        ],
+      }),
+    ).toEqual({ average: 50, quantity: 12 });
+  });
+
+  it("quotes options per share, without the multiplier", async () => {
+    expect(
+      await costOf({
+        quantity: 2,
+        assetType: "OPTION",
+        contractMultiplier: 100,
+        transactions: [tx({ id: "1", type: "BUY", quantity: 2, unitPrice: 3 })],
+      }),
+    ).toEqual({ average: 3, quantity: 2 });
+  });
+
+  it("leaves out a holding without any known price", async () => {
+    expect(
+      await costOf({ quantity: 5, transactions: [tx({ id: "1", type: "BUY", quantity: 5 })] }),
+    ).toBeUndefined();
+  });
+
+  it("never covers more shares than the holding has", async () => {
+    expect(
+      await costOf({
+        quantity: 4,
+        transactions: [tx({ id: "1", type: "BUY", quantity: 10, unitPrice: 7 })],
+      }),
+    ).toEqual({ average: 7, quantity: 4 });
   });
 });

@@ -48,6 +48,7 @@ import type { SerializedAccountWithHoldings, SerializedHolding } from "@/lib/typ
 import { showUndoDeleteToast } from "@/lib/undo-delete";
 import type { AccountPriceMap } from "@/lib/services/account-service";
 import { groupHoldingsByUnderlying, type HoldingGroupItem } from "@/lib/options";
+import { dayChange, holdingGain, type HoldingCost } from "@/lib/holding-performance";
 import { accountPrimaryAction, showsHoldings } from "@/lib/account-layout";
 
 type SortOrder = "asc" | "desc";
@@ -65,6 +66,7 @@ export function AccountDetail({
   priceMap,
   ratesMap = {},
   debtShare = null,
+  holdingCosts = {},
   isDemo = false,
 }: {
   account: SerializedAccountWithHoldings;
@@ -72,6 +74,8 @@ export function AccountDetail({
   ratesMap?: Record<string, number>;
   /** Percent of all liabilities, for a liability account. */
   debtShare?: number | null;
+  /** Average cost by holding id; holdings without a known cost are missing. */
+  holdingCosts?: Record<string, HoldingCost>;
   isDemo?: boolean;
 }) {
   const router = useRouter();
@@ -150,14 +154,22 @@ export function AccountDetail({
             : (ratesMap[`${quoteCurrency}_${account.currency}`] ?? 1);
         const multiplier = h.assetType === "OPTION" ? (h.contractMultiplier ?? 100) : 1;
         const marketValue = price !== null ? price * h.quantity * multiplier * rate : null;
+        const cost = holdingCosts[h.id] ?? null;
         return {
           ...h,
           currentPrice: price,
           currentPriceCurrency: price !== null ? quoteCurrency : null,
           marketValue,
+          dayChange: dayChange(price, quote?.previousClose ?? null),
+          cost,
+          // Costs are in the holding's currency; a quote in another one can't be compared.
+          gain:
+            quoteCurrency === (h.currency || "USD")
+              ? holdingGain({ price, multiplier, cost })
+              : null,
         };
       }),
-    [account.holdings, account.currency, priceMap, ratesMap],
+    [account.holdings, account.currency, priceMap, ratesMap, holdingCosts],
   );
 
   const totalHoldingsValue = holdingsWithValue.reduce((sum, h) => sum + (h.marketValue ?? 0), 0);
@@ -183,6 +195,11 @@ export function AccountDetail({
           break;
         case "currentPrice":
           comparison = (a.currentPrice ?? 0) - (b.currentPrice ?? 0);
+          break;
+        case "gain":
+          // By percent: amounts may be in different currencies. No gain sorts last.
+          if (!a.gain || !b.gain) return (a.gain ? 0 : 1) - (b.gain ? 0 : 1);
+          comparison = a.gain.ratio - b.gain.ratio;
           break;
         case "marketValue":
         case "percentage":

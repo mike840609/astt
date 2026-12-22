@@ -15,6 +15,7 @@ import { getOptionDisplay, type HoldingGroupItem } from "@/lib/options";
 import { useTranslations } from "next-intl";
 import { usePrivacyMode } from "@/components/layout/privacy-mode-context";
 import { useDensity } from "@/components/layout/density-context";
+import { AverageCost, DayChange, HoldingGain } from "./holding-performance";
 import type { HoldingWithPrice } from "./holding-row";
 
 const HIDDEN = "***";
@@ -27,6 +28,7 @@ export type HoldingSortField =
   | "quantity"
   | "currentPrice"
   | "marketValue"
+  | "gain"
   | "percentage";
 
 interface HoldingsTableProps {
@@ -53,10 +55,16 @@ interface Column {
 const COLUMNS: Column[] = [
   { field: "symbol", labelKey: "colSymbol", align: "left" },
   { field: "name", labelKey: "colName", align: "left" },
-  { field: "assetType", labelKey: "colType", align: "left", className: "hidden lg:table-cell" },
+  {
+    field: "assetType",
+    labelKey: "colType",
+    align: "left",
+    className: "hidden @min-[52rem]/account:table-cell",
+  },
   { field: "quantity", labelKey: "colQty", align: "right", className: "hidden lg:table-cell" },
   { field: "currentPrice", labelKey: "colPrice", align: "right" },
   { field: "marketValue", labelKey: "colValue", align: "right" },
+  { field: "gain", labelKey: "colGain", align: "right" },
   { field: "percentage", labelKey: "colPercentage", align: "right" },
   { field: null, labelKey: null, align: "right" },
 ];
@@ -134,10 +142,13 @@ export function HoldingsTable({
         >
           {symbolLabel}
         </td>
-        <td className={`px-3 ${tdPy} text-muted-foreground max-w-[200px] xl:max-w-[280px]`}>
-          <span className="truncate block">{nameLabel}</span>
+        <td className={`px-3 ${tdPy} text-muted-foreground w-full max-w-0`}>
+          {/* Takes the space the numbers leave, so the table never scrolls for a name. */}
+          <span className="block min-w-24 truncate" title={nameLabel}>
+            {nameLabel}
+          </span>
         </td>
-        <td className={`px-3 ${tdPy} hidden lg:table-cell`}>
+        <td className={`px-3 ${tdPy} hidden @min-[52rem]/account:table-cell`}>
           <Badge variant="secondary" className="text-[10px] px-1.5 py-0 h-4 rounded-sm">
             {t(`holdingSearch.assetType.${h.assetType}`)}
           </Badge>
@@ -146,6 +157,11 @@ export function HoldingsTable({
           className={`px-3 ${tdPy} text-right tabular-nums text-muted-foreground hidden lg:table-cell`}
         >
           {privacyMode ? HIDDEN : formatQuantity(h.quantity, h.assetType)}
+          {!privacyMode && (
+            <span className="block whitespace-nowrap text-xs">
+              <AverageCost holding={h} />
+            </span>
+          )}
         </td>
         <td className={`px-3 ${tdPy} text-right tabular-nums text-muted-foreground`}>
           {privacyMode
@@ -153,9 +169,18 @@ export function HoldingsTable({
             : h.currentPrice !== null
               ? formatPrice(h.currentPrice, h.currentPriceCurrency || h.currency || "USD")
               : "—"}
+          {!privacyMode && (
+            <span className="block text-xs" title={t("accountDetail.dayChangeHint")}>
+              <span className="sr-only">{t("accountDetail.dayChange")} </span>
+              <DayChange holding={h} />
+            </span>
+          )}
         </td>
         <td className={`px-3 ${tdPy} text-right tabular-nums font-medium`}>
           {renderValue(h.marketValue)}
+        </td>
+        <td className={`px-3 ${tdPy} text-right tabular-nums text-muted-foreground`}>
+          {privacyMode ? HIDDEN : <HoldingGain holding={h} />}
         </td>
         <td className={`px-3 ${tdPy} text-right`}>{renderWeight(h.marketValue)}</td>
         <td className={`px-2 ${tdPy} text-right`}>
@@ -243,12 +268,13 @@ export function HoldingsTable({
                   <td className={`px-3 ${tdPy} text-muted-foreground`}>
                     {t("accountDetail.groupPositions", { count: item.holdings.length })}
                   </td>
-                  <td className="hidden lg:table-cell" />
+                  <td className="hidden @min-[52rem]/account:table-cell" />
                   <td className="hidden lg:table-cell" />
                   <td />
                   <td className={`px-3 ${tdPy} text-right tabular-nums font-semibold`}>
                     {renderValue(item.marketValue)}
                   </td>
+                  <td />
                   <td className={`px-3 ${tdPy} text-right`}>{renderWeight(item.marketValue)}</td>
                   <td />
                 </tr>

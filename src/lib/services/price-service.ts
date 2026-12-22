@@ -271,13 +271,21 @@ type MarketQuote = {
   currency: string;
   quotedAt: Date | null;
   delayMinutes: number | null;
+  /** In `currency`, like the price; 24 hours ago for CoinGecko. */
+  previousClose: number | null;
 };
 
 export function normalizeYahooQuote(quote: Quote): MarketQuote | null {
-  const { regularMarketPrice, regularMarketTime, exchangeDataDelayedBy } = quote;
+  const {
+    regularMarketPrice,
+    regularMarketTime,
+    exchangeDataDelayedBy,
+    regularMarketPreviousClose: previousClose,
+  } = quote;
   if (!regularMarketPrice) return null;
+  const currency = quote.currency || "USD";
   return {
-    ...normalizeMinorCurrencyQuote(regularMarketPrice, quote.currency || "USD"),
+    ...normalizeMinorCurrencyQuote(regularMarketPrice, currency),
     quotedAt:
       regularMarketTime instanceof Date && Number.isFinite(regularMarketTime.getTime())
         ? regularMarketTime
@@ -287,6 +295,10 @@ export function normalizeYahooQuote(quote: Quote): MarketQuote | null {
       Number.isInteger(exchangeDataDelayedBy) &&
       exchangeDataDelayedBy >= 0
         ? exchangeDataDelayedBy
+        : null,
+    previousClose:
+      previousClose && previousClose > 0
+        ? normalizeMinorCurrencyQuote(previousClose, currency).price
         : null,
   };
 }
@@ -437,7 +449,7 @@ export async function fetchCryptoPrices(
     const ids = [...new Set(symbolMap.map((s) => s.geckoId).filter(Boolean))];
     const vsCurrencies = [...new Set(symbolMap.map((s) => s.quoteCurrency.toLowerCase()))];
     if (ids.length > 0) {
-      const data: Record<string, Record<string, number>> = {};
+      const data: Record<string, Record<string, number | null>> = {};
       const outOfBudget = deadlineGuard(COINGECKO_BUDGET_MS);
       const requests = chunk(ids, COINGECKO_CHUNK_SIZE).flatMap((idGroup) =>
         chunk(vsCurrencies, COINGECKO_CURRENCY_CHUNK_SIZE).map((currencyGroup) => ({
@@ -455,6 +467,7 @@ export async function fetchCryptoPrices(
           const url = new URL("https://api.coingecko.com/api/v3/simple/price");
           url.searchParams.set("ids", idGroup.join(","));
           url.searchParams.set("vs_currencies", currencyGroup.join(","));
+          url.searchParams.set("include_24hr_change", "true");
           try {
             const part = await withProviderTiming(
               "price.coingecko.fetch",
@@ -468,7 +481,7 @@ export async function fetchCryptoPrices(
                       next: { revalidate: 60, tags: ["prices:crypto"] },
                     } as RequestInit);
                     if (!res.ok) throw new Error(`CoinGecko returned HTTP ${res.status}`);
-                    return res.json() as Promise<Record<string, Record<string, number>>>;
+                    return res.json() as Promise<Record<string, Record<string, number | null>>>;
                   } finally {
                     clearTimeout(timeoutId);
                   }
@@ -496,12 +509,17 @@ export async function fetchCryptoPrices(
       );
       for (const { original, geckoId, quoteCurrency } of symbolMap) {
         const price = data[geckoId]?.[quoteCurrency.toLowerCase()];
+        const changePercent = data[geckoId]?.[`${quoteCurrency.toLowerCase()}_24h_change`];
         if (price) {
           results.set(original, {
             price,
             currency: quoteCurrency,
             quotedAt: null,
             delayMinutes: null,
+            previousClose:
+              changePercent != null && changePercent > -100
+                ? price / (1 + changePercent / 100)
+                : null,
           });
         }
       }
@@ -819,19 +837,28 @@ async function refreshPricesForHoldings(
     }, 0);
 
     const params: unknown[] = [];
-    const placeholders = entries.map(([symbol, { price, currency, quotedAt, delayMinutes }]) => {
+    const placeholders = entries.map(([symbol, quote]) => {
+      const { price, currency, quotedAt, delayMinutes, previousClose } = quote;
       const base = params.length;
-      params.push(symbol, String(price), currency, quotedAt?.toISOString() ?? null, delayMinutes);
-      return `($${base + 1}, $${base + 2}::numeric, $${base + 3}, $${base + 4}::timestamp, $${base + 5}::integer, NOW())`;
+      params.push(
+        symbol,
+        String(price),
+        currency,
+        quotedAt?.toISOString() ?? null,
+        delayMinutes,
+        previousClose === null ? null : String(previousClose),
+      );
+      return `($${base + 1}, $${base + 2}::numeric, $${base + 3}, $${base + 4}::timestamp, $${base + 5}::integer, $${base + 6}::numeric, NOW())`;
     });
     await prisma.$executeRawUnsafe(
-      `INSERT INTO "PriceCache" (symbol, price, currency, "quotedAt", "delayMinutes", "updatedAt")
+      `INSERT INTO "PriceCache" (symbol, price, currency, "quotedAt", "delayMinutes", "previousClose", "updatedAt")
        VALUES ${placeholders.join(", ")}
        ON CONFLICT (symbol) DO UPDATE SET
          price          = EXCLUDED.price,
          currency       = EXCLUDED.currency,
          "quotedAt"     = EXCLUDED."quotedAt",
          "delayMinutes" = EXCLUDED."delayMinutes",
+         "previousClose" = EXCLUDED."previousClose",
          "updatedAt"    = NOW(),
          "refreshingAt" = NULL`,
       ...params,

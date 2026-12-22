@@ -12,6 +12,7 @@ import {
   getCachedNetWorthSummary,
 } from "@/lib/services/net-worth-service";
 import { getOrCreateSettings } from "@/lib/services/settings-service";
+import { getHoldingCosts } from "@/lib/services/investment-cost-basis-service";
 import { liabilityShare } from "@/lib/account-layout";
 import { getSession } from "@/lib/auth-session";
 import { getAllExchangeRates, resolveRate } from "@/lib/services/exchange-rate-service";
@@ -58,8 +59,29 @@ async function AccountDetailContent({ params }: { params: Promise<{ id: string }
     return liabilityShare(await getCachedNetWorthSummary(s.user.id, baseCurrency), id);
   });
 
-  const [session, allRatesMap, messages, serialized, allAccounts, priceMap, debtShare] =
-    await Promise.all([sessionP, ratesP, messagesP, detailP, allAccountsP, priceMapP, debtShareP]);
+  const costsP = Promise.all([sessionP, detailP]).then(([s, detail]) =>
+    s?.user?.id && detail?.holdings.length ? getHoldingCosts(s.user.id, id) : {},
+  );
+
+  const [
+    session,
+    allRatesMap,
+    messages,
+    serialized,
+    allAccounts,
+    priceMap,
+    debtShare,
+    holdingCosts,
+  ] = await Promise.all([
+    sessionP,
+    ratesP,
+    messagesP,
+    detailP,
+    allAccountsP,
+    priceMapP,
+    debtShareP,
+    costsP,
+  ]);
 
   if (!session?.user?.id) notFound();
   if (!serialized) notFound();
@@ -98,6 +120,7 @@ async function AccountDetailContent({ params }: { params: Promise<{ id: string }
             priceMap={priceMap}
             ratesMap={ratesMap}
             debtShare={debtShare}
+            holdingCosts={holdingCosts}
             isDemo={session.user.isDemo}
           />
         </div>

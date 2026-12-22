@@ -1,10 +1,86 @@
 import "server-only";
+import { cacheLife, cacheTag } from "next/cache";
 import { prisma } from "@/lib/prisma";
+import type { HoldingCost } from "@/lib/holding-performance";
 import { getAllExchangeRates, resolveRate } from "./exchange-rate-service";
 import {
   computeRemainingCostBasis,
   type InvestmentCostBasisSummary,
 } from "@/lib/services/analysis-service";
+
+interface PositionTransaction {
+  id: string;
+  type: "BUY" | "SELL" | "EDIT";
+  quantity: unknown;
+  unitPrice: unknown;
+  createdAt: Date;
+  occurrenceDate: Date | null;
+}
+
+/** Cost of the shares still held, replaying trades by effective date, createdAt, id. */
+function remainingPosition(transactions: PositionTransaction[], multiplier: number) {
+  return computeRemainingCostBasis(
+    transactions
+      .slice()
+      .sort((a, b) => {
+        const byEffective =
+          (a.occurrenceDate ?? a.createdAt).getTime() - (b.occurrenceDate ?? b.createdAt).getTime();
+        if (byEffective !== 0) return byEffective;
+        const byCreated = a.createdAt.getTime() - b.createdAt.getTime();
+        if (byCreated !== 0) return byCreated;
+        return a.id.localeCompare(b.id);
+      })
+      .map((tx) => ({
+        type: tx.type,
+        quantity: Number(tx.quantity),
+        unitPrice: tx.unitPrice == null ? null : Number(tx.unitPrice) * multiplier,
+      })),
+  );
+}
+
+/**
+ * Average cost of each open holding of an account, by holding id. Holdings
+ * without any known cost are left out. Shares the tag of the ledger-derived
+ * costs in command-preview-service, which every trade write invalidates.
+ */
+export async function getHoldingCosts(
+  userId: string,
+  accountId: string,
+): Promise<Record<string, HoldingCost>> {
+  "use cache";
+  cacheTag("holding-costs");
+  cacheTag(`holding-costs:${userId}`);
+  cacheLife("hours");
+  const holdings = await prisma.holding.findMany({
+    where: { accountId, account: { userId }, quantity: { gt: 0 } },
+    select: {
+      id: true,
+      quantity: true,
+      transactions: {
+        select: {
+          id: true,
+          type: true,
+          quantity: true,
+          unitPrice: true,
+          createdAt: true,
+          occurrenceDate: true,
+        },
+      },
+    },
+  });
+  return Object.fromEntries(
+    holdings.flatMap((holding) => {
+      const position = remainingPosition(holding.transactions, 1);
+      if (!position.hasCostBasis) return [];
+      const cost = {
+        average: position.costBasis / position.costedQuantity,
+        // An edited ledger can disagree with the holding, which is the truth.
+        quantity: Math.min(position.costedQuantity, Number(holding.quantity)),
+      };
+      return [[holding.id, cost]];
+    }),
+  );
+}
 
 export async function getInvestmentCostBasisSummary(
   userId: string,
@@ -84,24 +160,7 @@ export async function getInvestmentCostBasisSummary(
       const costCurrency = holding.currency || priceCurrency;
       const costRate = resolveRate(allRatesMap, costCurrency, baseCurrency) ?? 1;
 
-      const position = computeRemainingCostBasis(
-        holding.transactions
-          .slice()
-          .sort((a, b) => {
-            const byEffective =
-              (a.occurrenceDate ?? a.createdAt).getTime() -
-              (b.occurrenceDate ?? b.createdAt).getTime();
-            if (byEffective !== 0) return byEffective;
-            const byCreated = a.createdAt.getTime() - b.createdAt.getTime();
-            if (byCreated !== 0) return byCreated;
-            return a.id.localeCompare(b.id);
-          })
-          .map((tx) => ({
-            type: tx.type,
-            quantity: Number(tx.quantity),
-            unitPrice: tx.unitPrice == null ? null : Number(tx.unitPrice) * multiplier,
-          })),
-      );
+      const position = remainingPosition(holding.transactions, multiplier);
       if (position.hasCostBasis) {
         costBasis += position.costBasis * costRate;
         // Only the costed shares are compared with the cost basis: shares

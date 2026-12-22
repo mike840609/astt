@@ -143,8 +143,8 @@ export function HoldingsTable({
           {symbolLabel}
         </td>
         <td className={`px-3 ${tdPy} text-muted-foreground w-full`}>
-          {/* 6rem sets the column's minimum; the name then fills what the numbers leave. */}
-          <span className="block w-24 min-w-full truncate" title={nameLabel}>
+          {/* 5rem sets the column's minimum; the name then fills what the numbers leave. */}
+          <span className="block w-20 min-w-full truncate" title={nameLabel}>
             {nameLabel}
           </span>
         </td>
@@ -212,7 +212,8 @@ export function HoldingsTable({
 
   return (
     <div className="rounded-xl border border-border/40 overflow-x-auto bg-card">
-      <table className="w-full text-sm">
+      {/* Tighter cells below 52rem, so that everyday amounts fit without scrolling. */}
+      <table className="w-full text-sm @max-[52rem]/account:[&_:is(td,th):not(:first-child)]:px-2">
         <thead className="sticky top-0 bg-muted/70 backdrop-blur-sm border-b border-border/40">
           <tr>
             {COLUMNS.map((col, i) => {

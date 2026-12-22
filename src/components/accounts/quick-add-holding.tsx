@@ -506,7 +506,6 @@ export function QuickAddHolding({
               {assetType === "OPTION"
                 ? t("quickAddHolding.contractsSummary", {
                     name: getOptionDisplay({ symbol, assetType }, optionLabels)?.long ?? name,
-                    quantity,
                     count: parseAmountInput(quantity) ?? 0,
                   })
                 : t("quickAddHolding.sharesSummary", { name, quantity })}

@@ -346,6 +346,9 @@ export function HistoryHeatmap({
       landAtStart.current = side === "right";
       setTooltip(null);
       setSelectedDate(null);
+      // The new window opens at its opposite end; without this the button would be
+      // disabled, and lose the focus, until the next measurement.
+      setScrollEdges({ left: scrollEdges.right, right: scrollEdges.left });
       setPage(page - direction);
       return;
     }

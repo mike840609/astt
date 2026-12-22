@@ -17,6 +17,8 @@ test("the activity calendar ends today and older months stay reachable", async (
   try {
     await authenticateAnalysisFixture(page.context(), fixture);
     await page.emulateMedia({ reducedMotion: "reduce" });
+    // Tall enough that only the sideways position decides what is in view.
+    await page.setViewportSize({ width: page.viewportSize()!.width, height: 1800 });
     await page.goto("/history");
 
     const grid = page.getByRole("grid", { name: /net worth activity/ });
@@ -39,12 +41,18 @@ test("the activity calendar ends today and older months stay reachable", async (
     await expect(page.getByText("Last 12 months", { exact: true })).toHaveCount(0);
     await expect(day(latest)).toHaveCount(0);
 
-    // And all the way back to the oldest reading, where there is nothing earlier.
+    // The oldest reading comes into view on the way to the start, where there is nothing earlier.
+    let seen = false;
     await expect(async () => {
+      seen ||= await day(oldest).evaluate((cell) => {
+        const box = cell.getBoundingClientRect();
+        const view = cell.closest(".overflow-x-auto")!.getBoundingClientRect();
+        return box.left >= view.left && box.right <= view.right;
+      });
       if (await earlier.isEnabled()) await earlier.click();
       await expect(earlier).toBeDisabled({ timeout: 300 });
     }).toPass({ timeout: 20_000 });
-    await expect(day(oldest)).toBeInViewport();
+    expect(seen).toBe(true);
 
     await expect(async () => {
       if (await later.isEnabled()) await later.click();

@@ -63,7 +63,7 @@ test("an option holding and a category goal have no English labels", async ({ pa
     });
     expect(option.ok()).toBeTruthy();
     await page.goto(`/accounts/${account.id}`);
-    await expect(page.getByText(/AAPL 2029年1月19日/).first()).toBeVisible();
+    await expect(page.getByText(/AAPL 2029年1月19日/).filter({ visible: true })).toBeVisible();
     await expect(page.getByText(/Jan 19|contracts|\/share/)).toHaveCount(0);
 
     await page.goto("/goals");

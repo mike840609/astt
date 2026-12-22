@@ -275,7 +275,7 @@ Dialogs use popover surfaces, rounded-xl corners, thin rings, and compact text. 
 
 ### Charts
 
-Charts should be quiet until touched. Use schema chart tokens for all series. Crosshair, range chips, and sticky value callouts must prioritize readability over decorative animation. Heatmaps and trend states should use semantic gain/loss tokens with iconography or labels when direction matters.
+Charts should be quiet until touched. Use schema chart tokens for all series. Crosshair, range chips, and sticky value callouts must prioritize readability over decorative animation. Heatmaps and trend states should use semantic gain/loss tokens with iconography or labels when direction matters. Text on a colored tile takes a near-black or near-white ink from the tile's own color and keeps 4.5:1; never fade it with opacity.
 
 ## 6. Do's and Don'ts
 

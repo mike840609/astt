@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { afterEach, describe, it, expect, vi } from "vitest";
 
 // yahoo-client imports `server-only` (aliased in vitest.config) and only
 // dynamically imports yahoo-finance2 inside load(), so importing the module
@@ -41,5 +41,25 @@ describe("getYahooErrorStatus", () => {
   it("returns undefined for non-Error values", () => {
     expect(getYahooErrorStatus("boom")).toBeUndefined();
     expect(getYahooErrorStatus(undefined)).toBeUndefined();
+  });
+});
+
+describe("offline e2e stub", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.resetModules();
+  });
+
+  it("answers for ETFs as well as shares, in quotes and in search", async () => {
+    vi.stubEnv("E2E_YAHOO_STUB", "1");
+    vi.resetModules();
+    const { getYahooClient } = await import("@/lib/services/yahoo-client");
+    const client = await getYahooClient();
+
+    expect(await client.quote("AAPL")).toMatchObject({ quoteType: "EQUITY" });
+    for (const symbol of ["VOO", "0050.TW"]) {
+      expect(await client.quote(symbol)).toMatchObject({ symbol, quoteType: "ETF" });
+      expect((await client.search(symbol)).quotes[0]).toMatchObject({ symbol, quoteType: "ETF" });
+    }
   });
 });

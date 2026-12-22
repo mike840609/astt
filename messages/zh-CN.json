@@ -1626,8 +1626,8 @@
         "progressHint": "添加一只股票，即可创建第一条自选记录。"
       }
     },
-    "searchLabel": "搜索股票",
-    "searchPlaceholder": "例如 Apple、台积电、NVDA...",
+    "searchLabel": "搜索股票或 ETF",
+    "searchPlaceholder": "例如 Apple、台积电、VOO...",
     "selectedStock": "已选股票",
     "symbol": "股票代码",
     "recordPrice": "记录价格",
@@ -1649,7 +1649,7 @@
     "updated": "更新于 {date}",
     "prefillFailed": "无法获取最新价格。请手动输入记录价格。",
     "selectStockFirst": "请先选择股票。",
-    "stockOnly": "仅支持跟踪股票代码。",
+    "stockOnly": "仅支持跟踪股票和 ETF。",
     "tracked": "已跟踪",
     "alreadyTracked": "该股票已在跟踪清单内。",
     "addSuccess": "已新增 {symbol}",

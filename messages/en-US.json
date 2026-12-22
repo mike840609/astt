@@ -1626,8 +1626,8 @@
         "progressHint": "One symbol creates the first watchlist row."
       }
     },
-    "searchLabel": "Search stock",
-    "searchPlaceholder": "e.g. Apple, TSMC, NVDA...",
+    "searchLabel": "Search stock or ETF",
+    "searchPlaceholder": "e.g. Apple, TSMC, VOO...",
     "selectedStock": "Selected stock",
     "symbol": "Symbol",
     "recordPrice": "Record price",
@@ -1649,7 +1649,7 @@
     "updated": "Updated {date}",
     "prefillFailed": "Latest price unavailable. Enter a record price manually.",
     "selectStockFirst": "Select a stock first.",
-    "stockOnly": "Only stock symbols can be tracked.",
+    "stockOnly": "Only stocks and ETFs can be tracked.",
     "tracked": "Tracked",
     "alreadyTracked": "This stock is already tracked.",
     "addSuccess": "Added {symbol}",

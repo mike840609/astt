@@ -1626,8 +1626,8 @@
         "progressHint": "一檔股票即可建立第一列自選資料。"
       }
     },
-    "searchLabel": "搜尋股票",
-    "searchPlaceholder": "例如 Apple、台積電、NVDA...",
+    "searchLabel": "搜尋股票或 ETF",
+    "searchPlaceholder": "例如 Apple、台積電、0050...",
     "selectedStock": "已選股票",
     "symbol": "股票代號",
     "recordPrice": "記錄價格",
@@ -1649,7 +1649,7 @@
     "updated": "更新於 {date}",
     "prefillFailed": "無法取得最新價格。請手動輸入記錄價格。",
     "selectStockFirst": "請先選擇股票。",
-    "stockOnly": "僅可追蹤股票代號。",
+    "stockOnly": "只能追蹤股票與 ETF。",
     "tracked": "已追蹤",
     "alreadyTracked": "此股票已在追蹤清單中。",
     "addSuccess": "已新增 {symbol}",

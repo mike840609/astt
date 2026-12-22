@@ -14,11 +14,13 @@ import "server-only";
 // production and Vercel preview deployments never see it.
 // ponytail: quote + search only — options/chart aren't exercised by the smoke
 // suite; extend the stub if a spec ever hits them.
+const STUB_ETFS = ["VOO", "0050.TW"];
+
 function stubQuote(symbol: string) {
   const upper = symbol.toUpperCase();
   return {
     symbol: upper,
-    quoteType: "EQUITY",
+    quoteType: STUB_ETFS.includes(upper) ? "ETF" : "EQUITY",
     regularMarketPrice: 200,
     currency: "USD",
     longName: `${upper} Test Co.`,

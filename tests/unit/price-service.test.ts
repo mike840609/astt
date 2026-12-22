@@ -264,6 +264,25 @@ describe("fetchYahooQuotes — persists normalized minor-unit quotes to PriceCac
     expect(await fetchEquityQuote(quote.symbol)).toMatchObject({ quotedAt, delayMinutes: 20 });
   });
 
+  it("quotes an ETF for the watchlist, and still nothing that is not a listed share", async () => {
+    const quote = { symbol: "0050.TW", regularMarketPrice: 58.4, currency: "TWD" };
+    const answer = (quoteType: string) =>
+      vi
+        .mocked(getYahooClient)
+        .mockResolvedValue({ quote: vi.fn().mockResolvedValue({ ...quote, quoteType }) } as never);
+
+    answer("ETF");
+    expect(await fetchEquityQuote("0050.TW")).toMatchObject({
+      symbol: "0050.TW",
+      price: 58.4,
+      currency: "TWD",
+    });
+    for (const quoteType of ["CRYPTOCURRENCY", "MUTUALFUND", "INDEX", "CURRENCY", "FUTURE"]) {
+      answer(quoteType);
+      expect(await fetchEquityQuote("0050.TW")).toBeNull();
+    }
+  });
+
   it("stores a London GBp quote of 7000 as 70 GBP in the upsert params", async () => {
     // AAPL-style existence/fresh gate: LSE.L exists and is stale so it is fetched
     const staleDate = new Date(Date.now() - PRICE_REFRESH_TTL_MS - 5_000);

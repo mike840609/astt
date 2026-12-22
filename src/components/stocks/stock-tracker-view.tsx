@@ -72,6 +72,7 @@ type QuoteResponse = {
 };
 
 const HIDDEN = "***";
+const TRACKABLE_TYPES = ["STOCK", "ETF"];
 
 function parseMoney(value: string) {
   const normalized = value.replace(/,/g, "").trim();
@@ -168,7 +169,7 @@ function StockForm({
   );
 
   async function selectStock(result: SearchResult) {
-    if (result.type !== "STOCK") {
+    if (!TRACKABLE_TYPES.includes(result.type)) {
       toast.error(t("stockOnly"));
       return;
     }
@@ -292,7 +293,7 @@ function StockForm({
           label={t("searchLabel")}
           placeholder={t("searchPlaceholder")}
           autoFocus={!isMobile}
-          allowedTypes={["STOCK"]}
+          allowedTypes={TRACKABLE_TYPES}
         />
       )}
 

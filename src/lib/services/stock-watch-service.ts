@@ -144,7 +144,7 @@ export async function fetchEquityQuote(
     throw error;
   }
 
-  if (Array.isArray(quote) || quote.quoteType !== "EQUITY") {
+  if (Array.isArray(quote) || (quote.quoteType !== "EQUITY" && quote.quoteType !== "ETF")) {
     return null;
   }
 

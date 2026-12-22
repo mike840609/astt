@@ -141,6 +141,8 @@ describe("public landing page", () => {
     }) as NextResponse;
 
     expect(response.cookies.get("NEXT_LOCALE")?.value).toBe(expectedLocale);
+    // Tells a detected language from one somebody chose on this device.
+    expect(response.cookies.get("NEXT_LOCALE_AUTO")?.value).toBe("1");
   });
 });
 

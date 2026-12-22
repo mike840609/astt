@@ -7,6 +7,7 @@ import { failure, ok, validationError } from "@/lib/api-responses";
 import { withAuth } from "@/lib/api-handler";
 import { refreshExchangeRates } from "@/lib/services/exchange-rate-service";
 import { log } from "@/lib/logger";
+import { setChosenLocale } from "@/i18n/locale-cookie";
 
 async function maybeWarmExchangeRate(currency: string) {
   try {
@@ -81,11 +82,7 @@ export const PATCH = withAuth(
 
     // Set locale cookie so next-intl picks it up on the next request
     if (parsed.data.locale) {
-      response.cookies.set("NEXT_LOCALE", parsed.data.locale, {
-        path: "/",
-        maxAge: 60 * 60 * 24 * 365,
-        sameSite: "lax",
-      });
+      setChosenLocale(response, parsed.data.locale);
     }
 
     return response;

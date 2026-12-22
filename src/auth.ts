@@ -3,6 +3,7 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import NextAuth, { CredentialsSignin, type NextAuthConfig } from "next-auth";
 import Credentials from "next-auth/providers/credentials";
 import authConfig from "./auth.config";
+import { followAccountLocale, getRequestLocale } from "@/lib/account-locale";
 import { customPrismaAdapter } from "@/lib/auth-adapter";
 import { authenticateDemoTicket } from "@/lib/demo/demo-service";
 import { prisma } from "@/lib/prisma";
@@ -97,7 +98,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
                   name: "Self-host Owner",
                   appSettings: {
                     create: {
-                      locale: "en-US",
+                      locale: await getRequestLocale(),
                       baseCurrency: "USD",
                     },
                   },
@@ -137,7 +138,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
                   name: "E2E Test User",
                   appSettings: {
                     create: {
-                      locale: "en-US",
+                      locale: await getRequestLocale(),
                       baseCurrency: "USD",
                     },
                   },
@@ -172,4 +173,11 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       : []),
   ],
   session: { strategy: "jwt" },
+  events: {
+    // Runs for every provider while the response can still set cookies. The
+    // public demo keeps the visitor's own language.
+    signIn: async ({ user }) => {
+      if (user.id && !user.isDemo) await followAccountLocale(user.id);
+    },
+  },
 });

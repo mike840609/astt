@@ -92,7 +92,7 @@ test("desktop profile menu keeps privacy and settings accessible at both widths"
   await expect(menu.locator('[role="separator"] + [role="menuitem"]').nth(1)).toHaveText(
     "Settings",
   );
-  await expect(item(/Changelog/)).toHaveAttribute("href", "/changelog");
+  await expect(item(/What's New/)).toHaveAttribute("href", "/changelog");
   const github = item(/View source on GitHub/);
   await expect(github).toBeVisible();
   await expect(github).toHaveAttribute("href", "https://github.com/mike840609/astt");

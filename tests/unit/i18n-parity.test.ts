@@ -24,6 +24,12 @@ describe("i18n translation parity", () => {
   const en = loadMessages("en-US");
   const translatedLocales = ["zh-CN", "zh-TW"] as const;
 
+  it("calls a recurring rule the same thing in its menu and its section", () => {
+    expect(readFileSync(resolve(process.cwd(), "messages/zh-CN.json"), "utf8")).not.toContain(
+      "定期规则",
+    );
+  });
+
   function compareKeys(
     objA: JsonObject,
     objB: JsonObject,

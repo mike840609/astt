@@ -17,6 +17,7 @@ const CLIENT_NAMESPACES = [
   "allocationChart",
   "currencyExposure",
   "concentration",
+  "optionBuilder",
   "accountsSummary",
   "netWorthCard",
   "goalsMilestone",

@@ -136,7 +136,21 @@ const MONTH_ABBR = [
   "Dec",
 ];
 
-export function formatOptionLabel(p: ParsedOption): string {
+/** What a view passes to show a contract in the app language. */
+export type OptionLabels = { locale: string; call: string; put: string };
+
+/** Without `labels`: the English name that is stored with the holding. */
+export function formatOptionLabel(p: ParsedOption, labels?: OptionLabels): string {
+  if (labels) {
+    const date = new Intl.DateTimeFormat(labels.locale, {
+      year: "numeric",
+      month: "short",
+      day: "numeric",
+      timeZone: "UTC",
+    }).format(p.expiration);
+    const side = p.optionType === "CALL" ? labels.call : labels.put;
+    return `${p.underlying} ${date} $${formatStrike(p.strike)} ${side}`;
+  }
   const month = MONTH_ABBR[p.expiration.getUTCMonth()];
   const day = p.expiration.getUTCDate();
   const yy = String(p.expiration.getUTCFullYear() % 100).padStart(2, "0");
@@ -165,7 +179,10 @@ export function formatStrike(strike: number): string {
  * For UI rows. Falls back to the raw symbol if metadata is missing or
  * the holding isn't an option.
  */
-export function getOptionDisplay(h: Pick<SerializedHolding, "symbol" | "assetType">): {
+export function getOptionDisplay(
+  h: Pick<SerializedHolding, "symbol" | "assetType">,
+  labels: OptionLabels,
+): {
   short: string;
   long: string;
   occ: string;
@@ -177,7 +194,7 @@ export function getOptionDisplay(h: Pick<SerializedHolding, "symbol" | "assetTyp
   }
   return {
     short: formatOptionShort(parsed),
-    long: formatOptionLabel(parsed),
+    long: formatOptionLabel(parsed, labels),
     occ: parsed.occSymbol,
   };
 }

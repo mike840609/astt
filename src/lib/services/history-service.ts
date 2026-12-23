@@ -513,10 +513,11 @@ export interface UnpaidHoldingChange {
 export async function getRawHistoryWithBreakdown(
   userId: string,
   targetBaseCurrency: string,
+  from?: Date,
 ): Promise<RawHistoryData> {
   const [snapshotsRaw, accountsRaw, allRatesMap] = await Promise.all([
     prisma.netWorthSnapshot.findMany({
-      where: { userId },
+      where: { userId, ...(from ? { date: { gte: from } } : {}) },
       select: { date: true, breakdown: true, baseCurrency: true, createdAt: true },
       orderBy: { date: "asc" },
     }),

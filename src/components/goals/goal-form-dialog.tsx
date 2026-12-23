@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Drawer, DrawerContent, DrawerHeader, DrawerTitle } from "@/components/ui/drawer";
@@ -15,7 +15,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { CURRENCIES } from "@/lib/currencies";
+import { CURRENCIES, currencyName } from "@/lib/currencies";
 import { maskAmountInput, parseAmountInput, formatAmountInput } from "@/lib/amount-input";
 import { GOAL_CATEGORIES } from "@/lib/goal-scope";
 import { useIsMobile } from "@/hooks/use-is-mobile";
@@ -67,6 +67,7 @@ export function GoalFormDialog({
   const t = useTranslations("goals");
   const tCommon = useTranslations("common");
   const tCategories = useTranslations("categories");
+  const locale = useLocale();
   const isMobile = useIsMobile();
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState(() => initialState(editGoal, defaultCurrency));
@@ -227,7 +228,7 @@ export function GoalFormDialog({
             <SelectContent>
               {CURRENCIES.map((c) => (
                 <SelectItem key={c.code} value={c.code}>
-                  {c.code} — {c.name}
+                  {c.code} — {currencyName(c.code, locale)}
                 </SelectItem>
               ))}
             </SelectContent>

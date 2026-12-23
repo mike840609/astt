@@ -146,7 +146,7 @@ export const CashFlowChart = memo(function CashFlowChart({ buckets, baseCurrency
                 <span
                   aria-hidden
                   className="inline-block h-2 w-2 rounded-full"
-                  style={{ background: "var(--chart-3)" }}
+                  style={{ background: "var(--muted-foreground)" }}
                 />
                 {t("seriesContributions")}
               </span>
@@ -162,7 +162,7 @@ export const CashFlowChart = memo(function CashFlowChart({ buckets, baseCurrency
                 <span
                   aria-hidden
                   className="inline-block h-0.5 w-3.5 rounded-full"
-                  style={{ background: "var(--primary)" }}
+                  style={{ background: "var(--foreground)" }}
                 />
                 {t("tooltipChange")}
               </span>
@@ -220,7 +220,7 @@ export const CashFlowChart = memo(function CashFlowChart({ buckets, baseCurrency
                     {buckets.map((b) => (
                       <Cell
                         key={`contrib-${b.monthKey}`}
-                        fill="var(--chart-3)"
+                        fill="var(--muted-foreground)"
                         opacity={b.isEmpty ? 0.2 : 0.85}
                       />
                     ))}
@@ -253,7 +253,7 @@ export const CashFlowChart = memo(function CashFlowChart({ buckets, baseCurrency
                     type="monotone"
                     dataKey="deltaLine"
                     name={t("tooltipChange")}
-                    stroke="var(--primary)"
+                    stroke="var(--foreground)"
                     strokeWidth={2}
                     dot={false}
                     activeDot={{ r: 3 }}

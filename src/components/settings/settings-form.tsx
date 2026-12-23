@@ -29,7 +29,7 @@ import {
   type RefreshResult,
 } from "@/lib/refresh-client";
 import { useRefreshCooldown } from "@/hooks/use-refresh-cooldown";
-import { CURRENCIES, getLocaleDefaultCurrency } from "@/lib/currencies";
+import { CURRENCIES, currencyName, getLocaleDefaultCurrency } from "@/lib/currencies";
 import { toast } from "sonner";
 import { useLocale, useTranslations } from "next-intl";
 import { SUPPORTED_LOCALES, DEFAULT_LOCALE, type Locale } from "@/i18n/config";
@@ -49,10 +49,6 @@ const COLOR_SCHEMAS: Array<{ id: ColorSchema; light: string; dark: string }> = [
 ];
 
 type Currency = (typeof CURRENCIES)[number];
-
-function formatCurrencyLabel(currency: Currency) {
-  return `${currency.code} — ${currency.name} (${currency.symbol})`;
-}
 
 function subscribeToHydrationReady() {
   return () => {};
@@ -84,6 +80,8 @@ function CurrencyPicker({
   onNoneChange?: () => void;
 }) {
   const t = useTranslations("settings");
+  // `locale` is the language being picked in the form, not the one on screen yet.
+  const appLocale = useLocale();
   const [open, setOpen] = useState(false);
   const valueId = useId();
   const selectedCurrency = CURRENCIES.find((currency) => currency.code === value);
@@ -99,7 +97,8 @@ function CurrencyPicker({
   const renderCurrencyItem = (currency: Currency) => (
     <CommandItem
       key={currency.code}
-      value={`${currency.code} ${currency.name} ${currency.symbol}`}
+      // The English name stays searchable next to the one shown.
+      value={`${currency.code} ${currencyName(currency.code, appLocale)} ${currency.name} ${currency.symbol}`}
       data-checked={currency.code === value ? "true" : undefined}
       onSelect={() => {
         onChange(currency.code);
@@ -107,7 +106,9 @@ function CurrencyPicker({
       }}
     >
       <span className="w-11 shrink-0 font-medium tabular-nums">{currency.code}</span>
-      <span className="min-w-0 flex-1 truncate text-muted-foreground">{currency.name}</span>
+      <span className="min-w-0 flex-1 truncate text-muted-foreground">
+        {currencyName(currency.code, appLocale)}
+      </span>
       <span className="shrink-0 text-xs text-muted-foreground">{currency.symbol}</span>
     </CommandItem>
   );
@@ -122,9 +123,14 @@ function CurrencyPicker({
         aria-labelledby={`${labelledBy} ${valueId}`}
         className="h-11 md:h-8 w-full max-w-full justify-between gap-3 sm:w-[200px]"
       >
-        <span id={valueId} className="min-w-0 truncate text-left font-normal">
+        <span
+          id={valueId}
+          className="min-w-0 truncate text-left font-normal"
+          // Server and browser may carry different names for a currency.
+          suppressHydrationWarning
+        >
           {selectedCurrency
-            ? formatCurrencyLabel(selectedCurrency)
+            ? `${selectedCurrency.code} — ${currencyName(selectedCurrency.code, appLocale)} (${selectedCurrency.symbol})`
             : value || t("secondaryCurrencyOff")}
         </span>
         <ChevronsUpDown className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />

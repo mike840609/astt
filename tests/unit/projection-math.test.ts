@@ -26,6 +26,25 @@ describe("FIRE projection", () => {
     expect(fireYear).toBeNull();
   });
 
+  it("adds the same purchasing power every year, so savings keep up with the FIRE target", () => {
+    // Return equal to inflation: the balance itself neither gains nor loses
+    // purchasing power, so the real series rises by exactly one year of savings.
+    const { points } = computeProjection(100_000, 40_000, 12_000, 0.025, 0.04, 0.025, 2026);
+    for (const [years, point] of points.entries()) {
+      expect(point.real).toBeCloseTo(100_000 + 12_000 * years, 4);
+    }
+  });
+
+  it("dates FI by the closed-form annuity in today's money", () => {
+    const [start, expenses, savings] = [100_000, 30_000, 12_000];
+    const growth = 1.07 / 1.025 - 1;
+    const target = expenses / 0.04;
+    const years =
+      Math.log((target * growth + savings) / (start * growth + savings)) / Math.log(1 + growth);
+    const { yearsToFire } = computeProjection(start, expenses, savings, 0.07, 0.04, 0.025, 2026);
+    expect(yearsToFire).toBe(Math.ceil(years)); // 24; flat nominal savings gave 27
+  });
+
   it("dates milestones in today's dollars too", () => {
     const { fireNumber, points } = run();
     const milestones = buildMilestones(points, 100_000, fireNumber);

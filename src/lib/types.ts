@@ -302,6 +302,8 @@ export type GoalWithProgress = {
   progressPercent: number;
   projectedDateLinear: string | null;
   projectedDateCAGR: string | null;
+  /** Why an open goal has no projected date; null when it has one or never gets one. */
+  projectionBlocker: "SHORT_HISTORY" | "NO_PACE" | null;
   isCompleted: boolean;
 };
 

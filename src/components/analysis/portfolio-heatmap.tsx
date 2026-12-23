@@ -3,10 +3,12 @@
 import { useId, useMemo, useRef, useState, type CSSProperties } from "react";
 import { ChevronLeft, TriangleAlert } from "lucide-react";
 import { useReducedMotion } from "framer-motion";
-import { useLocale, useTranslations } from "next-intl";
+import { useTranslations } from "next-intl";
 import { Treemap, type TreemapNode } from "recharts";
 import { useDensity } from "@/components/layout/density-context";
 import { usePrivacyMode } from "@/components/layout/privacy-mode-context";
+import { useOptionLabels } from "@/components/accounts/use-option-labels";
+import { getOptionDisplay, type OptionLabels } from "@/lib/options";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { useContainerSize, useContainerWidth } from "@/hooks/use-container-size";
 import { useIsMobile } from "@/hooks/use-is-mobile";
@@ -143,12 +145,16 @@ function HeatmapTile(props: HeatmapTileProps) {
   );
 }
 
-function accountChildren(account: NetWorthSummary["accounts"][number], cashLabel: string) {
+function accountChildren(
+  account: NetWorthSummary["accounts"][number],
+  cashLabel: string,
+  optionLabels: OptionLabels,
+) {
   const holdings = account.holdings
     .filter((holding) => (holding.marketValueInBaseCurrency ?? 0) > 0)
     .map((holding) => ({
       id: holding.id,
-      name: holding.name || holding.symbol,
+      name: getOptionDisplay(holding, optionLabels)?.long ?? (holding.name || holding.symbol),
       value: holding.marketValueInBaseCurrency ?? 0,
       kind: "holding" as const,
     }))
@@ -181,7 +187,7 @@ export function PortfolioHeatmap({
   fillHeight?: boolean;
 }) {
   const t = useTranslations("analysis");
-  const locale = useLocale();
+  const { locale, call, put } = useOptionLabels();
   const { privacyMode } = usePrivacyMode();
   const { density } = useDensity();
   const isCompact = density === "compact";
@@ -225,7 +231,7 @@ export function PortfolioHeatmap({
     const tileTotal = assetAccounts.reduce((sum, a) => sum + a.totalValueInBaseCurrency, 0);
 
     return assetAccounts.map((account, index) => {
-      const children = accountChildren(account, t("heatmapCashLabel"));
+      const children = accountChildren(account, t("heatmapCashLabel"), { locale, call, put });
       const childTotal = children.reduce((sum, child) => sum + child.value, 0);
       const color = HEATMAP_COLORS[index % HEATMAP_COLORS.length];
       const portfolioShare =
@@ -259,7 +265,7 @@ export function PortfolioHeatmap({
         }),
       };
     });
-  }, [summary.accounts, t]);
+  }, [summary.accounts, t, locale, call, put]);
 
   const selectedAccount = accounts.find((account) => account.id === selectedAccountId) ?? null;
   const topLevelChartData = useMemo(

@@ -105,7 +105,10 @@ export function AccountForm({
           type,
           category,
           currency,
-          cashBalance: parseAmountInput(cashBalance) || 0,
+          // These categories hide the field: an amount typed before the switch must not be saved.
+          cashBalance: ["BROKERAGE", "CRYPTO_WALLET"].includes(category)
+            ? 0
+            : parseAmountInput(cashBalance) || 0,
         }),
       });
 

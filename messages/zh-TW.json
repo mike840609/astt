@@ -9,7 +9,7 @@
     "tabBar": "分頁列",
     "profileMenu": "個人選單",
     "keyboardShortcuts": "鍵盤快捷鍵",
-    "profileChangelog": "更新紀錄",
+    "profileChangelog": "更新內容",
     "expandSidebar": "展開側邊欄",
     "collapseSidebar": "收合側邊欄",
     "dashboard": "儀表板",
@@ -67,7 +67,7 @@
     "noResults": "找不到結果。",
     "groupNavigation": "導覽",
     "groupShortcuts": "快捷鍵",
-    "toggleSidebar": "切換側欄收合",
+    "toggleSidebar": "切換側邊欄收合",
     "openPalette": "開啟指令面板",
     "navigateTabs": "切換主要分頁",
     "goToShortcut": "快速前往序列",
@@ -94,6 +94,7 @@
     "edit": "編輯",
     "delete": "刪除",
     "cancel": "取消",
+    "retry": "重試",
     "save": "儲存",
     "loading": "載入中...",
     "saving": "儲存中...",
@@ -118,7 +119,7 @@
     "close": "關閉",
     "holdingActionsFor": "{name} 持倉的操作",
     "transactionActionsFor": "{name} 交易（{type}，{time}）的操作",
-    "recurringActionsFor": "{name} 定期規則的操作",
+    "recurringActionsFor": "{name} 週期性規則的操作",
     "sessionExpired": "登入已過期，請重新登入。",
     "cash": "現金"
   },
@@ -163,8 +164,8 @@
     "btnSnapshot": "建立快照",
     "baseCurrency": "基礎貨幣",
     "baseCurrencyDescription": "用於投資組合總額與換算數值",
-    "secondaryCurrency": "第二幣別",
-    "secondaryCurrencyDescription": "在 dashboard 顯示額外幣別的總額",
+    "secondaryCurrency": "第二貨幣",
+    "secondaryCurrencyDescription": "在儀表板顯示額外貨幣的總額",
     "secondaryCurrencyOff": "關閉",
     "currencySearchTitle": "選擇貨幣",
     "currencySearchDescription": "可依貨幣代碼、名稱或符號搜尋。",
@@ -243,7 +244,7 @@
     "versionCurrent": "目前版本",
     "versionReleased": "發布於 {date}",
     "versionWhatsNew": "{version} 的更新內容",
-    "versionViewChangelog": "查看更新紀錄",
+    "versionViewChangelog": "查看更新內容",
     "versionSourceCode": "原始碼",
     "versionOpenSourceTitle": "開源專案",
     "versionOpenSource": "astt 是免費的開源軟體，以 <license>MIT 授權</license> 發布。任何人都可以閱讀原始碼、自行部署專屬版本，或參與貢獻。"
@@ -279,7 +280,7 @@
     "choose": "選擇帳戶",
     "title": "快速新增",
     "buy": "新增買入交易",
-    "cash": "存款／提款",
+    "cash": "存入／提領",
     "balance": "更新帳戶餘額",
     "holding": "新增持倉",
     "account": "新增帳戶"
@@ -303,9 +304,9 @@
       "sinceFirst": "自首次記錄",
       "comparison": "比較基準日",
       "missing": "尚無快照",
-      "method": "本週、本月及今年以期初前最後一筆快照為準。近 90 天與近一年採用對應日期當天或之前最近的快照。「自首次記錄」採用第一筆快照。變化包含存提款與新增帳戶的金額；若基準日就是最近一筆快照，則與上方淨資產的變化相同，不計入其後新增的帳戶。"
+      "method": "本週、本月及今年以期初前最後一筆快照為準。近 90 天與近一年採用對應日期當天或之前最近的快照。「自首次記錄」採用第一筆快照。變化包含存入、提領與新增帳戶的金額；若基準日就是最近一筆快照，則與上方淨資產的變化相同，不計入其後新增的帳戶。"
     },
-    "viewFullHistory": "查看完整歷史記錄",
+    "viewFullHistory": "查看完整歷史紀錄",
     "onboarding": {
       "eyebrow": "預設保護隱私",
       "title": "儀表板已準備好加入第一個帳戶。",
@@ -399,8 +400,10 @@
     "deleteButton": "刪除",
     "dueIn": "{date}（{days} 天後）",
     "overdue": "已逾期 · {date}",
-    "projectedLinear": "按當前進度：{date}",
+    "projectedLinear": "依目前進度：{date}",
     "projectedCAGR": "複利預測：{date}",
+    "projectionNeedsHistory": "累積 30 天紀錄後會顯示預估日期",
+    "projectionNoPace": "以目前的速度無法估算達成日期",
     "scope": {
       "NET_WORTH": "淨資產",
       "ASSETS_ONLY": "總資產",
@@ -467,7 +470,7 @@
     "analysisSummary": "分析摘要",
     "analysisSummarySubtitle": "年初至今固定顯示，其他指標依 {range} 計算。",
     "rangeLoadFailed": "無法載入這個區間。你目前的資料仍然安全。",
-    "retry": "再試一次",
+    "retry": "重試",
     "ytdFixedSection": "年初至今",
     "ytdFixedHint": "自 {date} 起",
     "selectedRangeMetrics": "所選期間：{range}",
@@ -556,7 +559,7 @@
     "tabMovers": "最大變動",
     "cashFlow": "現金流分解",
     "cashFlowSubtitle": "將每月淨資產變化拆分為現金流與剩餘變動。",
-    "seriesContributions": "存入/取出",
+    "seriesContributions": "存入/提領",
     "seriesMarket": "市場表現",
     "categoryTrend": "類別趨勢",
     "categoryTrendSubtitle": "類別總額使用每月最新快照。",
@@ -593,9 +596,9 @@
     "ytdInsufficient": "資料不足，至少需要兩筆快照"
   },
   "projections": {
-    "title": "資產預測",
+    "title": "財務預測",
     "subtitle": "估算何時達到財務獨立。",
-    "emptyHint": "資產預測是根據您目前的儲蓄和投資表現所估算。",
+    "emptyHint": "財務預測是根據您目前的儲蓄和投資表現所估算。",
     "emptyCtaAddAccount": "新增第一個帳戶",
     "emptyCtaDashboard": "前往儀表板",
     "onboarding": {
@@ -671,9 +674,10 @@
     "privateAssumption": "關閉隱私模式後即可編輯金額",
     "negativeAssumption": "請輸入 0 或正數。預測仍採用上次有效金額。",
     "invalidAssumption": "整數最多 15 位，小數最多 6 位。",
-    "restoreSavingsHint": "清空可恢復過去 12 個月的估算值。",
+    "restoreSavingsHint": "清空可恢復過去 12 個月的估算值。儲蓄每年隨通膨增加。",
     "chartSubtitleSingle": "歷史快照（圓點）與預測淨資產（虛線）。",
-    "annualSavingsHint": "根據過去 12 個月淨存款預先填入",
+    "annualSavingsHint": "根據過去 12 個月淨存入預先填入，儲蓄每年隨通膨增加。",
+    "savingsInflationHint": "儲蓄每年隨通膨增加。",
     "expectedReturn": "預期年報酬率",
     "withdrawalRate": "提款率",
     "withdrawalRateHint": "退休後每年從資產中提取的百分比。以 4%（經典法則）計算，FIRE 目標金額為年支出的 25 倍，歷史上足以支撐 30 年以上的退休生活。",
@@ -688,7 +692,7 @@
     "step1Title": "設定目標",
     "step1Desc": "輸入年支出以計算您的 FIRE 目標金額——即可讓您不再工作、持續維持生活方式的資產規模。",
     "step2Title": "調整假設條件",
-    "step2Desc": "年儲蓄已根據過去 12 個月的存款自動填入。請依您的情況調整預期報酬率與提款率。",
+    "step2Desc": "年儲蓄已根據過去 12 個月的淨存入自動填入。請依您的情況調整預期報酬率與提款率。",
     "step3Title": "解讀預測圖表",
     "step3Desc": "圖表同時顯示您的歷史淨資產（實線）與未來預測走勢（虛線），並標示資產達到 FIRE 目標的預計年份。",
     "fireRuleTitle": "理解 4% 提款率",
@@ -739,7 +743,7 @@
     "lensHintReal": "以今日的購買力顯示未來金額。"
   },
   "history": {
-    "title": "淨資產歷史",
+    "title": "歷史紀錄",
     "colDate": "日期",
     "colNetWorth": "淨資產",
     "colAssets": "總資產",
@@ -771,7 +775,7 @@
       "description": "最新快照與目前餘額相差 {amount}（{percent}）。請先檢查分類帳再進行修正。",
       "descriptionPrivate": "最新快照與目前餘額相差 {percent}。請先檢查分類帳再進行修正。"
     },
-    "convertedNote": "部分歷史紀錄原以其他基準貨幣記錄，已按目前匯率換算。",
+    "convertedNote": "部分歷史紀錄原以其他基礎貨幣記錄，已按目前匯率換算。",
     "snapshotLabel": {
       "addSnapshotAction": "為 {date} 加上標籤",
       "editSnapshotAction": "編輯 {date} 的標籤",
@@ -792,7 +796,7 @@
       "toastSaved": "快照詳細資料已儲存",
       "toastFailed": "儲存快照詳細資料失敗"
     },
-    "emptyTitle": "尚無歷史記錄",
+    "emptyTitle": "尚無歷史紀錄",
     "emptyDesc": "每日擷取一次淨值快照。第一份快照完成後，您的趨勢、活動月曆和完整分類帳就會顯示在此處。快照每日自動執行，您也可以立即從儀表板手動觸發。",
     "emptyHint": "系統每日擷取快照，隨著歷史累積，圖表會逐漸顯示。",
     "emptyCtaAddAccount": "新增第一個帳戶",
@@ -809,6 +813,9 @@
       "preview": {
         "chartTitle": "淨資產軌跡",
         "chartSubtitle": "每次快照都會成為曲線上的一個點。",
+        "range1M": "1個月",
+        "range3M": "3個月",
+        "range1Y": "1年",
         "tooltipTitle": "最新快照",
         "calendarTitle": "活動月曆",
         "tableTitle": "快照分類帳"
@@ -835,7 +842,8 @@
         "progressHintWithAccounts": "帳戶已連接。從儀表板建立第一筆快照。"
       }
     },
-    "activityYear": "{year} 年活動",
+    "activityLastYear": "過去 12 個月",
+    "activityRange": "{start} – {end}",
     "earlierWeeks": "查看較早的週次",
     "laterWeeks": "查看較晚的週次",
     "netWorth": "淨資產",
@@ -844,7 +852,7 @@
     "clearSnapshotSelection": "清除快照選取",
     "legendLoss": "下跌",
     "legendGain": "上漲",
-    "activityGridLabel": "{year} 年淨資產活動",
+    "activityGridLabel": "每日淨資產活動，{range}",
     "cellFuture": "尚無資料",
     "cellEmpty": "沒有快照",
     "cellWorth": "淨資產 {value}",
@@ -890,7 +898,7 @@
     "offline": "離線中，顯示上次資料",
     "freshnessTitle": "資料更新時間（台北）",
     "prices": "最近持倉同步",
-    "rates": "基準幣別匯率",
+    "rates": "基礎貨幣匯率",
     "lastRefresh": "最近同步（含自選股）",
     "updatedCount": "已更新 {count} 筆報價",
     "partial": "部分報價未更新",
@@ -924,7 +932,13 @@
     "seriesName": "淨資產",
     "pctToggleTitle": "切換百分比報酬視圖",
     "absToggleTitle": "顯示絕對數值",
-    "valueModeLabel": "數值顯示模式"
+    "valueModeLabel": "數值顯示模式",
+    "range1M": "1個月",
+    "range3M": "3個月",
+    "range6M": "6個月",
+    "rangeYTD": "今年",
+    "range1Y": "1年",
+    "rangeAll": "全部"
   },
   "allocationChart": {
     "title": "資產配置",
@@ -1101,6 +1115,8 @@
     "askLabel": " — 賣價 ${price}",
     "loadHint": "在上方輸入標的代號並點擊 <b>載入</b>（或按 Enter）以查看可用的到期日與履約價。",
     "numContracts": "合約數量",
+    "contractCount": "{count, number} 口",
+    "perShare": "/股",
     "placeholderContracts": "例如：1",
     "contractNote": "1 張合約 = 100 股",
     "invalidQuantity": "數量無效",
@@ -1111,6 +1127,9 @@
     "placeholderOcc": "例如：AAPL250117C00150000",
     "use": "使用",
     "invalidOccSymbol": "無效的選擇權代號",
+    "miniNotSupported": "不支援迷你選擇權（10 股合約）",
+    "expiryTooFar": "到期日在 5 年以後",
+    "expiryTooOld": "到期日已過 30 天以上",
     "next": "下一步",
     "adding": "新增中…",
     "addOption": "新增選擇權"
@@ -1155,6 +1174,7 @@
     "selectAccount": "選擇帳戶",
     "chooseAccount": "選擇一個帳戶",
     "sharesSummary": "{name} · {quantity} 股",
+    "contractsSummary": "{name} · {count, number} 口",
     "noAccountFound": "找不到 {category} 帳戶。將自動建立名為「{name}」的新帳戶。",
     "addedSymbol": "已新增 {symbol}",
     "addFailed": "新增持倉失敗",
@@ -1246,7 +1266,7 @@
     "notePlaceholderSalary": "備註（例如：薪資、租金...）",
     "labelOccurredOn": "發生日期",
     "recordCash": "記錄現金",
-    "recordCashTitle": "記錄存款或提款",
+    "recordCashTitle": "記錄存入或提領",
     "recordPayment": "記錄還款",
     "recordPaymentTitle": "記錄還款或借款",
     "recordCashSuccess": "現金交易已記錄",
@@ -1261,8 +1281,8 @@
     "groupPositions": "{count} 個部位",
     "dangerZone": "危險區域",
     "deleteAccountPermanently": "刪除此帳戶",
-    "overdraftWarning": "此次提款後餘額將變為 {balance}。再按一次即可仍然記錄。",
-    "overdraftConfirm": "仍要提款"
+    "overdraftWarning": "此次提領後餘額將變為 {balance}。再按一次即可仍然記錄。",
+    "overdraftConfirm": "仍要提領"
   },
   "dataManagement": {
     "title": "備份與還原",
@@ -1277,6 +1297,7 @@
     "importing": "匯入中...",
     "importSuccess": "資料匯入成功",
     "importFailed": "匯入資料失敗",
+    "importTooLarge": "備份檔太大。上限為 16 MB（壓縮後 4 MB）。",
     "exportFailed": "匯出資料失敗",
     "confirmImport": "您確定要匯入資料嗎？這將替換您目前所有的帳戶和交易資料。此操作無法復原。",
     "confirmImportTitle": "替換目前資料？",
@@ -1361,7 +1382,7 @@
     "feature": {
       "currency": {
         "title": "多幣別",
-        "body": "保留原始餘額，依基準幣別查看。"
+        "body": "保留原始餘額，依基礎貨幣查看。"
       },
       "accounts": {
         "title": "所有帳戶，一個畫面",
@@ -1372,12 +1393,12 @@
         "body": "從支援的市場資料來源更新股票、ETF、加密貨幣、選擇權與匯率。"
       },
       "watchlist": {
-        "title": "追蹤清單",
+        "title": "自選股",
         "body": "集中追蹤代號與即將公布的財報。"
       },
       "history": {
         "title": "每日歷史",
-        "body": "換基準幣別，過去快照仍正確。"
+        "body": "換基礎貨幣，過去快照仍正確。"
       },
       "goals": {
         "title": "目標與預測",
@@ -1389,7 +1410,7 @@
       },
       "analysis": {
         "title": "投資組合分析",
-        "body": "查看配置、集中度、幣別、回撤與成本基礎。"
+        "body": "查看配置、集中度、幣別、回撤與成本基準。"
       },
       "devices": {
         "title": "桌面與行動裝置",
@@ -1432,7 +1453,7 @@
         "caption": "行動版儀表板"
       },
       "mobileWatchlist": {
-        "caption": "行動版觀察清單"
+        "caption": "行動版自選股"
       },
       "mobileGoals": {
         "caption": "行動版目標規劃"
@@ -1488,7 +1509,7 @@
   },
   "login": {
     "title": "astt",
-    "subtitle": "安全地訪問您的財務投資組合",
+    "subtitle": "安全地存取您的投資組合",
     "googleButton": "使用 Google 帳號繼續",
     "selfHostPasswordPlaceholder": "自行部署密碼",
     "selfHostButton": "登入",
@@ -1569,12 +1590,12 @@
     "section2Title": "我們不收集的資料",
     "section2Body": "我們絕不存取您真實的銀行或券商帳戶。我們不收集您的密碼、瀏覽歷史、位置或聯絡人資訊。",
     "section3Title": "第三方服務",
-    "section3Body": "我們僅使用您輸入的股票代號，從 Yahoo Finance 和 CoinGecko 獲取公開市場價格。不會將任何個人資訊傳送至這些服務。",
+    "section3Body": "我們僅使用您輸入的股票代號，從 Yahoo Finance 和 CoinGecko 取得公開市場價格。不會將任何個人資訊傳送至這些服務。",
     "section4Title": "資料共享",
     "section4Body": "您的資料絕不會以任何方式出售、出租或與第三方共享。",
     "section5Title": "您的控制權",
     "section5Body": "您可以隨時在設定頁面匯出所有資料或刪除帳號。",
-    "section6Title": "身份驗證",
+    "section6Title": "身分驗證",
     "section6Body": "登入方式由部署擁有者設定。Google OAuth 不會將您的 Google 密碼提供給本應用程式；自行部署密碼只保留在部署環境中，不會儲存在應用程式資料庫。",
     "section7Title": "分析與遙測",
     "section7Body": "我們使用 Vercel Analytics 和 Speed Insights 了解基本使用情況與頁面效能。這些工具不包含您手動輸入的帳戶名稱、持倉、餘額或交易備註。",
@@ -1594,8 +1615,8 @@
     "section2Body": "astt「依原樣」提供，僅供個人財務追蹤使用。您同意僅出於合法目的使用本服務，並且不會侵犯他人權利、限制或禁止他人使用和享受本服務。",
     "section3Title": "使用者帳戶",
     "section3Body": "您有責任維護您帳戶的機密性，並對您帳戶下發生的所有活動負責。我們保留全權決定拒絕服務、終止帳戶或移除/編輯內容的權利。",
-    "section4Title": "財務數據",
-    "section4Body": "astt 提供的資訊僅供參考，不構成財務建議。我們不保證所提供任何市場數據的準確性、完整性或實用性。",
+    "section4Title": "財務資料",
+    "section4Body": "astt 提供的資訊僅供參考，不構成財務建議。我們不保證所提供任何市場資料的準確性、完整性或實用性。",
     "section5Title": "責任限制",
     "section5Body": "對於因您使用本服務或依賴所提供的資訊而導致的任何直接、間接、附帶、特殊、後果性或懲罰性損害，astt 概不負責。",
     "section6Title": "條款變更",
@@ -1612,14 +1633,14 @@
     "trackedCount": "{count, plural, =0 {尚未追蹤股票} =1 {1 檔追蹤股票} other {# 檔追蹤股票}}",
     "emptyTitle": "尚未追蹤股票",
     "emptyBody": "新增股票並記錄價格、日期與備註，即可與最新市場價格比較。",
-    "emptyHint": "新增股票以將您的買入價格與即時市場價格進行對比。",
+    "emptyHint": "新增股票，比較買入價格與即時市場價格。",
     "onboarding": {
       "eyebrow": "追蹤一檔股票",
-      "title": "用自己的參考價格建立自選清單。",
+      "title": "用自己的參考價格建立自選股清單。",
       "description": "新增股票代號，記錄您在意的價格與日期，接著與更新後的市場資料比較。",
       "primaryAction": "新增股票",
       "preview": {
-        "watchlistTitle": "自選清單預覽",
+        "watchlistTitle": "自選股預覽",
         "watchlistSubtitle": "每一列都會比較您的記錄價格與最新報價。",
         "manual": "手動記錄",
         "colSymbol": "代號",
@@ -1643,13 +1664,13 @@
       },
       "aside": {
         "title": "獨立於帳戶之外",
-        "description": "自選清單可以先追蹤想法，之後再把它們加入帳戶持倉。",
+        "description": "自選股可以先追蹤想法，之後再把它們加入帳戶持倉。",
         "progressLabel": "下一步",
-        "progressHint": "一檔股票即可建立第一列自選資料。"
+        "progressHint": "一檔股票即可建立第一筆自選股。"
       }
     },
-    "searchLabel": "搜尋股票",
-    "searchPlaceholder": "例如 Apple、台積電、NVDA...",
+    "searchLabel": "搜尋股票或 ETF",
+    "searchPlaceholder": "例如 Apple、台積電、0050...",
     "selectedStock": "已選股票",
     "symbol": "股票代號",
     "recordPrice": "記錄價格",
@@ -1671,9 +1692,9 @@
     "updated": "更新於 {date}",
     "prefillFailed": "無法取得最新價格。請手動輸入記錄價格。",
     "selectStockFirst": "請先選擇股票。",
-    "stockOnly": "僅可追蹤股票代號。",
+    "stockOnly": "只能追蹤股票與 ETF。",
     "tracked": "已追蹤",
-    "alreadyTracked": "此股票已在追蹤清單中。",
+    "alreadyTracked": "此股票已在自選股中。",
     "addSuccess": "已新增 {symbol}",
     "addFailed": "新增股票失敗",
     "updateSuccess": "已更新 {symbol}",
@@ -1695,13 +1716,13 @@
     "dashboardEmptyTitle": "尚未建立自選股",
     "dashboardEmptyBody": "先把投資想法獨立追蹤，之後再加入帳戶持倉。",
     "dashboardPreviewCount": "顯示 {count} 檔中的 {shown} 檔自選股",
-    "alreadyFresh": "追蹤清單價格已是最新",
+    "alreadyFresh": "自選股價格已是最新",
     "refreshCooldown": "請稍候 {seconds} 秒後再重新整理",
     "manageOrder": "管理排序",
-    "manageOrderHint": "拖曳以重新排序追蹤清單。新增的股票會加到最下方。",
+    "manageOrderHint": "拖曳以重新排序自選股。新增的股票會加到最下方。",
     "dragHandleLabel": "拖曳以重新排序",
-    "reorderSaved": "已儲存追蹤清單排序",
-    "reorderSaveFailed": "儲存追蹤清單排序失敗",
+    "reorderSaved": "已儲存自選股排序",
+    "reorderSaveFailed": "儲存自選股排序失敗",
     "events": {
       "title": "近期事件",
       "period": "未來 30 天",
@@ -1713,7 +1734,7 @@
       "beforeOpen": "盤前",
       "afterClose": "盤後",
       "estimate": "估計",
-      "retry": "再試一次"
+      "retry": "重試"
     },
     "partialRefresh": "部分報價未更新"
   },
@@ -1731,8 +1752,8 @@
     "colNote": "備註",
     "typeBuy": "買入",
     "typeSell": "賣出",
-    "typeDeposit": "存款",
-    "typeWithdrawal": "提款",
+    "typeDeposit": "存入",
+    "typeWithdrawal": "提領",
     "typeDepositLiability": "借款",
     "typeWithdrawalLiability": "還款",
     "typeEdit": "調整",
@@ -1773,6 +1794,7 @@
     "sectionLabel": "現金",
     "add": "新增",
     "empty": "尚無週期性交易。",
+    "loadFailed": "無法載入週期性交易。",
     "addTitle": "新增週期性交易",
     "editTitle": "編輯週期性交易",
     "labelType": "類型",
@@ -1781,8 +1803,8 @@
     "labelStartDate": "開始日期",
     "labelEndDate": "結束日期（選填）",
     "labelNote": "備註",
-    "typeDeposit": "存款",
-    "typeWithdrawal": "提款",
+    "typeDeposit": "存入",
+    "typeWithdrawal": "提領",
     "typeDepositLiability": "借款",
     "typeWithdrawalLiability": "還款",
     "freqWEEKLY": "每週",
@@ -1810,6 +1832,7 @@
     "sectionLabel": "投資",
     "add": "新增",
     "empty": "尚無定期投資。",
+    "loadFailed": "無法載入定期投資。",
     "addTitle": "新增定期投資",
     "editTitle": "編輯定期投資",
     "labelSymbol": "股票 / 代號",

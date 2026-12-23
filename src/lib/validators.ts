@@ -63,6 +63,9 @@ export const updateAccountSchema = createAccountSchema
     type: z.never("Account type cannot be changed after account creation"),
     isActive: z.boolean(),
     isPinned: z.boolean(),
+    // Without the create default: zod fills it in for a missing key even behind
+    // .partial(), so renaming or archiving an account set its balance to 0.
+    cashBalance: crudDecimalNumber,
     note: z.string().max(500).optional().nullable(),
     // Calendar day (YYYY-MM-DD) stamped onto the EDIT cash transaction a
     // manual balance change creates — lets the inline balance editor backdate
@@ -359,7 +362,10 @@ export const createGoalSchema = z.object({
   scopeRefId: z.string().min(1).optional().nullable(),
 });
 
-export const updateGoalSchema = createGoalSchema.partial();
+// No default currency here either (see updateAccountSchema).
+export const updateGoalSchema = createGoalSchema
+  .extend({ targetCurrency: supportedCurrencySchema })
+  .partial();
 
 export const reorderGoalsSchema = z.object({
   orderedIds: z.array(z.string().min(1)),
@@ -383,8 +389,9 @@ export const createStockWatchItemSchema = z.object(stockWatchItemFields);
 
 export const updateStockWatchItemSchema = z.object({
   name: stockWatchItemFields.name.optional(),
-  exchange: stockWatchItemFields.exchange.optional(),
-  currency: stockWatchItemFields.currency.optional(),
+  // unwrap() drops the create default (see updateAccountSchema).
+  exchange: stockWatchItemFields.exchange.unwrap().optional(),
+  currency: stockWatchItemFields.currency.unwrap().optional(),
   recordPrice: stockWatchItemFields.recordPrice.optional(),
   recordDate: stockWatchItemFields.recordDate.optional(),
   note: stockWatchItemFields.note,

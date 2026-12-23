@@ -200,3 +200,48 @@ test("a debt cannot be typed as a negative balance", async ({ page }, testInfo) 
     await page.request.delete(`/api/accounts/${id}`);
   }
 });
+
+test("an amount equal to the one on the page is still saved", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== "chromium", "Same component on phones");
+  const id = await createAccount(page.request, { cashBalance: 1000 });
+  try {
+    await page.goto(`/accounts/${id}`);
+    await edit(page, "$1,000").click();
+    // Changed in another tab: this page still shows the old balance.
+    await page.request.patch(`/api/accounts/${id}`, { data: { cashBalance: 1500 } });
+    await page.getByLabel("New balance").fill("1000");
+    await page.keyboard.press("Enter");
+    await expect(page.getByLabel("New balance")).toHaveCount(0);
+    const { data } = await (await page.request.get(`/api/accounts/${id}`)).json();
+    expect(Number(data.cashBalance)).toBe(1000);
+  } finally {
+    await page.request.delete(`/api/accounts/${id}`);
+  }
+});
+
+test("a note without a new balance is not dropped silently", async ({ page }) => {
+  const id = await createAccount(page.request, { cashBalance: 1000 });
+  const patches = countPatches(page, id);
+  try {
+    await page.goto(`/accounts/${id}`);
+    await edit(page, "$1,000").click();
+    const amount = page.getByLabel("New balance");
+    await page.getByPlaceholder(/salary/i).fill("July salary");
+    await page.keyboard.press("Enter");
+    await expect(page.getByText("Enter a new balance to save the note and date.")).toBeVisible();
+    await expect(amount).toBeFocused();
+    await expect(page.getByPlaceholder(/salary/i)).toHaveValue("July salary");
+    expect(patches).toEqual([]);
+
+    // The same for an amount that changes nothing.
+    await amount.fill("1000");
+    await page.keyboard.press("Enter");
+    await expect(page.getByText("Enter a new balance to save the note and date.")).toBeVisible();
+    await amount.fill("1200");
+    await page.keyboard.press("Enter");
+    await expect(edit(page, "$1,200")).toBeVisible();
+    expect(patches.at(-1)).toMatchObject({ cashBalance: 1200, note: "July salary" });
+  } finally {
+    await page.request.delete(`/api/accounts/${id}`);
+  }
+});

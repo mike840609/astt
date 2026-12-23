@@ -1216,6 +1216,7 @@
     "deleteFailed": "删除失败",
     "holdingDeleteFailed": "删除持仓失败",
     "invalidAmount": "请输入有效金额",
+    "noteNeedsBalance": "请输入新余额，才能保存备注和日期。",
     "notePlaceholderDeposit": "备注（例如：存款、薪资...）",
     "notePlaceholderPayment": "备注（例如：缴款、刷卡...）",
     "notePlaceholderSalary": "备注（例如：薪资、租金...）",

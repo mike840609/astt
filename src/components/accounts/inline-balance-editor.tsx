@@ -121,22 +121,27 @@ export function InlineBalanceEditor({
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (saving) return;
-    if (!touched || balance === "") {
+    const noAmount = !touched || balance === "";
+    const parsed = parseAmountInput(balance);
+    // The note and date belong to a balance change; without one nothing stores them.
+    if ((note.trim() || occurredOn !== localToday()) && (noAmount || parsed === currentBalance)) {
+      setError(t("accountDetail.noteNeedsBalance"));
+      inputRef.current?.focus();
+      return;
+    }
+    if (noAmount) {
       close();
       return;
     }
 
-    const parsed = parseAmountInput(balance);
     if (isNaN(parsed)) {
       setError(t("accountDetail.invalidAmount"));
       inputRef.current?.focus();
       return;
     }
-    if (parsed === currentBalance) {
-      close();
-      return;
-    }
 
+    // Also when it equals the balance on the page, which can be out of date. The
+    // server ignores an amount that changes nothing.
     setSaving(true);
     try {
       await onSave(parsed, note || undefined, occurredOn || undefined);

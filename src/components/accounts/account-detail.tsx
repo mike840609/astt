@@ -289,6 +289,9 @@ export function AccountDetail({
       accountId: account.id,
       notSaved: t("common.notSavedDeleteFailed"),
       onUndo: restore,
+      // Keep holdingId in optimisticHiddenIds until router.refresh() delivers
+      // fresh props — removing it early can cause a flash from stale data.
+      onDeleted: refreshAccount,
       onCommit: async () => {
         try {
           const res = await fetch(`/api/accounts/${account.id}/holdings`, {
@@ -299,9 +302,6 @@ export function AccountDetail({
           });
           // 404: it is already gone, for example deleted in another tab.
           if (res.status !== 404) await assertOk(res, t("common.sessionExpired"));
-          // Keep holdingId in optimisticHiddenIds until router.refresh() delivers
-          // fresh props — removing it early can cause a flash from stale data.
-          refreshAccount();
           return true;
         } catch (error) {
           toast.error(errorText(error, t("accountDetail.holdingDeleteFailed")));

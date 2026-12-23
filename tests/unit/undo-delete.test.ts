@@ -18,19 +18,21 @@ vi.mock("sonner", () => ({
   ),
 }));
 
-import { commitPendingDeletes, showUndoDeleteToast } from "@/lib/undo-delete";
+import { commitPendingDeletes, showUndoDeleteToast, signOutAfterDeletes } from "@/lib/undo-delete";
 
 function show({ accountId = "a", onCommit = vi.fn(async () => true) } = {}) {
   const onUndo = vi.fn();
+  const onDeleted = vi.fn();
   showUndoDeleteToast({
     message: "Removed",
     undoLabel: "Undo",
     accountId,
     notSaved: "Not saved",
     onCommit,
+    onDeleted,
     onUndo,
   });
-  return { onCommit, onUndo, toast: h.options as ToastOptions };
+  return { onCommit, onDeleted, onUndo, toast: h.options as ToastOptions };
 }
 const leavePage = () => window.dispatchEvent(new Event("pagehide"));
 
@@ -121,5 +123,33 @@ describe("commitPendingDeletes", () => {
     // Without an account: every one of them, before signing out.
     await commitPendingDeletes();
     expect(other.onCommit).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("signOutAfterDeletes", () => {
+  beforeEach(() => vi.stubGlobal("window", new EventTarget()));
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("deletes first and does not refresh, which would renew the session", async () => {
+    const waiting = show();
+    const sent = show({ accountId: "b" });
+    sent.toast.onAutoClose();
+    const signOut = vi.fn(async () => {});
+    await signOutAfterDeletes(signOut);
+    expect(waiting.onCommit).toHaveBeenCalledTimes(1);
+    expect(signOut).toHaveBeenCalledTimes(1);
+    expect(waiting.onDeleted).not.toHaveBeenCalled();
+    expect(sent.onDeleted).not.toHaveBeenCalled();
+    // Otherwise the page is refreshed.
+    const usual = show();
+    await commitPendingDeletes("a");
+    expect(usual.onDeleted).toHaveBeenCalledTimes(1);
+  });
+
+  it("stays signed in when a delete failed, so that its message can be read", async () => {
+    show({ onCommit: vi.fn(async () => false) });
+    const signOut = vi.fn(async () => {});
+    await signOutAfterDeletes(signOut);
+    expect(signOut).not.toHaveBeenCalled();
   });
 });

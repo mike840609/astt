@@ -442,6 +442,12 @@ export function TransactionHistory({
       accountId,
       notSaved: tCommon("notSavedDeleteFailed"),
       onUndo: restore,
+      onDeleted: () => {
+        void loadMore();
+        startTransition(() => {
+          router.refresh();
+        });
+      },
       onCommit: async () => {
         try {
           const res = await fetch(`/api/accounts/${accountId}/transactions/${tx.id}`, {
@@ -450,10 +456,6 @@ export function TransactionHistory({
           });
           // 404: it is already gone, for example with its holding.
           if (res.status !== 404) await assertOk(res, tCommon("sessionExpired"));
-          void loadMore();
-          startTransition(() => {
-            router.refresh();
-          });
           return true;
         } catch (error) {
           toast.error(errorText(error, t("deleteFailed")));

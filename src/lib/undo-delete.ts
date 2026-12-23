@@ -6,6 +6,8 @@ interface PendingDelete {
   notSaved: string;
   /** Sends the delete now, or waits for one already sent. True once it is deleted. */
   commit: () => Promise<boolean>;
+  /** Do not refresh the page after the delete. */
+  skipRefresh: () => void;
 }
 
 /** Deletes that wait for their toast to close, or for the server. Oldest first. */
@@ -30,6 +32,9 @@ export async function commitPendingDeletes(accountId?: string): Promise<void> {
  * Stays signed in when one failed, or its message would be gone with the page.
  */
 export async function signOutAfterDeletes(signOut: () => Promise<unknown>): Promise<void> {
+  // A refresh still running during the sign-out would answer with a renewed session
+  // cookie, and so sign the user in again.
+  for (const pending of pendingDeletes) pending.skipRefresh();
   try {
     await commitPendingDeletes();
   } catch {
@@ -52,6 +57,7 @@ export function showUndoDeleteToast({
   accountId,
   notSaved,
   onCommit,
+  onDeleted,
   onUndo,
   duration = 5000,
 }: {
@@ -65,6 +71,8 @@ export function showUndoDeleteToast({
    * `keepalive` request, or the browser cancels it when the page goes away.
    */
   onCommit: () => Promise<boolean>;
+  /** Refreshes what the page shows. Not called when the user is signing out. */
+  onDeleted: () => void;
   onUndo: () => void;
   duration?: number;
 }): void {
@@ -75,11 +83,17 @@ export function showUndoDeleteToast({
     result = run().finally(() => pendingDeletes.delete(pending));
     return result;
   };
-  const commit = () => void settle(onCommit);
+  let refresh = true;
+  const run = async () => {
+    const deleted = await onCommit();
+    if (deleted && refresh) onDeleted();
+    return deleted;
+  };
+  const commit = () => void settle(run);
   // A delete that no longer waits for the toast must not still offer Undo, also
   // not on a page restored from the back/forward cache.
   const commitNow = () => {
-    const deleted = settle(onCommit);
+    const deleted = settle(run);
     toast.dismiss(id);
     return deleted;
   };
@@ -87,7 +101,14 @@ export function showUndoDeleteToast({
   // toast outlives an in-app navigation. pagehide and not beforeunload, which
   // can fire without the page leaving and is skipped by mobile browsers.
   const leave = () => void commitNow();
-  const pending: PendingDelete = { accountId, notSaved, commit: commitNow };
+  const pending: PendingDelete = {
+    accountId,
+    notSaved,
+    commit: commitNow,
+    skipRefresh: () => {
+      refresh = false;
+    },
+  };
 
   const id = toast(message, {
     duration,

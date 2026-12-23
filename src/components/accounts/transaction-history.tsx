@@ -128,7 +128,7 @@ function SwipeableTxRow({
             type: typeLabel,
             time: when,
           })}
-          className="inline-flex items-center justify-center rounded-md h-9 w-9 sm:h-7 sm:w-7 text-muted-foreground hover:bg-accent hover:text-accent-foreground shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+          className="inline-flex items-center justify-center rounded-md h-9 w-9 sm:h-7 sm:w-7 pointer-coarse:-mr-1.5 pointer-coarse:h-11 pointer-coarse:w-11 text-muted-foreground hover:bg-accent hover:text-accent-foreground shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
         >
           <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
         </DropdownMenuTrigger>

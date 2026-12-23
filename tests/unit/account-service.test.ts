@@ -14,7 +14,7 @@ vi.mock("next/cache", () => ({
 }));
 
 const h = vi.hoisted(() => ({
-  prices: [] as { symbol: string; price: number; currency?: string }[],
+  prices: [] as { symbol: string; price: number; currency?: string; previousClose?: number }[],
 }));
 
 vi.mock("@/lib/prisma", () => ({
@@ -50,7 +50,12 @@ describe("getAccountPriceMap", () => {
     // An unfiltered findMany — the shape of the bug — has no `where` at all.
     expect(args.where?.symbol?.in).toBeDefined();
     expect(args.where?.symbol?.in).toEqual(["2330.TW", "AAPL"]);
-    expect(args.select).toEqual({ symbol: true, price: true, currency: true });
+    expect(args.select).toEqual({
+      symbol: true,
+      price: true,
+      currency: true,
+      previousClose: true,
+    });
   });
 
   it("dedupes and sorts symbols so the cache key is stable across orderings", async () => {
@@ -66,13 +71,13 @@ describe("getAccountPriceMap", () => {
 
   it("returns symbol -> quote records, coercing the Decimal column", async () => {
     h.prices = [
-      { symbol: "AAPL", price: 200.5, currency: "USD" },
+      { symbol: "AAPL", price: 200.5, currency: "USD", previousClose: 198 },
       { symbol: "MSFT", price: 410, currency: "USD" },
     ];
 
     await expect(getAccountPriceMap(["AAPL", "MSFT"])).resolves.toEqual({
-      AAPL: { price: 200.5, currency: "USD" },
-      MSFT: { price: 410, currency: "USD" },
+      AAPL: { price: 200.5, currency: "USD", previousClose: 198 },
+      MSFT: { price: 410, currency: "USD", previousClose: null },
     });
   });
 
@@ -80,7 +85,7 @@ describe("getAccountPriceMap", () => {
     h.prices = [{ symbol: "BTC-EUR", price: 50_000, currency: "EUR" }];
 
     await expect(getAccountPriceMap(["BTC-EUR"])).resolves.toEqual({
-      "BTC-EUR": { price: 50_000, currency: "EUR" },
+      "BTC-EUR": { price: 50_000, currency: "EUR", previousClose: null },
     });
   });
 
@@ -89,7 +94,7 @@ describe("getAccountPriceMap", () => {
 
     const map = await getAccountPriceMap(["AAPL", "NOPRICE"]);
 
-    expect(map).toEqual({ AAPL: { price: 200, currency: "USD" } });
+    expect(map).toEqual({ AAPL: { price: 200, currency: "USD", previousClose: null } });
     expect("NOPRICE" in map).toBe(false);
   });
 

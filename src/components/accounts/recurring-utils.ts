@@ -8,26 +8,35 @@ export function formatRunDate(dateOnly: string): string {
   return d.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
 }
 
-/** True while an active rule's next run date has arrived but it has not posted yet. */
-export function hasDueRule(
-  rules: { isActive: boolean; nextRunDate: string }[],
+/** The runs that have arrived but not posted yet; a posted run changes the list. */
+export function dueRules(
+  rules: { id: string; isActive: boolean; nextRunDate: string }[],
   now: Date = new Date(),
-): boolean {
+): string[] {
   const today = taiwanCalendarDay(now).toISOString().slice(0, 10);
-  return rules.some((rule) => rule.isActive && rule.nextRunDate <= today);
+  return rules
+    .filter((rule) => rule.isActive && rule.nextRunDate <= today)
+    .map((rule) => `${rule.id} ${rule.nextRunDate}`);
 }
 
 /**
- * Polls until no rule is due any more. Resolves false when one still is after the
- * last delay: a buy without a usable price stays due until the nightly job.
+ * Checks the due runs after each delay and calls `onPosted` when one of them is
+ * gone. Stops when nothing is due, and in any case after the last delay: a buy
+ * without a usable price stays due until the nightly job. `next` resolves null
+ * when the check failed.
  */
-export async function waitUntilPosted(
-  isDue: () => Promise<boolean>,
-  delaysMs: number[] = [1000, 2000, 4000],
-): Promise<boolean> {
+export async function watchDueRules(
+  due: string[],
+  next: () => Promise<string[] | null>,
+  onPosted: () => void,
+  delaysMs: number[] = [1000, 2000, 4000, 8000, 15000],
+): Promise<void> {
   for (const delay of delaysMs) {
+    if (due.length === 0) return;
     await new Promise((resolve) => setTimeout(resolve, delay));
-    if (!(await isDue())) return true;
+    const now = await next();
+    if (!now) continue;
+    if (due.some((run) => !now.includes(run))) onPosted();
+    due = now;
   }
-  return false;
 }

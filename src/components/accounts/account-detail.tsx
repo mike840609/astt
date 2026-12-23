@@ -38,7 +38,7 @@ const TransactionHistory = dynamic(
 );
 import { AccountStatCards } from "./account-stat-cards";
 import { RecurringSection } from "./recurring-section";
-import { hasDueRule, waitUntilPosted } from "./recurring-utils";
+import { dueRules, watchDueRules } from "./recurring-utils";
 import { HoldingGroupHeader, HoldingRow } from "./holding-row";
 import type { HoldingWithPrice } from "./holding-row";
 import { HoldingsTable, type HoldingSortField } from "./holdings-table";
@@ -319,28 +319,32 @@ export function AccountDetail({
     });
   }
 
-  async function hasDueRecurringRule(): Promise<boolean> {
-    const lists = await Promise.all(
-      ["recurring-cash-transactions", "recurring-investments"].map(async (path) => {
-        const res = await fetch(`/api/accounts/${account.id}/${path}`);
-        if (!res.ok) throw new Error(`${path} ${res.status}`);
-        const { data } = (await res.json()) as {
-          data: { rules: { isActive: boolean; nextRunDate: string }[] };
-        };
-        return data.rules;
-      }),
-    );
-    return hasDueRule(lists.flat());
+  /** Null when the rules could not be read. */
+  async function loadDueRules(): Promise<string[] | null> {
+    try {
+      const lists = await Promise.all(
+        ["recurring-cash-transactions", "recurring-investments"].map(async (path) => {
+          const res = await fetch(`/api/accounts/${account.id}/${path}`);
+          if (!res.ok) throw new Error(`${path} ${res.status}`);
+          const { data } = (await res.json()) as {
+            data: { rules: { id: string; isActive: boolean; nextRunDate: string }[] };
+          };
+          return data.rules;
+        }),
+      );
+      return dueRules(lists.flat());
+    } catch {
+      return null;
+    }
   }
 
   // The API posts a due rule only after it has answered (a new symbol first needs a
   // price), so one refresh can still read the old balance. Check before
   // refreshing, and refresh again once a late post has landed. Demo rules never post.
   async function handleRecurringChange() {
-    const due = !isDemo && (await hasDueRecurringRule().catch(() => false));
+    const due = isDemo ? [] : await loadDueRules();
     refreshAccount();
-    if (!due) return;
-    if (await waitUntilPosted(() => hasDueRecurringRule().catch(() => true))) refreshAccount();
+    if (due) await watchDueRules(due, loadDueRules, refreshAccount);
   }
 
   return (

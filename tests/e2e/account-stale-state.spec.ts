@@ -129,3 +129,40 @@ test("a rule that posts late still updates the balance", async ({ page }) => {
     await page.request.delete(`/api/accounts/${id}`);
   }
 });
+
+test("a late post shows although another rule of the account cannot post", async ({ page }) => {
+  test.skip(!process.env.DATABASE_URL, "Needs the database to delay the posting");
+  const id = await createBrokerage(page.request, 99_500);
+  const db = new pg.Client({ connectionString: process.env.DATABASE_URL });
+  await db.connect();
+  try {
+    // Without a price this rule stays due until the nightly job.
+    const stuck = await page.request.post(`/api/accounts/${id}/recurring-investments`, {
+      data: {
+        symbol: "E2ENOPRICE",
+        name: "No price",
+        assetType: "STOCK",
+        holdingCurrency: "USD",
+        amount: 10,
+        frequency: "MONTHLY",
+        startDate: new Date().toISOString().slice(0, 10),
+      },
+    });
+    expect(stuck.ok()).toBeTruthy();
+    await page.goto(`/accounts/${id}`);
+    // Holds the balance update back; the rule itself can still be created.
+    await db.query("BEGIN");
+    await db.query('SELECT 1 FROM "Account" WHERE id = $1 FOR NO KEY UPDATE', [id]);
+    await addDepositRule(page);
+    await page.waitForTimeout(1_500);
+    await db.query("ROLLBACK");
+
+    const main = page.getByRole("main");
+    await expect(main.getByRole("button", { name: "Cash Balance $114,500. Edit" })).toBeVisible({
+      timeout: 10_000,
+    });
+  } finally {
+    await db.end();
+    await page.request.delete(`/api/accounts/${id}`);
+  }
+});

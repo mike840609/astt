@@ -28,7 +28,9 @@ test("the activity calendar ends today and older months stay reachable", async (
     const oldest = fixture.snapshotDates[0];
     const latest = fixture.snapshotDates.at(-1)!;
 
-    await expect(page.getByText("Last 12 months", { exact: true })).toBeVisible();
+    await expect(
+      page.getByText("Last 12 months", { exact: true }).filter({ visible: true }),
+    ).toBeVisible();
     await expect(day(latest)).toBeInViewport();
     await expect(day(oldest)).toHaveCount(0);
     await expect(later).toBeDisabled();
@@ -58,7 +60,9 @@ test("the activity calendar ends today and older months stay reachable", async (
       if (await later.isEnabled()) await later.click();
       await expect(later).toBeDisabled({ timeout: 300 });
     }).toPass({ timeout: 20_000 });
-    await expect(page.getByText("Last 12 months", { exact: true })).toBeVisible();
+    await expect(
+      page.getByText("Last 12 months", { exact: true }).filter({ visible: true }),
+    ).toBeVisible();
     await expect(day(latest)).toBeInViewport();
 
     // Turning the phone or folding the sidebar must not jump back a year.

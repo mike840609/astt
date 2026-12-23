@@ -192,7 +192,7 @@ test("a debt cannot be typed as a negative balance", async ({ page }, testInfo) 
   });
   try {
     await page.goto(`/accounts/${id}`);
-    await page.getByRole("button", { name: /Cash Balance \$500\. Edit/ }).click();
+    await page.getByRole("button", { name: /Amount owed \$500\. Edit/ }).click();
     await expect(page.getByRole("button", { name: "Negative amount" })).toHaveCount(0);
     await page.keyboard.type("-7");
     await expect(page.getByLabel("New balance")).toHaveValue("7");

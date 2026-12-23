@@ -1,4 +1,5 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { openRowMenu } from "./row-menu";
 
 let accountId: string;
 
@@ -25,17 +26,8 @@ async function account(request: APIRequestContext) {
     ]),
   };
 }
-/** A click before the page is interactive does nothing, so click until the menu is open. */
-async function openRowMenu(page: Page, name: string | RegExp) {
-  const menu = page.getByRole("menu");
-  await expect(async () => {
-    if (!(await menu.isVisible())) {
-      await page.getByRole("button", { name }).filter({ visible: true }).click({ timeout: 2_000 });
-    }
-    await expect(menu).toBeVisible({ timeout: 2_000 });
-  }).toPass({ timeout: 15_000 });
-}
-const openMenu = (page: Page, symbol: string) => openRowMenu(page, `Holding actions for ${symbol}`);
+const openMenu = (page: Page, symbol: string) =>
+  openRowMenu(page.getByRole("button", { name: `Holding actions for ${symbol}` }));
 
 test.beforeEach(async ({ request }) => {
   accountId = await createAccount(request);
@@ -122,7 +114,9 @@ test("a quantity change can be marked as a split", async ({ page, request }) => 
   expect(await account(request)).toEqual({ cash: 1000, holdings: [["E2ET", 12]] });
 
   // No cash moved, but as a buy the split would claim that the shares were free.
-  await openRowMenu(page, /^Transaction actions for E2ET, Adjustment/);
+  await openRowMenu(
+    page.getByRole("button", { name: /^Transaction actions for E2ET, Adjustment/ }),
+  );
   await page.getByRole("menuitem", { name: "Edit" }).click();
   const row = page.getByRole("dialog", { name: "Edit Transaction" });
   await expect(row.getByLabel("Type")).toBeDisabled();
@@ -150,7 +144,9 @@ test("the price of a purchase and a sale paid with cash can be corrected", async
     ["Buy", "110", 640],
     ["Sell", "160", 660],
   ] as const) {
-    await openRowMenu(page, new RegExp(`^Transaction actions for E2ET, ${type}`));
+    await openRowMenu(
+      page.getByRole("button", { name: new RegExp(`^Transaction actions for E2ET, ${type}`) }),
+    );
     await page.getByRole("menuitem", { name: "Edit" }).click();
     const dialog = page.getByRole("dialog", { name: "Edit Transaction" });
     await dialog.getByLabel("Unit price").fill(price);

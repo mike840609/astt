@@ -1,4 +1,5 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { openRowMenu } from "./row-menu";
 
 async function createBrokerage(request: APIRequestContext, cashBalance: number) {
   const res = await request.post("/api/accounts", {
@@ -39,7 +40,7 @@ const history = (page: Page) =>
     .filter({ has: page.getByText("Transaction History", { exact: true }) });
 
 async function openEdit(page: Page, name: RegExp) {
-  await history(page).getByRole("button", { name }).first().click();
+  await openRowMenu(history(page).getByRole("button", { name }).first());
   await page.getByRole("menuitem", { name: "Edit", exact: true }).click();
   return page.getByRole("dialog", { name: "Edit Transaction" });
 }

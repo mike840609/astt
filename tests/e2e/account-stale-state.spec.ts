@@ -1,6 +1,7 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { loadEnvConfig } from "@next/env";
 import pg from "pg";
+import { openRowMenu } from "./row-menu";
 
 loadEnvConfig(process.cwd());
 
@@ -32,7 +33,7 @@ const holdings = async (request: APIRequestContext, accountId: string) =>
 async function deleteHolding(page: Page) {
   const row = page.getByRole("row").filter({ hasText: "Delete me" });
   await row.hover();
-  await row.getByRole("button", { name: "Holding actions for E2EDEL" }).click();
+  await openRowMenu(row.getByRole("button", { name: "Holding actions for E2EDEL" }));
   await page.getByRole("menuitem", { name: "Delete" }).click();
   await expect(row).toHaveCount(0);
   return row;

@@ -8,6 +8,7 @@ import {
   type Route,
 } from "@playwright/test";
 import pg from "pg";
+import { openRowMenu } from "./row-menu";
 
 loadEnvConfig(process.cwd());
 
@@ -51,7 +52,7 @@ async function addHolding(request: APIRequestContext, id: string) {
 async function deleteHolding(page: Page) {
   const row = page.getByRole("row").filter({ hasText: "Again" });
   await row.hover();
-  await row.getByRole("button", { name: "Holding actions for E2EPEND" }).click();
+  await openRowMenu(row.getByRole("button", { name: "Holding actions for E2EPEND" }));
   await page.getByRole("menuitem", { name: "Delete" }).click();
   await expect(row).toHaveCount(0);
   await holdToast(page);
@@ -67,7 +68,7 @@ async function deposit500(request: APIRequestContext, id: string) {
 
 async function deleteDeposit(page: Page) {
   const actions = page.getByRole("button", { name: /^Transaction actions for Cash, Deposit/ });
-  await actions.click();
+  await openRowMenu(actions);
   await page.getByRole("menuitem", { name: "Delete" }).click();
   await expect(actions).toHaveCount(0);
   await holdToast(page);
@@ -135,7 +136,7 @@ test("selling a holding right after deleting another one does both", async ({ pa
 
     const row = page.getByRole("row").filter({ hasText: "Other" });
     await row.hover();
-    await row.getByRole("button", { name: "Holding actions for E2ESELL" }).click();
+    await openRowMenu(row.getByRole("button", { name: "Holding actions for E2ESELL" }));
     await page.getByRole("menuitem", { name: "Sell" }).click();
     const dialog = page.getByRole("dialog", { name: "Sell E2ESELL" });
     await dialog.getByLabel("Quantity to sell").fill("1");
@@ -173,14 +174,8 @@ test("a delete made before the messages have loaded still offers Undo", async ({
     // The page's load event would wait for the file that is held back.
     await page.goto(`/accounts/${id}`, { waitUntil: "domcontentloaded" });
     const row = page.getByRole("row").filter({ hasText: "Again" });
-    const remove = page.getByRole("menuitem", { name: "Delete" });
-    await expect(async () => {
-      if (!(await remove.isVisible())) {
-        await row.getByRole("button", { name: "Holding actions for E2EPEND" }).click();
-      }
-      await expect(remove).toBeVisible({ timeout: 1_000 });
-    }).toPass({ timeout: 10_000 });
-    await remove.click();
+    await openRowMenu(row.getByRole("button", { name: "Holding actions for E2EPEND" }));
+    await page.getByRole("menuitem", { name: "Delete" }).click();
     await expect(row).toHaveCount(0);
     load();
     await page.getByRole("button", { name: "Undo" }).click({ timeout: 5_000 });
@@ -438,7 +433,7 @@ test("the edit form stays open while a pending delete is carried out first", asy
     await addHolding(page.request, id);
     await page.goto(`/accounts/${id}`);
     await deleteDeposit(page);
-    await page.getByRole("button", { name: /^Transaction actions for E2EPEND/ }).click();
+    await openRowMenu(page.getByRole("button", { name: /^Transaction actions for E2EPEND/ }));
     await page.getByRole("menuitem", { name: "Edit", exact: true }).click();
     const dialog = page.getByRole("dialog", { name: "Edit Transaction" });
     await dialog.getByLabel("Note").fill("kept");

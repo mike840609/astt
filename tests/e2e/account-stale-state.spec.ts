@@ -136,11 +136,15 @@ test("a late post shows although another rule of the account cannot post", async
   const db = new pg.Client({ connectionString: process.env.DATABASE_URL });
   await db.connect();
   try {
-    // Without a price this rule stays due until the nightly job.
+    // A buy whose price is in another currency than the holding stays due.
+    const holding = await page.request.post(`/api/accounts/${id}/holdings`, {
+      data: { symbol: "E2ESTUCK", name: "Stuck", quantity: 1, assetType: "STOCK", currency: "EUR" },
+    });
+    expect(holding.ok()).toBeTruthy();
     const stuck = await page.request.post(`/api/accounts/${id}/recurring-investments`, {
       data: {
-        symbol: "E2ENOPRICE",
-        name: "No price",
+        symbol: "E2ESTUCK",
+        name: "Stuck",
         assetType: "STOCK",
         holdingCurrency: "USD",
         amount: 10,

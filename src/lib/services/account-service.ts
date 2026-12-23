@@ -5,7 +5,10 @@ import { prisma } from "@/lib/prisma";
 import { fetchUserAccountsWithHoldings } from "@/lib/services/net-worth-service";
 import type { SerializedAccountWithHoldings } from "@/lib/types";
 
-export type AccountPriceMap = Record<string, { price: number; currency?: string | null }>;
+export type AccountPriceMap = Record<
+  string,
+  { price: number; currency?: string | null; previousClose?: number | null }
+>;
 
 /**
  * Cached active-account count. Gates the first paint of the dashboard and
@@ -37,13 +40,17 @@ const getAccountPriceMapForSymbolKey = cache(
 
     const cachedPrices = await prisma.priceCache.findMany({
       where: { symbol: { in: symbols } },
-      select: { symbol: true, price: true, currency: true },
+      select: { symbol: true, price: true, currency: true, previousClose: true },
     });
 
     return Object.fromEntries(
       cachedPrices.map((quote) => [
         quote.symbol,
-        { price: Number(quote.price), currency: quote.currency },
+        {
+          price: Number(quote.price),
+          currency: quote.currency,
+          previousClose: quote.previousClose == null ? null : Number(quote.previousClose),
+        },
       ]),
     );
   },

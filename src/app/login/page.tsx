@@ -133,7 +133,7 @@ async function LoginContent({ error }: { error?: LoginError }) {
               className="pt-4"
             >
               <Button
-                className="w-full h-12 text-sm font-medium tracking-wide bg-background text-foreground hover:bg-secondary border border-border shadow-sm hover:shadow-md transition-all hover:-translate-y-0.5 rounded-xl flex items-center justify-center gap-3"
+                className="w-full h-12 text-sm font-medium tracking-wide bg-background text-foreground hover:bg-secondary border border-input shadow-sm hover:shadow-md transition-all hover:-translate-y-0.5 rounded-xl flex items-center justify-center gap-3"
                 type="submit"
               >
                 <svg
@@ -188,7 +188,7 @@ async function LoginContent({ error }: { error?: LoginError }) {
                     placeholder={t("selfHostPasswordPlaceholder")}
                     aria-label={t("selfHostPasswordPlaceholder")}
                     required
-                    className="h-12 w-full rounded-xl border border-border bg-input px-4 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary transition-all"
+                    className="h-12 w-full rounded-xl border border-input bg-secondary px-4 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary transition-all"
                   />
                   <Button
                     type="submit"
@@ -244,7 +244,7 @@ async function LoginContent({ error }: { error?: LoginError }) {
                       placeholder={t("internalTestPasswordPlaceholder")}
                       aria-label={t("internalTestPasswordPlaceholder")}
                       required
-                      className="h-12 w-full rounded-xl border border-border bg-input px-4 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary transition-all"
+                      className="h-12 w-full rounded-xl border border-input bg-secondary px-4 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary transition-all"
                     />
                   )}
                   <Button

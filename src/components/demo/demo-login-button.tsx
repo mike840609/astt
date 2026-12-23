@@ -17,7 +17,7 @@ export function DemoLoginButton({ variant = "start" }: { variant?: "start" | "re
       <Button
         type="submit"
         disabled={pending}
-        className="flex h-12 w-full items-center justify-center gap-3 rounded-xl border border-border bg-background text-sm font-medium tracking-wide text-foreground shadow-sm transition-all hover:-translate-y-0.5 hover:bg-secondary hover:shadow-md"
+        className="flex h-12 w-full items-center justify-center gap-3 rounded-xl border border-input bg-background text-sm font-medium tracking-wide text-foreground shadow-sm transition-all hover:-translate-y-0.5 hover:bg-secondary hover:shadow-md"
       >
         {pending ? (
           <Loader2 className="size-5 shrink-0 animate-spin" aria-hidden="true" />

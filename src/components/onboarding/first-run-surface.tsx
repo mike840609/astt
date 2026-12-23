@@ -56,14 +56,14 @@ function ActionControl({
 
   if (action.href) {
     return (
-      <Link href={action.href} className={cn(buttonVariants(), className)}>
+      <Link href={action.href} className={cn(buttonVariants({ mobileTouch: true }), className)}>
         {content}
       </Link>
     );
   }
 
   return (
-    <Button type="button" onClick={action.onClick} className={className}>
+    <Button type="button" mobileTouch onClick={action.onClick} className={className}>
       {content}
     </Button>
   );

@@ -25,7 +25,7 @@ export function DetailPopover({
       <Popover.Trigger
         data-testid={id + "-trigger"}
         className={cn(
-          "relative cursor-pointer rounded-md focus-visible:outline-2 focus-visible:outline-ring after:absolute after:inset-x-0 after:-inset-y-1",
+          "relative cursor-pointer rounded-md focus-visible:outline-2 focus-visible:outline-ring after:absolute after:inset-x-0 after:-inset-y-1 pointer-coarse:after:-inset-y-3.5",
           className,
         )}
       >
@@ -43,7 +43,7 @@ export function DetailPopover({
               <Popover.Title className="font-semibold">{title}</Popover.Title>
               <Popover.Close
                 aria-label={t("close")}
-                className="-m-2 rounded-full p-2 text-muted-foreground hover:bg-muted"
+                className="touch-target -m-2 rounded-full p-2 text-muted-foreground hover:bg-muted"
               >
                 <X className="size-4" />
               </Popover.Close>

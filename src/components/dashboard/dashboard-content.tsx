@@ -3,9 +3,7 @@ import { headers } from "next/headers";
 import { isMobileUserAgent } from "@/lib/mobile-hub-route";
 import { DeferredDashboardSection } from "./deferred-dashboard-section";
 import { Suspense, cache } from "react";
-import { cacheLife, cacheTag } from "next/cache";
 import { getMarketFreshness } from "@/lib/services/market-freshness";
-import { prisma } from "@/lib/prisma";
 import { LargeTitleHeading } from "@/components/layout/large-title-heading";
 import { NetWorthCard } from "@/components/dashboard/net-worth-card";
 import {
@@ -21,11 +19,14 @@ import { DashboardActions } from "@/components/dashboard/dashboard-actions";
 import {
   getCachedNetWorthSummary,
   fetchUserAccountsWithHoldings,
-  baselineIncludingNewAccounts,
+  heroBaseline,
 } from "@/lib/services/net-worth-service";
 import { getAllExchangeRates, resolveRate } from "@/lib/services/exchange-rate-service";
 import { getOrCreateSettings } from "@/lib/services/settings-service";
-import { getFullNormalizedHistory } from "@/lib/services/history-service";
+import {
+  getFullNormalizedHistory,
+  getLatestSnapshotBaseline,
+} from "@/lib/services/history-service";
 import { HistoryHeatmap } from "@/components/history/history-heatmap";
 import { ActiveDayBoundary } from "@/components/history/active-day-context";
 import { computeGoalsWithProgress } from "@/lib/services/goal-service";
@@ -56,39 +57,8 @@ import { getCachedTrackedStocks } from "@/lib/services/stock-watch-service";
 import { countActiveAccounts } from "@/lib/services/account-service";
 import type { GoalWithProgress } from "@/lib/types";
 
-/**
- * Cached previous-snapshot read — on the LCP critical path (NetWorthSection),
- * so it must not cost a live DB roundtrip per view. Snapshots are only written
- * by the cron and the data import, both of which revalidate `snapshots` /
- * `history:${userId}`. Returns a serialized shape (`"use cache"` can't carry
- * Prisma Decimal/Date).
- */
-async function fetchPreviousSnapshotInner(userId: string) {
-  "use cache";
-  cacheTag("snapshots");
-  cacheTag(`history:${userId}`);
-  cacheLife("hours");
-  const snapshot = await prisma.netWorthSnapshot.findFirst({
-    where: { userId },
-    orderBy: { date: "desc" },
-    select: { date: true, netWorth: true, baseCurrency: true, createdAt: true, breakdown: true },
-  });
-  if (!snapshot) return null;
-  const { breakdown } = snapshot;
-  return {
-    date: snapshot.date.toISOString(),
-    netWorth: Number(snapshot.netWorth),
-    baseCurrency: snapshot.baseCurrency,
-    createdAt: snapshot.createdAt.toISOString(),
-    // Keys only: which accounts the snapshot knew about.
-    accountIds:
-      breakdown && typeof breakdown === "object" && !Array.isArray(breakdown)
-        ? Object.keys(breakdown)
-        : null,
-  };
-}
-
-const fetchPreviousSnapshot = cache(fetchPreviousSnapshotInner);
+/** Shared by the hero, the period changes and the actions bar within one render. */
+const fetchPreviousSnapshot = cache(getLatestSnapshotBaseline);
 
 /* ---------- Streaming section components ---------- */
 
@@ -104,7 +74,7 @@ async function DashboardActionsSection({
   baseCurrency: string;
 }) {
   const [previousSnapshot, freshness] = await Promise.all([
-    fetchPreviousSnapshot(userId),
+    fetchPreviousSnapshot(userId, baseCurrency),
     getMarketFreshness(userId, baseCurrency),
   ]);
 
@@ -126,7 +96,7 @@ async function NetWorthSection({
 }) {
   const [summary, previousSnapshot] = await Promise.all([
     getCachedNetWorthSummary(userId, baseCurrency),
-    fetchPreviousSnapshot(userId),
+    fetchPreviousSnapshot(userId, baseCurrency),
   ]);
 
   if (summary.accounts.length === 0) return null;
@@ -135,33 +105,15 @@ async function NetWorthSection({
     ? resolveRate(await getAllExchangeRates(), baseCurrency, secondaryCurrency)
     : undefined;
 
-  let previousNetWorth: number | undefined;
-  let snapshotValue: number | undefined;
-  if (previousSnapshot) {
-    if (previousSnapshot.baseCurrency === baseCurrency) {
-      previousNetWorth = previousSnapshot.netWorth;
-    } else {
-      const rateMap = await getAllExchangeRates();
-      const rate = resolveRate(rateMap, previousSnapshot.baseCurrency, baseCurrency);
-      if (rate !== undefined) previousNetWorth = previousSnapshot.netWorth * rate;
-    }
-    if (previousNetWorth !== undefined) {
-      snapshotValue = previousNetWorth;
-      previousNetWorth = baselineIncludingNewAccounts(
-        previousNetWorth,
-        previousSnapshot.accountIds,
-        summary.accounts,
-      );
-    }
-  }
+  const baseline = heroBaseline(previousSnapshot, summary.accounts);
 
   return (
     <NetWorthCard
       summary={summary}
-      previousNetWorth={previousNetWorth}
-      snapshotValue={snapshotValue}
+      previousNetWorth={baseline?.netWorth}
+      snapshotValue={previousSnapshot?.netWorth ?? undefined}
       snapshotCreatedAt={previousSnapshot?.createdAt}
-      previousSnapshotDate={previousNetWorth !== undefined ? previousSnapshot?.date : undefined}
+      previousSnapshotDate={baseline?.date}
       secondaryCurrency={secondaryCurrency}
       secondaryRate={secondaryRate}
     />
@@ -258,7 +210,7 @@ async function TrendSection({
   ]);
 
   const snapshots = dashboardHistory(history, new Date());
-  // Same live balance the hero and period changes use, so every "since" agrees.
+  // Same live balance the hero and period changes use.
   const live = {
     netWorth: summary.netWorth,
     totalAssets: summary.totalAssets,
@@ -295,13 +247,15 @@ async function TrendSection({
 }
 
 async function ChangesSection({ userId, baseCurrency }: { userId: string; baseCurrency: string }) {
-  const [history, summary] = await Promise.all([
+  const [history, summary, latest] = await Promise.all([
     getFullNormalizedHistory(userId, baseCurrency),
     getCachedNetWorthSummary(userId, baseCurrency),
+    fetchPreviousSnapshot(userId, baseCurrency),
   ]);
+  const hero = heroBaseline(latest, summary.accounts);
   return (
     <PeriodChangesCard
-      rows={periodChanges(history, summary.netWorth, new Date())}
+      rows={periodChanges(history, summary.netWorth, new Date(), hero)}
       baseCurrency={baseCurrency}
     />
   );

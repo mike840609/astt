@@ -301,7 +301,7 @@
       "sinceFirst": "自首次記錄",
       "comparison": "比較基準日",
       "missing": "尚無快照",
-      "method": "本週、本月及今年以期初前最後一筆快照為準。近 90 天與近一年採用對應日期當天或之前最近的快照。「自首次記錄」採用第一筆快照。變化包含存提款。"
+      "method": "本週、本月及今年以期初前最後一筆快照為準。近 90 天與近一年採用對應日期當天或之前最近的快照。「自首次記錄」採用第一筆快照。變化包含存提款與新增帳戶的金額；若基準日就是最近一筆快照，則與上方淨資產的變化相同，不計入其後新增的帳戶。"
     },
     "viewFullHistory": "查看完整歷史記錄",
     "onboarding": {
@@ -585,6 +585,7 @@
     "attributionSubtitle": "所選期間內各帳戶變化，拆分為現金流與市場變動。",
     "attributionNoData": "歷史資料不足，無法計算歸因。",
     "attributionNote": "市場 = 期末價值 − 期初價值 − 帳戶現金流。",
+    "attributionOthers": "其他 {count} 個帳戶",
     "attrCash": "現金流",
     "attrMarket": "市場",
     "ytdInsufficient": "資料不足，至少需要兩筆快照"
@@ -1754,7 +1755,14 @@
     "title": "週期性",
     "subtitle": "於每個排定日期自動買入與入帳",
     "demoPausedTitle": "Demo 已暫停自動執行週期性規則",
-    "demoPausedDescription": "您仍可以編輯週期性規則來探索功能，但暫存 Demo 期間系統不會自動執行它們。"
+    "demoPausedDescription": "您仍可以編輯週期性規則來探索功能，但暫存 Demo 期間系統不會自動執行它們。",
+    "backfillLegend": "過去的期數如何處理？",
+    "backfillPost": "立即補登 {count, number} 筆，共 {total}",
+    "backfillPostCount": "立即補登 {count, number} 筆",
+    "backfillAtTodaysPrice": "全部以今天的價格買入",
+    "backfillNext": "從下一期開始",
+    "backfillNextDate": "下次：{date}",
+    "backfillEnded": "結束日期前沒有下一期，不會入帳"
   },
   "recurringCash": {
     "title": "週期性交易",

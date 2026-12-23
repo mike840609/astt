@@ -301,7 +301,7 @@
       "sinceFirst": "自首次记录",
       "comparison": "比较基准日",
       "missing": "暂无快照",
-      "method": "本周、本月及今年以期初前最后一笔快照为准。近 90 天与近一年采用对应日期当天或之前最近的快照。“自首次记录”采用第一笔快照。变化包含存取款。"
+      "method": "本周、本月及今年以期初前最后一笔快照为准。近 90 天与近一年采用对应日期当天或之前最近的快照。“自首次记录”采用第一笔快照。变化包含存取款和新增账户的金额；若基准日就是最近一笔快照，则与上方净资产的变化相同，不计入其后新增的账户。"
     },
     "viewFullHistory": "查看完整历史记录",
     "onboarding": {
@@ -585,6 +585,7 @@
     "attributionSubtitle": "所选区间内各账户变动，拆分为现金流和市场波动。",
     "attributionNoData": "历史数据不足，无法计算归因。",
     "attributionNote": "市场波动 = 期末价值 − 期初价值 − 账户现金流。",
+    "attributionOthers": "其他 {count} 个账户",
     "attrCash": "现金流",
     "attrMarket": "市场波动",
     "ytdInsufficient": "数据不足，至少需要两笔快照"
@@ -1754,7 +1755,14 @@
     "title": "周期性",
     "subtitle": "在设定日期自动买入、入账",
     "demoPausedTitle": "演示版已暂停自动执行周期性规则",
-    "demoPausedDescription": "你依然可以编辑周期性规则体验功能，但临时演示会话期间不会自动执行。"
+    "demoPausedDescription": "你依然可以编辑周期性规则体验功能，但临时演示会话期间不会自动执行。",
+    "backfillLegend": "过去的期数如何处理？",
+    "backfillPost": "立即补录 {count, number} 笔，共 {total}",
+    "backfillPostCount": "立即补录 {count, number} 笔",
+    "backfillAtTodaysPrice": "全部按今天的价格买入",
+    "backfillNext": "从下一期开始",
+    "backfillNextDate": "下次执行：{date}",
+    "backfillEnded": "结束日期前没有下一期，不会入账"
   },
   "recurringCash": {
     "title": "周期性资金",

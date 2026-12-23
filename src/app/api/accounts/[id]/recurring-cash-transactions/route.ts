@@ -10,6 +10,7 @@ import {
 } from "@/lib/services/recurring-cash-service";
 import { serializeRecurringCashTransaction } from "@/lib/types";
 import { taiwanCalendarDay } from "@/lib/app-day";
+import { firstOccurrenceOnOrAfter } from "@/lib/recurring-schedule";
 import { log } from "@/lib/logger";
 
 /** Parses a YYYY-MM-DD date string to a UTC-midnight Date for a `@db.Date` column. */
@@ -45,7 +46,7 @@ export const POST = withAuth(
     });
     if (!account) return failure("Account not found", 404);
 
-    const { type, amount, frequency, note, startDate, endDate } = parsed.data;
+    const { type, amount, frequency, note, startDate, endDate, backfill } = parsed.data;
 
     const rule = await prisma.recurringCashTransaction.create({
       data: {
@@ -56,7 +57,15 @@ export const POST = withAuth(
         note,
         startDate: toUtcDate(startDate),
         endDate: endDate ? toUtcDate(endDate) : null,
-        nextRunDate: toUtcDate(startDate),
+        // Starting with the next period keeps startDate as the schedule's anchor.
+        nextRunDate:
+          backfill === false
+            ? firstOccurrenceOnOrAfter(
+                toUtcDate(startDate),
+                frequency,
+                taiwanCalendarDay(new Date()),
+              )
+            : toUtcDate(startDate),
       },
     });
 

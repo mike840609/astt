@@ -283,6 +283,8 @@ export const PATCH = withAuth<TxCtx>(
       if (data.unitPrice === null && holdingTx.unitPrice != null && cashMoving) {
         return failure("The price of a transaction that moved cash cannot be cleared", 400);
       }
+      // An adjustment has no price; one kept from the buy would still count as cost.
+      if (nextType === "EDIT" && holdingTx.type !== "EDIT") data.unitPrice = null;
       const storedUnitPrice = holdingTx.unitPrice == null ? null : new Decimal(holdingTx.unitPrice);
       const nextUnitPrice =
         data.unitPrice === undefined

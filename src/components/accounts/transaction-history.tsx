@@ -1,5 +1,5 @@
 "use client";
-import { usePrivacyMode } from "@/components/layout/privacy-mode-context";
+import { getPrivacyModeSnapshot, usePrivacyMode } from "@/components/layout/privacy-mode-context";
 
 import { useRef, useState, useEffect, useCallback, startTransition } from "react";
 import { useRouter } from "next/navigation";
@@ -211,6 +211,8 @@ export function TransactionHistory({
   const quantityRef = useRef<HTMLInputElement>(null);
   const [editUnitPrice, setEditUnitPrice] = useState("");
   const [unitPriceError, setUnitPriceError] = useState("");
+  // Opened in privacy mode: the amounts start empty, and an empty one is kept.
+  const [amountsHidden, setAmountsHidden] = useState(false);
   const [editNote, setEditNote] = useState("");
   const [editDate, setEditDate] = useState("");
   // Cash only: the calendar day the cash flow happened (YYYY-MM-DD). Cleared
@@ -241,13 +243,23 @@ export function TransactionHistory({
     Boolean(editingTx) &&
     !(editingTx as SerializedTransaction & { isCash?: boolean }).isCash &&
     (editType === "BUY" || editType === "SELL");
+  const keepsQuantity = amountsHidden && editQuantity === "";
+  const keepsUnitPrice = amountsHidden && editUnitPrice === "";
   const parsedUnitPrice = parseQuickAddUnitPrice(editUnitPrice);
   const nextUnitPrice = parsedUnitPrice.value ?? null;
-  const unitPriceChanged = pricedEdit && nextUnitPrice !== (editingTx?.unitPrice ?? null);
+  const unitPriceChanged =
+    pricedEdit && !keepsUnitPrice && nextUnitPrice !== (editingTx?.unitPrice ?? null);
+  const losesUnitPrice =
+    Boolean(editingTx) &&
+    !(editingTx as SerializedTransaction & { isCash?: boolean }).isCash &&
+    editType === "EDIT" &&
+    editingTx!.type !== "EDIT" &&
+    (editingTx!.unitPrice != null || editUnitPrice !== "");
   // Mirrors the server: filling in a price that was missing moves no cash.
   const cashWillChange =
     Boolean(editingTx?.movesCash) &&
-    (Math.abs(parseAmountInput(editQuantity)) !== Math.abs(editingTx!.quantity) ||
+    ((!keepsQuantity &&
+      Math.abs(parseAmountInput(editQuantity)) !== Math.abs(editingTx!.quantity)) ||
       (unitPriceChanged && editingTx!.unitPrice != null && nextUnitPrice != null));
 
   const [transactions, setTransactions] = useState<SerializedTransaction[]>([]);
@@ -315,11 +327,21 @@ export function TransactionHistory({
     if (refreshTrigger) void loadMore();
   }, [refreshTrigger, loadMore]);
 
+  // Hiding values while the form is open must hide the amounts in it as well.
+  const { privacyMode } = usePrivacyMode();
+  const [wasPrivate, setWasPrivate] = useState(privacyMode);
+  if (wasPrivate !== privacyMode) {
+    setWasPrivate(privacyMode);
+    if (privacyMode) setEditingTx(null);
+  }
+
   const handleEditClick = (t: SerializedTransaction) => {
     setEditingTx(t);
     setEditType(t.type);
-    setEditQuantity(formatAmountInput(t.quantity, 6));
-    setEditUnitPrice(t.unitPrice == null ? "" : formatHoldingAmountInput(t.unitPrice));
+    const hidden = getPrivacyModeSnapshot();
+    setAmountsHidden(hidden);
+    setEditQuantity(hidden ? "" : formatAmountInput(t.quantity, 6));
+    setEditUnitPrice(hidden || t.unitPrice == null ? "" : formatHoldingAmountInput(t.unitPrice));
     setUnitPriceError("");
     setEditNote(t.note || "");
 
@@ -344,13 +366,13 @@ export function TransactionHistory({
     const editingIsCash = Boolean(
       (editingTx as SerializedTransaction & { isCash?: boolean }).isCash,
     );
-    if (!Number.isFinite(parseAmountInput(editQuantity))) {
+    if (!keepsQuantity && !Number.isFinite(parseAmountInput(editQuantity))) {
       toast.error(t("quantityInvalid"));
       quantityRef.current?.focus();
       return;
     }
     if (pricedEdit) {
-      const clearsPrice = editingTx.unitPrice != null && !parsedUnitPrice.value;
+      const clearsPrice = !keepsUnitPrice && editingTx.unitPrice != null && !parsedUnitPrice.value;
       const problem = parsedUnitPrice.error
         ? t("unitPriceInvalid")
         : clearsPrice && editingTx.movesCash
@@ -362,6 +384,12 @@ export function TransactionHistory({
         return;
       }
     }
+    let quantity: number | undefined = Number(editQuantity.replace(/,/g, ""));
+    if (keepsQuantity) {
+      // A new type still needs the amount: only an adjustment has a sign.
+      const kept = editType === "EDIT" ? editingTx.quantity : Math.abs(editingTx.quantity);
+      quantity = editType === editingTx.type ? undefined : kept;
+    }
     setIsSubmitting(true);
     try {
       await commitPendingDeletes(accountId);
@@ -371,7 +399,7 @@ export function TransactionHistory({
         body: JSON.stringify({
           id: editingTx.id,
           type: editType,
-          quantity: Number(editQuantity.replace(/,/g, "")),
+          quantity,
           ...(unitPriceChanged && { unitPrice: nextUnitPrice }),
           note: editNote,
           ...((editingIsCash || !editingTx.occurrenceDate) && {
@@ -470,8 +498,17 @@ export function TransactionHistory({
     <div className="space-y-4">
       <div className="space-y-2">
         <Label htmlFor="type">{t("labelType")}</Label>
-        <Select value={editType} onValueChange={(v) => v && handleEditTypeChange(v)}>
-          <SelectTrigger id="type" className="w-full min-h-11 md:min-h-8">
+        <Select
+          value={editType}
+          // The server refuses another type for a row that moved cash.
+          disabled={Boolean(editingTx?.movesCash)}
+          onValueChange={(v) => v && handleEditTypeChange(v)}
+        >
+          <SelectTrigger
+            id="type"
+            aria-describedby={editingTx?.movesCash ? "type-locked" : undefined}
+            className="w-full min-h-11 md:min-h-8"
+          >
             <SelectValue>
               {(() => {
                 const editIsCash = Boolean(
@@ -498,6 +535,11 @@ export function TransactionHistory({
             )}
           </SelectContent>
         </Select>
+        {editingTx?.movesCash && (
+          <p id="type-locked" className="text-xs text-muted-foreground">
+            {t("typeLocked")}
+          </p>
+        )}
       </div>
       <div className="space-y-2">
         <Label htmlFor="quantity">{t("labelQuantity")}</Label>
@@ -510,6 +552,7 @@ export function TransactionHistory({
             value={editQuantity}
             onChange={handleEditQuantityChange}
             onBlur={handleEditQuantityBlur}
+            placeholder={amountsHidden ? t("amountHidden") : undefined}
             className="min-h-11 md:min-h-8"
           />
           {editType === "EDIT" && (
@@ -537,6 +580,7 @@ export function TransactionHistory({
                 const { value } = parseQuickAddUnitPrice(editUnitPrice);
                 if (value) setEditUnitPrice(formatHoldingAmountInput(value));
               }}
+              placeholder={amountsHidden ? t("amountHidden") : undefined}
               aria-invalid={unitPriceError ? true : undefined}
               aria-describedby={unitPriceError ? "unitPrice-error" : undefined}
               className="min-w-0 flex-1 min-h-11 md:min-h-8"
@@ -553,7 +597,7 @@ export function TransactionHistory({
         </div>
       )}
       <p role="status" className="text-xs text-muted-foreground empty:my-0">
-        {cashWillChange ? t("cashWillChange") : null}
+        {cashWillChange ? t("cashWillChange") : losesUnitPrice ? t("priceRemoved") : null}
       </p>
       <div className="space-y-2">
         <Label htmlFor="date">{t("labelDate")}</Label>

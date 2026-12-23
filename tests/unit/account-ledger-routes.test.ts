@@ -654,6 +654,17 @@ describe("account ledger routes", () => {
     expect(h.calls).toEqual([]);
   });
 
+  it("removes the price when a buy becomes an adjustment", async () => {
+    h.holdingTx = manualBuy({ unitPrice: new Decimal("12.5") });
+    expect((await patchTx({ type: "EDIT", quantity: 3 })).status).toBe(200);
+    expect(rowWrite().data).toMatchObject({ type: "EDIT", unitPrice: null });
+    // Between a buy and a sale it stays.
+    h.calls = [];
+    h.holdingTx = manualBuy({ unitPrice: new Decimal("12.5") });
+    expect((await patchTx({ type: "SELL" })).status).toBe(200);
+    expect(rowWrite().data).not.toHaveProperty("unitPrice");
+  });
+
   it("moves the cash by the difference when the price of a cash buy changes", async () => {
     // 2 x 101.25 = 202.50 was debited; at 110 it should have been 220.
     h.holdingTx = generatedBuy();

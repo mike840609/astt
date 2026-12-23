@@ -40,7 +40,7 @@ test("the hero, the period changes and both trend charts agree on the change", a
       `INSERT INTO "NetWorthSnapshot"
          ("id", "userId", "date", "totalAssets", "totalLiabilities", "netWorth", "baseCurrency", "breakdown", "createdAt")
        SELECT "id" || '-sunday', "userId", $2::date, "totalAssets", "totalLiabilities", "netWorth" + 9000, "baseCurrency", "breakdown", $2::date
-       FROM "NetWorthSnapshot" WHERE "userId" = $1 ORDER BY "date" DESC LIMIT 1`,
+       FROM "NetWorthSnapshot" s WHERE "userId" = $1 ORDER BY s."date" DESC LIMIT 1`,
       [fixture.userId, sunday],
     );
     const { rows } = await pool.query<{ date: string; total: number }>(
@@ -102,10 +102,14 @@ test("the hero, the period changes and both trend charts agree on the change", a
     await trend.getByRole("button", { name: "1Y", exact: true }).click();
     await expect(trend.getByLabel(`Net worth change: ${pastYear}`)).toBeVisible();
 
-    // History ends at its latest snapshot instead of the live balance.
+    // "All" starts at the first snapshot on both pages, with the same value.
+    // The dashboard ends at the live balance, History at its latest snapshot.
+    const change = (end: number) => `Net worth change: ${usd(end - rows[0].total)}`;
+    await trend.getByRole("button", { name: "All", exact: true }).click();
+    await expect(trend.getByLabel(change(tracked + 50_000))).toBeVisible();
     await page.goto("/history");
-    const history = usd(rows.at(-1)!.total - opening);
-    await expect(page.getByLabel(`Net worth change: ${history}`)).toBeVisible();
+    await page.getByRole("button", { name: "All", exact: true }).first().click();
+    await expect(page.getByLabel(change(rows.at(-1)!.total))).toBeVisible();
   } finally {
     await pool.end();
     await cleanupAnalysisFixture(fixture);

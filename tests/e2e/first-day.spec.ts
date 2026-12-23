@@ -22,7 +22,10 @@ test("with an account but no snapshot, projections work and history says when it
     await expect(page.locator(".recharts-area-curve")).toBeVisible();
 
     await page.goto("/history");
-    await expect(page.getByText(/made automatically at 05:30 Taiwan time/)).toBeVisible();
+    // While the page streams in, a hidden copy of the text can be there too.
+    await expect(
+      page.getByText(/made automatically at 05:30 Taiwan time/).filter({ visible: true }),
+    ).toBeVisible();
     await expect(page.getByText(/create the first snapshot/i)).toHaveCount(0);
   } finally {
     await cleanupAnalysisFixture(fixture);

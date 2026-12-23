@@ -49,6 +49,8 @@ import type { SerializedAccountWithHoldings, SerializedHolding } from "@/lib/typ
 import { commitPendingDeletes, showUndoDeleteToast } from "@/lib/undo-delete";
 import type { AccountPriceMap } from "@/lib/services/account-service";
 import { groupHoldingsByUnderlying, type HoldingGroupItem } from "@/lib/options";
+import { dayChange, holdingGain, type HoldingCost } from "@/lib/holding-performance";
+import { accountPrimaryAction, showsHoldings } from "@/lib/account-layout";
 
 type SortOrder = "asc" | "desc";
 
@@ -64,11 +66,17 @@ export function AccountDetail({
   account,
   priceMap,
   ratesMap = {},
+  debtShare = null,
+  holdingCosts = {},
   isDemo = false,
 }: {
   account: SerializedAccountWithHoldings;
   priceMap: AccountPriceMap;
   ratesMap?: Record<string, number>;
+  /** Percent of all liabilities, for a liability account. */
+  debtShare?: number | null;
+  /** Average cost by holding id; holdings without a known cost are missing. */
+  holdingCosts?: Record<string, HoldingCost>;
   isDemo?: boolean;
 }) {
   const router = useRouter();
@@ -76,11 +84,15 @@ export function AccountDetail({
   const [refreshTrigger, setRefreshTrigger] = useState(0);
   const [showHoldingForm, setShowHoldingForm] = useState(false);
 
+  const hasHoldingsArea = showsHoldings(account);
+  // Accounts without holdings answer "n" in AccountStatCards.
+  const addsHoldings = accountPrimaryAction(account) === "holding";
   useEffect(() => {
+    if (!addsHoldings) return;
     const handler = () => setShowHoldingForm(true);
     window.addEventListener("new-item", handler);
     return () => window.removeEventListener("new-item", handler);
-  }, []);
+  }, [addsHoldings]);
   const [editingHolding, setEditingHolding] = useState<SerializedHolding | null>(null);
   const [isEditingName, setIsEditingName] = useState(false);
   const [tempName, setTempName] = useState(account.name);
@@ -120,14 +132,22 @@ export function AccountDetail({
             : (ratesMap[`${quoteCurrency}_${account.currency}`] ?? 1);
         const multiplier = h.assetType === "OPTION" ? (h.contractMultiplier ?? 100) : 1;
         const marketValue = price !== null ? price * h.quantity * multiplier * rate : null;
+        const cost = holdingCosts[h.id] ?? null;
         return {
           ...h,
           currentPrice: price,
           currentPriceCurrency: price !== null ? quoteCurrency : null,
           marketValue,
+          dayChange: dayChange(price, quote?.previousClose ?? null),
+          cost,
+          // Costs are in the holding's currency; a quote in another one can't be compared.
+          gain:
+            quoteCurrency === (h.currency || "USD")
+              ? holdingGain({ price, multiplier, cost })
+              : null,
         };
       }),
-    [account.holdings, account.currency, priceMap, ratesMap],
+    [account.holdings, account.currency, priceMap, ratesMap, holdingCosts],
   );
 
   const totalHoldingsValue = holdingsWithValue.reduce((sum, h) => sum + (h.marketValue ?? 0), 0);
@@ -154,6 +174,11 @@ export function AccountDetail({
         case "currentPrice":
           comparison = (a.currentPrice ?? 0) - (b.currentPrice ?? 0);
           break;
+        case "gain":
+          // By percent: amounts may be in different currencies. No gain sorts last.
+          if (!a.gain || !b.gain) return (a.gain ? 0 : 1) - (b.gain ? 0 : 1);
+          comparison = a.gain.ratio - b.gain.ratio;
+          break;
         case "marketValue":
         case "percentage":
           comparison = (a.marketValue ?? 0) - (b.marketValue ?? 0);
@@ -166,7 +191,8 @@ export function AccountDetail({
   useQuickAction("buy", () => {
     if (account.type === "ASSET" && account.category !== "BANK") setShowHoldingForm(true);
   });
-  const isBank = account.category === "BANK";
+  // Category OTHER may still buy later, so it keeps recurring investments.
+  const isCashOnly = !hasHoldingsArea && account.category !== "OTHER";
   const filteredSortedHoldings = sortedHoldings.filter((h) => !optimisticHiddenIds.has(h.id));
   const holdingItems = groupHoldingsByUnderlying(
     filteredSortedHoldings,
@@ -353,7 +379,7 @@ export function AccountDetail({
       <div className="flex items-center gap-1.5 mb-4 md:hidden">
         <Link
           href="/accounts"
-          className="inline-flex items-center gap-0.5 text-sm font-medium text-primary hover:text-primary/80 active:text-primary/60 transition-colors -ml-1"
+          className="touch-target inline-flex items-center gap-0.5 text-sm font-medium text-primary hover:text-primary/80 active:text-primary/60 transition-colors -ml-1"
           transitionTypes={["nav-back"]}
         >
           <ChevronLeft className="h-5 w-5" />
@@ -394,7 +420,7 @@ export function AccountDetail({
             <h1 className="text-2xl font-bold tracking-tight">
               <button
                 type="button"
-                className="group inline-flex max-w-full items-center gap-1.5 cursor-pointer hover:text-primary hover:bg-accent/50 rounded-md px-1.5 -mx-1.5 py-0.5 transition-colors"
+                className="touch-target group inline-flex max-w-full items-center gap-1.5 cursor-pointer hover:text-primary hover:bg-accent/50 rounded-md px-1.5 -mx-1.5 py-0.5 transition-colors"
                 onClick={startEditingName}
               >
                 <span className="truncate">{account.name}</span>
@@ -420,7 +446,7 @@ export function AccountDetail({
           <Button
             variant="outline"
             size="sm"
-            className="text-destructive hover:text-destructive hover:bg-destructive/10 border-destructive/30"
+            className="text-destructive hover:text-destructive hover:bg-destructive/10"
             onClick={() => setShowDeleteConfirm(true)}
             disabled={deleting}
           >
@@ -433,11 +459,12 @@ export function AccountDetail({
       <AccountStatCards
         account={account}
         totalHoldingsValue={totalHoldingsValue}
+        debtShare={debtShare}
         onSaveBalance={saveBalance}
         onCashTransactionRecorded={() => setRefreshTrigger((prev) => prev + 1)}
       />
 
-      {!isBank && (
+      {hasHoldingsArea && (
         <>
           {/* Use compact rows when the two sidebars leave too little room for a table. */}
           <div className="@min-[46rem]/account:hidden mt-8">
@@ -477,7 +504,7 @@ export function AccountDetail({
             ) : (
               <>
                 {holdingsWithValue.length > 1 && (
-                  <div className="sticky top-14 z-10 bg-background/90 backdrop-blur-sm border-b border-border/40 mb-2 py-2 flex items-center gap-1.5 flex-wrap">
+                  <div className="sticky top-14 z-10 bg-background/90 backdrop-blur-sm border-b border-border/40 mb-2 py-2 flex items-center gap-x-1.5 gap-y-2.5 flex-wrap">
                     <span className="text-xs text-muted-foreground shrink-0">
                       {t("accountDetail.sortLabel")}
                     </span>
@@ -504,7 +531,7 @@ export function AccountDetail({
                       <button
                         key={field}
                         onClick={() => handleSort(field)}
-                        className={`text-xs px-3 py-2 sm:px-2.5 sm:py-1 rounded-full border transition-colors ${
+                        className={`touch-target text-xs px-3 py-2 sm:px-2.5 sm:py-1 pointer-coarse:min-w-11 rounded-full border transition-colors ${
                           sortField === field
                             ? "border-primary/40 bg-primary/10 text-primary font-medium"
                             : "border-border/50 text-muted-foreground hover:text-foreground hover:border-border hover:bg-muted/40"
@@ -620,7 +647,7 @@ export function AccountDetail({
         <RecurringSection
           accountId={account.id}
           currency={account.currency}
-          isBank={isBank}
+          isBank={isCashOnly}
           accountType={account.type}
           isDemo={isDemo}
           refreshTrigger={refreshTrigger}
@@ -630,7 +657,7 @@ export function AccountDetail({
 
       <TransactionHistory
         accountId={account.id}
-        isBank={isBank}
+        isBank={isCashOnly}
         accountType={account.type}
         refreshTrigger={refreshTrigger}
       />
@@ -642,7 +669,7 @@ export function AccountDetail({
         </p>
         <Button
           variant="outline"
-          className="w-full text-destructive hover:text-destructive hover:bg-destructive/10 border-destructive/30"
+          className="min-h-11 w-full text-destructive hover:text-destructive hover:bg-destructive/10"
           onClick={() => setShowDeleteConfirm(true)}
           disabled={deleting}
         >

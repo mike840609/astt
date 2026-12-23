@@ -378,6 +378,7 @@ export function GoalsView({
               {manageMode ? (
                 <div className="grid grid-cols-2 gap-2 sm:flex">
                   <Button
+                    mobileTouch
                     variant="outline"
                     onClick={cancelManageMode}
                     disabled={savingOrder}
@@ -386,7 +387,12 @@ export function GoalsView({
                     <X className="h-4 w-4" />
                     {common("cancel")}
                   </Button>
-                  <Button onClick={saveOrder} disabled={savingOrder} className="w-full sm:w-auto">
+                  <Button
+                    mobileTouch
+                    onClick={saveOrder}
+                    disabled={savingOrder}
+                    className="w-full sm:w-auto"
+                  >
                     <Save className="h-4 w-4" />
                     {savingOrder ? common("saving") : common("save")}
                   </Button>
@@ -395,6 +401,7 @@ export function GoalsView({
                 <div className="flex flex-wrap gap-2 sm:flex-nowrap">
                   {loadedGoals.length > 1 && (
                     <Button
+                      mobileTouch
                       variant="outline"
                       onClick={enterManageMode}
                       className="flex-1 sm:flex-none"
@@ -404,6 +411,7 @@ export function GoalsView({
                     </Button>
                   )}
                   <Button
+                    mobileTouch
                     onClick={() => setCreateOpen(true)}
                     className="order-last w-full sm:order-none sm:w-auto sm:flex-none"
                   >

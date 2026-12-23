@@ -1,7 +1,7 @@
 "use client";
 import { useQuickAction } from "./use-quick-action";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useId, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { Pencil } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -27,6 +27,8 @@ interface InlineBalanceEditorProps {
   onSave: (newBalance: number, note?: string, occurrenceDate?: string) => Promise<void>;
   mode?: "hero" | "inline";
   inlineLabel?: string;
+  /** Also open on the "n" key, where editing the balance is the page's main action. */
+  opensOnNewItem?: boolean;
   /** Assets can be overdrawn; a debt is entered as a positive amount. */
   allowNegative?: boolean;
 }
@@ -38,6 +40,7 @@ export function InlineBalanceEditor({
   onSave,
   mode = "hero",
   inlineLabel,
+  opensOnNewItem = false,
   allowNegative = false,
 }: InlineBalanceEditorProps) {
   const t = useTranslations();
@@ -89,6 +92,16 @@ export function InlineBalanceEditor({
   }
 
   useQuickAction("balance", open);
+  const openFromKeyboard = useEffectEvent(() => {
+    // Opening again would discard what is being entered.
+    if (!editing) open();
+  });
+  useEffect(() => {
+    if (!opensOnNewItem) return;
+    const handler = () => openFromKeyboard();
+    window.addEventListener("new-item", handler);
+    return () => window.removeEventListener("new-item", handler);
+  }, [opensOnNewItem]);
 
   // Hiding values while the editor is open must hide the balance in it as well.
   const [wasPrivate, setWasPrivate] = useState(privacyMode);
@@ -244,7 +257,7 @@ export function InlineBalanceEditor({
         ref={editButtonRef}
         onClick={open}
         aria-label={`${inlineLabel ?? ""} ${displayValue}. ${editLabel}`.trim()}
-        className="group inline-flex items-center gap-1.5 rounded-md px-1 -mx-1 hover:bg-accent/60 focus-visible:bg-accent/60 focus-visible:outline-none transition-colors"
+        className="group inline-flex items-center gap-1.5 pointer-coarse:min-h-11 rounded-md px-1 -mx-1 hover:bg-accent/60 focus-visible:bg-accent/60 focus-visible:outline-none transition-colors"
       >
         {inlineLabel && <span className="text-muted-foreground">{inlineLabel}</span>}
         <span aria-live="polite" className="tabular-nums font-medium text-foreground">
@@ -263,8 +276,8 @@ export function InlineBalanceEditor({
       type="button"
       ref={editButtonRef}
       onClick={open}
-      aria-label={`${displayValue}. ${editLabel}`}
-      className="group inline-flex items-center gap-2 rounded-md px-1 -mx-1 hover:bg-accent/60 focus-visible:bg-accent/60 focus-visible:outline-none transition-colors text-left"
+      aria-label={`${inlineLabel ?? ""} ${displayValue}. ${editLabel}`.trim()}
+      className="group inline-flex items-center gap-2 pointer-coarse:min-h-11 rounded-md px-1 -mx-1 hover:bg-accent/60 focus-visible:bg-accent/60 focus-visible:outline-none transition-colors text-left"
     >
       <span
         aria-live="polite"

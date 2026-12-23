@@ -15,6 +15,8 @@ import { usePrivacyMode } from "@/components/layout/privacy-mode-context";
 import { useDensity } from "@/components/layout/density-context";
 import { SwipeableRow } from "@/components/ui/swipeable-row";
 import type { SerializedHolding } from "@/lib/types";
+import type { HoldingCost } from "@/lib/holding-performance";
+import { AverageCost, DayChange, HoldingGain } from "./holding-performance";
 
 const HIDDEN = "***";
 
@@ -22,6 +24,11 @@ export interface HoldingWithPrice extends SerializedHolding {
   currentPrice: number | null;
   currentPriceCurrency: string | null;
   marketValue: number | null;
+  /** Change since the previous close, as a ratio. */
+  dayChange: number | null;
+  cost: HoldingCost | null;
+  /** In the holding's currency, for the shares with a known cost. */
+  gain: { amount: number; ratio: number } | null;
 }
 
 interface HoldingRowProps {
@@ -71,53 +78,76 @@ export function HoldingRow({
       className={`flex items-center gap-3 ${nested ? "pl-9 pr-4" : "px-4"} ${isCompact ? "py-2" : "py-3.5"} bg-card hover:bg-muted/40 active:bg-muted/60 transition-colors relative z-10`}
     >
       <div className="flex-1 min-w-0">
-        <div className="flex items-center gap-1.5 flex-wrap">
-          <span
-            className="font-mono font-semibold text-sm"
-            title={isOption ? optionDisplay?.occ : undefined}
-          >
-            {symbolLabel}
-          </span>
-          <Badge variant="secondary" className="text-[10px] px-1.5 py-0 h-4 rounded-sm">
-            {t(`holdingSearch.assetType.${h.assetType}`)}
-          </Badge>
-          <Badge variant="outline" className="text-[10px] px-1.5 py-0 h-4 rounded-sm">
-            {h.currency || "USD"}
-          </Badge>
+        <div className="flex items-start gap-3">
+          <div className="flex-1 min-w-0">
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <span
+                className="font-mono font-semibold text-sm"
+                title={isOption ? optionDisplay?.occ : undefined}
+              >
+                {symbolLabel}
+              </span>
+              <Badge variant="secondary" className="text-[10px] px-1.5 py-0 h-4 rounded-sm">
+                {t(`holdingSearch.assetType.${h.assetType}`)}
+              </Badge>
+              <Badge variant="outline" className="text-[10px] px-1.5 py-0 h-4 rounded-sm">
+                {h.currency || "USD"}
+              </Badge>
+            </div>
+            <p className="text-xs text-muted-foreground mt-0.5 truncate">{nameLabel}</p>
+          </div>
+          <div className="text-right shrink-0">
+            <p className="text-sm font-medium tabular-nums">
+              {privacyMode
+                ? HIDDEN
+                : h.marketValue !== null
+                  ? formatCurrency(h.marketValue, accountCurrency)
+                  : "—"}
+            </p>
+            <p className="text-xs text-muted-foreground tabular-nums mt-0.5">
+              {privacyMode
+                ? "—"
+                : h.marketValue !== null && totalValue > 0
+                  ? `${((h.marketValue / totalValue) * 100).toFixed(1)}%`
+                  : "—"}
+            </p>
+          </div>
         </div>
-        <p className="text-xs text-muted-foreground mt-0.5 truncate">{nameLabel}</p>
-        <p className="text-xs text-muted-foreground mt-0.5 tabular-nums">
-          {privacyMode ? HIDDEN : formatQuantity(h.quantity, h.assetType)}
-          {!privacyMode && isOption && <span className="ml-1">contracts</span>}
-          {!privacyMode && h.currentPrice !== null && (
-            <span className="ml-2">
-              @ {formatPrice(h.currentPrice, h.currentPriceCurrency || h.currency || "USD")}
-              {isOption && <span>/share</span>}
+        {/* Full width, so that long amounts share a line without wrapping inside */}
+        <div className="mt-1 flex flex-wrap justify-between gap-x-3 text-xs text-muted-foreground tabular-nums">
+          <span className="whitespace-nowrap">
+            {privacyMode ? HIDDEN : formatQuantity(h.quantity, h.assetType)}
+            {!privacyMode && isOption && <span className="ml-1">contracts</span>}
+            {!privacyMode && h.currentPrice !== null && (
+              <span className="ml-2">
+                @ {formatPrice(h.currentPrice, h.currentPriceCurrency || h.currency || "USD")}
+                {isOption && <span>/share</span>}
+              </span>
+            )}
+          </span>
+          {!privacyMode && (
+            <span className="whitespace-nowrap">
+              {t("accountDetail.dayChange")} <DayChange holding={h} />
             </span>
           )}
-        </p>
-      </div>
-      <div className="text-right shrink-0">
-        <p className="text-sm font-medium tabular-nums">
-          {privacyMode
-            ? HIDDEN
-            : h.marketValue !== null
-              ? formatCurrency(h.marketValue, accountCurrency)
-              : "—"}
-        </p>
-        <p className="text-xs text-muted-foreground tabular-nums mt-0.5">
-          {privacyMode
-            ? "—"
-            : h.marketValue !== null && totalValue > 0
-              ? `${((h.marketValue / totalValue) * 100).toFixed(1)}%`
-              : "—"}
-        </p>
+        </div>
+        {!privacyMode && (
+          <div className="mt-0.5 flex flex-wrap justify-between gap-x-3 text-xs text-muted-foreground tabular-nums">
+            <span className="whitespace-nowrap">
+              <AverageCost holding={h} />
+            </span>
+            <span className="ml-auto text-right">
+              <span className="sr-only">{t("accountDetail.colGain")} </span>
+              <HoldingGain holding={h} inline />
+            </span>
+          </div>
+        )}
       </div>
       {/* Keyboard / screen-reader path — swipe is the primary touch affordance */}
       <DropdownMenu>
         <DropdownMenuTrigger
           aria-label={t("common.holdingActionsFor", { name: symbolLabel })}
-          className="inline-flex items-center justify-center rounded-md h-9 w-9 sm:h-7 sm:w-7 text-muted-foreground hover:bg-accent hover:text-accent-foreground shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+          className="inline-flex items-center justify-center rounded-md h-9 w-9 sm:h-7 sm:w-7 pointer-coarse:-mr-1.5 pointer-coarse:h-11 pointer-coarse:w-11 text-muted-foreground hover:bg-accent hover:text-accent-foreground shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
         >
           <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
         </DropdownMenuTrigger>
@@ -187,7 +217,10 @@ export function HoldingGroupHeader({
         </span>
       </span>
       {/* Keeps the value column aligned with member rows' action button */}
-      <span className="w-9 sm:w-7 shrink-0" aria-hidden="true" />
+      <span
+        className="w-9 sm:w-7 pointer-coarse:-mr-1.5 pointer-coarse:w-11 shrink-0"
+        aria-hidden="true"
+      />
     </button>
   );
 }

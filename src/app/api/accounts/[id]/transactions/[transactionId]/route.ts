@@ -2,6 +2,7 @@ import { revalidateTag } from "next/cache";
 import type { TransactionType } from "@/generated/prisma/client";
 import { Decimal } from "@/generated/prisma/internal/prismaNamespace";
 import { prisma } from "@/lib/prisma";
+import { taiwanCalendarDay } from "@/lib/app-day";
 import { updateTransactionSchema, updateCashTransactionSchema } from "@/lib/validators";
 import {
   calculateBalanceDelta,
@@ -350,6 +351,12 @@ export const PATCH = withAuth<TxCtx>(
       if (body.quantity !== undefined && body.amount === undefined) {
         body.amount = body.quantity;
       }
+      // A page opened before the form changed sends the chosen day as createdAt.
+      if (body.occurrenceDate === undefined && !Number.isNaN(Date.parse(body.createdAt))) {
+        body.occurrenceDate = taiwanCalendarDay(new Date(body.createdAt))
+          .toISOString()
+          .slice(0, 10);
+      }
 
       const parsed = updateCashTransactionSchema.safeParse(body);
       if (!parsed.success) return validationError(parsed.error);
@@ -381,7 +388,6 @@ export const PATCH = withAuth<TxCtx>(
               ...(data.amount !== undefined && { amount: data.amount }),
               ...(data.type !== undefined && { type: data.type }),
               ...(data.note !== undefined && { note: data.note }),
-              ...(data.createdAt !== undefined && { createdAt: new Date(data.createdAt) }),
               // `null` clears the backdate so analysis falls back to createdAt.
               ...(data.occurrenceDate !== undefined && {
                 occurrenceDate:

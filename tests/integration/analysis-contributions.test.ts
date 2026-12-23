@@ -403,7 +403,7 @@ describe("holdings", () => {
     await buy(id, false);
     await withdraw(id, 500_000);
     await enteredOn("2026-07-10");
-    await snapshot("2026-07-05");
+    await snapshot("2026-07-06");
     await snapshot("2026-07-11");
     expect((await analysis()).july).toEqual([0, 0]);
 
@@ -417,9 +417,12 @@ describe("holdings", () => {
       isCash: true,
     };
     const form = transactionEditForm(tx);
-    await edit(id, row.id, transactionEditPatch(tx, { ...form, date: "2026-07-05T12:00" }));
-    // What a page opened before this rule still sends.
-    await edit(id, row.id, { createdAt: "2026-07-05T04:00:00.000Z" });
+    await edit(id, row.id, transactionEditPatch(tx, { ...form, occurredOn: "2026-07-05" }));
+    // What a page opened before the form changed still sends: 5 July in Taipei.
+    await edit(id, row.id, { createdAt: "2026-07-04T17:00:00.000Z" });
+    const saved = await prisma.cashTransaction.findUniqueOrThrow({ where: { id: row.id } });
+    expect(saved.createdAt).toEqual(row.createdAt);
+    expect(saved.occurrenceDate).toEqual(new Date("2026-07-05"));
     expect((await analysis()).july).toEqual([0, 0]);
   });
 

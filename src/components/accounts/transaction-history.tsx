@@ -465,21 +465,7 @@ export function TransactionHistory({
           className="min-h-11 md:min-h-8"
         />
       </div>
-      <div className="space-y-2">
-        <Label htmlFor="date">{t("labelDate")}</Label>
-        <Input
-          id="date"
-          type="datetime-local"
-          disabled={Boolean(
-            editingTx?.occurrenceDate &&
-            !(editingTx as SerializedTransaction & { isCash?: boolean }).isCash,
-          )}
-          value={editDate}
-          onChange={(e) => setEditDate(e.target.value)}
-          className="min-h-11 md:min-h-8"
-        />
-      </div>
-      {Boolean((editingTx as SerializedTransaction & { isCash?: boolean })?.isCash) && (
+      {(editingTx as SerializedTransaction & { isCash?: boolean })?.isCash ? (
         <div className="space-y-2">
           <Label htmlFor="occurredOn">{t("labelOccurredOn")}</Label>
           <Input
@@ -494,6 +480,18 @@ export function TransactionHistory({
           {isBackdated(editOccurredOn) && (
             <p className="text-xs text-muted-foreground">{t("backdateNote")}</p>
           )}
+        </div>
+      ) : (
+        <div className="space-y-2">
+          <Label htmlFor="date">{t("labelDate")}</Label>
+          <Input
+            id="date"
+            type="datetime-local"
+            disabled={Boolean(editingTx?.occurrenceDate)}
+            value={editDate}
+            onChange={(e) => setEditDate(e.target.value)}
+            className="min-h-11 md:min-h-8"
+          />
         </div>
       )}
       <div className="space-y-2">

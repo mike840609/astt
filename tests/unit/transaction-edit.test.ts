@@ -58,6 +58,11 @@ describe("editing a transaction", () => {
     expect(transactionEditPatch(tx, { ...form, occurredOn: "" })).toEqual({ occurrenceDate: null });
   });
 
+  it("never moves the instant a cash transaction was entered", () => {
+    const form = transactionEditForm(deposit);
+    expect(transactionEditPatch(deposit, { ...form, date: "2026-03-05T10:00" })).toEqual({});
+  });
+
   it("never moves the date of a recurring purchase, which its rule owns", () => {
     const tx = { ...buy, occurrenceDate: "2026-03-01T00:00:00.000Z" };
     const form = transactionEditForm(tx);

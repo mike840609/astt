@@ -278,7 +278,7 @@ export const updateCashTransactionSchema = z
     type: z.enum(CASH_TRANSACTION_TYPES).optional(),
     amount: crudDecimalNumber.optional(),
     note: cashNoteField,
-    createdAt: z.iso.datetime().optional(),
+    // No createdAt: it is when the balance moved, which the analysis relies on.
     occurrenceDate: pastCalendarDay.optional().nullable(),
   })
   .superRefine((data, ctx) => {

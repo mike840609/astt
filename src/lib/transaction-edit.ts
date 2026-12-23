@@ -14,9 +14,9 @@ interface TransactionEditForm {
   /** Masked with thousands separators, at the 8 decimals the column stores. */
   quantity: string;
   note: string;
-  /** Local date and time for a datetime-local input, without seconds. */
+  /** Holdings only: local date and time for a datetime-local input, without seconds. */
   date: string;
-  /** Cash only: the day it happened (YYYY-MM-DD); blank to fall back to `date`. */
+  /** Cash only: the day it happened (YYYY-MM-DD); blank for the day it was entered. */
   occurredOn: string;
 }
 
@@ -52,9 +52,11 @@ export function transactionEditPatch(tx: EditableTransaction, form: TransactionE
     ...(form.type !== initial.type && { type: form.type }),
     ...(quantity !== parseAmountInput(initial.quantity) && { quantity }),
     ...(form.note !== initial.note && { note: form.note }),
-    // The date of a generated holding row belongs to its rule.
+    // The date of a generated holding row belongs to its rule. Cash rows have
+    // `occurredOn`: when they were entered is when the balance moved.
     ...(form.date !== initial.date &&
-      (tx.isCash || !tx.occurrenceDate) && { createdAt: new Date(form.date).toISOString() }),
+      !tx.isCash &&
+      !tx.occurrenceDate && { createdAt: new Date(form.date).toISOString() }),
     ...(form.occurredOn !== initial.occurredOn && { occurrenceDate: form.occurredOn || null }),
   };
 }

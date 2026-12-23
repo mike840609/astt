@@ -98,3 +98,30 @@ test("the sign-in callback route sets the language too", async ({ browser }) => 
     await context.close();
   }
 });
+
+test("a language changed on another device is followed at the next sign-in", async ({
+  browser,
+}) => {
+  const { context, page } = await newDevice(browser);
+  const signIn = async () => {
+    await page.goto("/login");
+    const { csrfToken } = (await (await page.request.get("/api/auth/csrf")).json()) as {
+      csrfToken: string;
+    };
+    await page.request.post("/api/auth/callback/credentials", {
+      form: { csrfToken, password: PASSWORD, json: "true" },
+    });
+    await page.goto("/accounts");
+  };
+  try {
+    await signIn();
+    await expect(page.locator("html")).toHaveAttribute("lang", "zh-TW");
+    await saveLocale("en-US");
+    await context.clearCookies({ name: /session-token/ });
+    await signIn();
+    await expect(page).toHaveURL(/\/accounts$/);
+    await expect(page.locator("html")).toHaveAttribute("lang", "en-US");
+  } finally {
+    await context.close();
+  }
+});

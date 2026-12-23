@@ -78,6 +78,38 @@ describe("followAccountLocale", () => {
     expect(h.jar.get("NEXT_LOCALE")).toBe("zh-TW");
   });
 
+  it("does not take the language of the previous account for the browser's", async () => {
+    saved("zh-TW");
+    await followAccountLocale("a");
+    expect(h.jar.get("NEXT_LOCALE")).toBe("zh-TW");
+    saved("en-US");
+    await followAccountLocale("b");
+    expect(h.jar.get("NEXT_LOCALE")).toBe("en-US");
+  });
+
+  it("follows a language that was changed on another device", async () => {
+    // The laptop followed zh-TW earlier; then the account was set to English on the phone.
+    device({ NEXT_LOCALE: "zh-TW", NEXT_LOCALE_AUTO: "1" }, "en-US");
+    saved("en-US");
+    await followAccountLocale("u1");
+    expect(h.jar.get("NEXT_LOCALE")).toBe("en-US");
+    saved("zh-CN");
+    await followAccountLocale("u1");
+    expect(h.jar.get("NEXT_LOCALE")).toBe("zh-CN");
+  });
+
+  it.each(["en-US", null])(
+    "goes back to the browser language when the next account has %s",
+    async (locale) => {
+      // zh-CN came from another account; this browser asks for zh-TW.
+      device({ NEXT_LOCALE: "zh-CN", NEXT_LOCALE_AUTO: "1" }, "zh-TW");
+      saved(locale);
+      await followAccountLocale("b");
+      expect(h.jar.get("NEXT_LOCALE")).toBe("zh-TW");
+      expect(h.jar.get("NEXT_LOCALE_AUTO")).toBe("1");
+    },
+  );
+
   it("ignores an unsupported stored language", async () => {
     device({ NEXT_LOCALE: "zh-TW", NEXT_LOCALE_AUTO: "1" }, "zh-TW");
     saved("fr-FR");
@@ -94,11 +126,14 @@ describe("followAccountLocale", () => {
 });
 
 describe("getRequestLocale", () => {
-  it("prefers the cookie, then the browser, then the default", async () => {
+  it("prefers a chosen language, then the browser, then the default", async () => {
     h.outsideRequest = false;
     device({ NEXT_LOCALE: "zh-CN" }, "zh-TW");
     expect(await getRequestLocale()).toBe("zh-CN");
     device({}, "zh-TW");
+    expect(await getRequestLocale()).toBe("zh-TW");
+    // Copied from an account that signed in here before.
+    device({ NEXT_LOCALE: "zh-CN", NEXT_LOCALE_AUTO: "1" }, "zh-TW");
     expect(await getRequestLocale()).toBe("zh-TW");
     h.outsideRequest = true;
     expect(await getRequestLocale()).toBe("en-US");

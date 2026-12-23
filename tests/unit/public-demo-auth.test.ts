@@ -331,6 +331,25 @@ describe("startPublicDemoAction", () => {
     );
   });
 
+  it("starts in the visitor's language, not in the one of the last account", async () => {
+    h.cookieGet.mockImplementation((name: string) =>
+      name === "NEXT_LOCALE"
+        ? { value: "zh-TW" }
+        : name === "NEXT_LOCALE_AUTO"
+          ? { value: "1" }
+          : undefined,
+    );
+    const startPublicDemoAction = await loadStartAction();
+
+    await startPublicDemoAction({ errorCode: null }, new FormData());
+
+    expect(h.ensureDemoWorkspace).toHaveBeenCalledWith(
+      expect.objectContaining({ locale: "en-US" }),
+    );
+    // The pages read the cookie, so it has to say the same.
+    expect(h.cookieSet).toHaveBeenCalledWith("NEXT_LOCALE", "en-US", expect.anything());
+  });
+
   it.each(["formal", "demo"])(
     "redirects an already-active %s principal before guard or database work",
     async (kind) => {

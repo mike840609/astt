@@ -5,6 +5,8 @@ import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { revalidateTag } from "next/cache";
 import { signIn, signOut } from "@/auth";
+import { LOCALE_AUTO_COOKIE } from "@/i18n/locale-cookie";
+import { getRequestLocale, setFollowedLocale } from "@/lib/account-locale";
 import { AUTH_SECRET } from "@/lib/env";
 import {
   DEMO_TICKET_TTL_MS,
@@ -58,8 +60,7 @@ export async function startPublicDemoAction(
   const visitorToken = isValidDemoVisitorToken(existingVisitorToken)
     ? existingVisitorToken
     : randomBytes(32).toString("base64url");
-  const nextLocale = cookieStore.get("NEXT_LOCALE")?.value;
-  const locale = nextLocale === "zh-CN" ? "zh-CN" : nextLocale === "zh-TW" ? "zh-TW" : "en-US";
+  const locale = await getRequestLocale();
   const now = new Date();
 
   let workspace;
@@ -77,6 +78,9 @@ export async function startPublicDemoAction(
     return { errorCode: "DEMO_INITIALIZATION_FAILED" };
   }
 
+  // The pages read the cookie, which can still hold the language of an account that
+  // was signed in here. A language chosen on this device stays as it is.
+  if (cookieStore.get(LOCALE_AUTO_COOKIE)) setFollowedLocale(cookieStore, locale);
   cookieStore.set(DEMO_VISITOR_COOKIE, visitorToken, demoVisitorCookieOptions(workspace.expiresAt));
   const ticketExpiresAt = Math.min(Date.now() + DEMO_TICKET_TTL_MS, workspace.expiresAt.getTime());
   const ticket = createDemoLoginTicket(
@@ -111,8 +115,7 @@ export async function resetPublicDemoAction(
     return { ...previous, errorCode: "DEMO_RESTRICTED" };
   }
 
-  const nextLocale = (await cookies()).get("NEXT_LOCALE")?.value;
-  const locale = nextLocale === "zh-CN" ? "zh-CN" : nextLocale === "zh-TW" ? "zh-TW" : "en-US";
+  const locale = await getRequestLocale();
   try {
     await resetDemoWorkspace({
       userId: context.principal.userId,

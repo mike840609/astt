@@ -10,17 +10,31 @@ import {
 import { log } from "@/lib/logger";
 import { prisma } from "@/lib/prisma";
 
-/** The language this request is shown in, for the settings of a new account. */
+/**
+ * The visitor's own language, for a new account and the public demo: the one chosen
+ * on this device, else the browser's. A cookie with the marker is skipped, because
+ * it can be the language of an account that signed in here before.
+ */
 export async function getRequestLocale(): Promise<Locale> {
   try {
-    return (
-      asLocale((await cookies()).get(LOCALE_COOKIE)?.value) ??
-      detectLocaleFromAcceptLanguage((await headers()).get("accept-language") ?? "")
-    );
+    const cookieStore = await cookies();
+    const chosen = cookieStore.get(LOCALE_AUTO_COOKIE)
+      ? null
+      : asLocale(cookieStore.get(LOCALE_COOKIE)?.value);
+    return chosen ?? detectLocaleFromAcceptLanguage((await headers()).get("accept-language") ?? "");
   } catch {
     // Not inside a request.
     return DEFAULT_LOCALE;
   }
+}
+
+/** Shows a language nobody chose on this device; the next sign-in may replace it. */
+export function setFollowedLocale(
+  cookieStore: Awaited<ReturnType<typeof cookies>>,
+  locale: Locale,
+): void {
+  cookieStore.set(LOCALE_COOKIE, locale, LOCALE_COOKIE_OPTIONS);
+  cookieStore.set(LOCALE_AUTO_COOKIE, "1", LOCALE_COOKIE_OPTIONS);
 }
 
 /**
@@ -39,14 +53,11 @@ export async function followAccountLocale(userId: string): Promise<void> {
       select: { locale: true },
     });
     const saved = asLocale(setting?.locale);
-    if (!saved) return;
     // Accounts used to be created with en-US whatever their language was, so a
-    // saved en-US cannot be told from that old default. Do not switch somebody
-    // from Chinese to English because of it.
-    if (saved === DEFAULT_LOCALE && (await getRequestLocale()) !== DEFAULT_LOCALE) return;
-
-    cookieStore.set(LOCALE_COOKIE, saved, LOCALE_COOKIE_OPTIONS);
-    cookieStore.set(LOCALE_AUTO_COOKIE, "1", LOCALE_COOKIE_OPTIONS);
+    // saved en-US cannot be told from that old default. Use the browser's language
+    // for it: English only where the browser asks for English as well.
+    const locale = saved && saved !== DEFAULT_LOCALE ? saved : await getRequestLocale();
+    setFollowedLocale(cookieStore, locale);
   } catch (error) {
     log.error("auth.locale.failed", { errorType: error instanceof Error ? error.name : "unknown" });
   }

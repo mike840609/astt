@@ -6,7 +6,7 @@ import { pickMessages } from "@/lib/i18n-utils";
 import { LargeTitleHeading } from "@/components/layout/large-title-heading";
 import { AccountsList } from "@/components/accounts/accounts-list";
 import { PortfolioHeatmap } from "@/components/analysis/portfolio-heatmap";
-import { getAllExchangeRates, resolveRate } from "@/lib/services/exchange-rate-service";
+import { getAllExchangeRates, ratesInto, resolveRate } from "@/lib/services/exchange-rate-service";
 import { getOrCreateSettings } from "@/lib/services/settings-service";
 import {
   fetchUserAccountsWithHoldings,
@@ -101,6 +101,10 @@ async function AccountsContent() {
           archivedAccounts={archivedAccounts}
           priceMap={priceMap}
           ratesMap={ratesMap}
+          tradeRates={ratesInto(
+            allRatesMap,
+            accounts.map((a) => a.currency),
+          )}
           baseCurrency={baseCurrency}
           overview={hasAssetAccounts ? <PortfolioHeatmap summary={summary} fillHeight /> : null}
         />

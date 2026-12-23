@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
+import { CheckboxField } from "@/components/ui/checkbox-field";
 import { toast } from "sonner";
 import { useTranslations } from "next-intl";
 import { assertOk, errorText } from "@/lib/api-error";
@@ -58,6 +59,10 @@ export function EditHoldingDialog({
     "STOCK" | "ETF" | "CRYPTO" | "MUTUAL_FUND" | "BOND" | "OTHER" | "OPTION"
   >(holding.assetType);
   const isOption = holding.assetType === "OPTION";
+  const [isSplit, setIsSplit] = useState(false);
+  const enteredQuantity = parseAmountInput(quantity);
+  // Closing a position (0) is a sale, never a split.
+  const quantityChanged = enteredQuantity > 0 && enteredQuantity !== holding.quantity;
   const optionDisplay = getOptionDisplay(holding, useOptionLabels());
   const isMobile = useIsMobile();
   const isDirty =
@@ -87,6 +92,7 @@ export function EditHoldingDialog({
     setQuantity(String(holding.quantity));
     setName(holding.name);
     setAssetType(holding.assetType);
+    setIsSplit(false);
   }
 
   async function handleSubmit(e: React.FormEvent) {
@@ -104,6 +110,7 @@ export function EditHoldingDialog({
     // Build update payload — only send changed fields
     const updates: Record<string, unknown> = { id: holding.id };
     if (parsedQty !== holding.quantity) updates.quantity = parsedQty;
+    if (quantityChanged && isSplit) updates.isSplit = true;
     if (name !== holding.name) updates.name = name;
     if (assetType !== holding.assetType) updates.assetType = assetType;
 
@@ -216,6 +223,18 @@ export function EditHoldingDialog({
         />
         {isOption && <p className="text-xs text-muted-foreground">{t("closeHint")}</p>}
       </div>
+
+      {quantityChanged && (
+        <div className="space-y-1">
+          <CheckboxField
+            label={t("isSplit")}
+            hint={t("isSplitHint")}
+            checked={isSplit}
+            onCheckedChange={setIsSplit}
+          />
+          <p className="text-xs text-muted-foreground">{t("tradeHint")}</p>
+        </div>
+      )}
 
       <div className="flex justify-end gap-2 pt-2">
         <Button

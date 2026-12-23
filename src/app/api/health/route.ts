@@ -126,7 +126,11 @@ export async function GET(request: Request) {
       // existence queries, and run them only on the empty-cache path.
       const [priceableHolding, priceableWatch] = await Promise.all([
         prisma.holding.findFirst({
-          where: { assetType: { in: ["STOCK", "ETF", "CRYPTO", "MUTUAL_FUND", "BOND", "OPTION"] } },
+          where: {
+            assetType: { in: ["STOCK", "ETF", "CRYPTO", "MUTUAL_FUND", "BOND", "OPTION"] },
+            // Sold-out holdings keep their row for the history; no job prices them.
+            quantity: { gt: 0 },
+          },
           select: { id: true },
         }),
         prisma.stockWatchItem.findFirst({ select: { id: true } }),

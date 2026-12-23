@@ -204,6 +204,7 @@ export function TrendChart({
   );
   const [pctMode, setPctMode] = usePersistedRange<PctMode>("trend-pct-mode", "off", PCT_MODES);
   const t = useTranslations("trendChart");
+  const locale = useLocale();
   const { privacyMode } = usePrivacyMode();
   const { isAnimationActive, onAnimationEnd } = useChartAnimation();
   const { handlers: crosshairHandlers } = useChartCrosshair();
@@ -230,9 +231,9 @@ export function TrendChart({
     (v: number, step?: number) => {
       if (privacyMode) return "";
       if (isPercentMode) return signedPct(v, pctDecimals(step));
-      return formatChartTick(v, step);
+      return formatChartTick(v, locale, step);
     },
-    [privacyMode, isPercentMode],
+    [privacyMode, isPercentMode, locale],
   );
 
   // Dashboard only: today's business day, so future-dated snapshots never plot after "now".

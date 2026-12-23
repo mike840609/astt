@@ -32,13 +32,13 @@ import {
   Building2,
   Car,
   ChevronDown,
-  ChevronRight,
   CreditCard,
   FileText,
   Folder,
   GripVertical,
   Landmark,
   MoreHorizontal,
+  Pencil,
   Pin,
   PinOff,
   Plus,
@@ -50,7 +50,7 @@ import type { LucideIcon } from "lucide-react";
 import { formatCurrency } from "@/lib/currencies";
 import { buildAssetAccountColorMap } from "@/lib/account-colors";
 import { toast } from "sonner";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { usePrivacyMode } from "@/components/layout/privacy-mode-context";
 import { useDensity } from "@/components/layout/density-context";
 import { AccountsOnboarding } from "./accounts-onboarding";
@@ -63,6 +63,10 @@ import type { AccountPriceMap } from "@/lib/services/account-service";
 const AccountForm = dynamic(() => import("./account-form").then((m) => m.AccountForm), {
   ssr: false,
 });
+const EditAccountDialog = dynamic(
+  () => import("./edit-account-dialog").then((m) => m.EditAccountDialog),
+  { ssr: false },
+);
 const QuickAddHolding = dynamic(
   () => import("./quick-add-holding").then((m) => m.QuickAddHolding),
   { ssr: false },
@@ -207,6 +211,7 @@ export function AccountsList({
   archivedAccounts,
   priceMap,
   ratesMap = {},
+  tradeRates = {},
   baseCurrency = "USD",
   overview,
 }: {
@@ -214,6 +219,8 @@ export function AccountsList({
   archivedAccounts: SerializedAccountWithHoldings[];
   priceMap: AccountPriceMap;
   ratesMap?: Record<string, number>;
+  /** Known rates into the account currencies; a missing pair is unknown, not 1. */
+  tradeRates?: Record<string, number>;
   baseCurrency?: string;
   /** Optional overview block (e.g. portfolio composition) rendered before the
    *  account list as an allocation synthesis. Hidden during manage-order mode. */
@@ -228,6 +235,7 @@ export function AccountsList({
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [pendingDelete, setPendingDelete] = useState<{ id: string; name: string } | null>(null);
   const [updatingId, setUpdatingId] = useState<string | null>(null);
+  const [editingAccount, setEditingAccount] = useState<SerializedAccountWithHoldings | null>(null);
   const [showArchived, setShowArchived] = useState(false);
   const [manageMode, setManageMode] = useState(false);
   const [savingOrder, setSavingOrder] = useState(false);
@@ -476,7 +484,10 @@ export function AccountsList({
   return (
     <div className="space-y-6 md:space-y-8">
       {accounts.length > 0 && (
-        <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between md:pb-6 md:border-b md:border-border/60">
+        <div
+          data-slot="accounts-header"
+          className="flex flex-col gap-4 md:flex-row md:flex-wrap md:items-end md:justify-between md:pb-6 md:border-b md:border-border/60"
+        >
           <div className="flex flex-col gap-1">
             <h2 className="text-sm font-medium text-muted-foreground">
               {t("accountsList.totalNetWorth", { defaultValue: "Total Net Worth" })}
@@ -494,14 +505,19 @@ export function AccountsList({
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {manageMode ? (
               <>
-                <Button variant="outline" onClick={cancelManageMode} disabled={savingOrder}>
+                <Button
+                  variant="outline"
+                  mobileTouch
+                  onClick={cancelManageMode}
+                  disabled={savingOrder}
+                >
                   <X className="h-4 w-4 mr-1.5" />
                   {t("common.cancel")}
                 </Button>
-                <Button onClick={saveManageOrder} disabled={savingOrder}>
+                <Button mobileTouch onClick={saveManageOrder} disabled={savingOrder}>
                   <Save className="h-4 w-4 mr-1.5" />
                   {savingOrder
                     ? t("common.saving", { defaultValue: "Saving..." })
@@ -527,7 +543,7 @@ export function AccountsList({
                   <ArrowUpDown className="h-4 w-4 mr-1.5" />
                   {t("accountsList.manageOrder")}
                 </Button>
-                <Button onClick={() => setShowForm(true)}>
+                <Button mobileTouch onClick={() => setShowForm(true)}>
                   <Plus className="h-4 w-4 mr-1.5" />
                   {t("accountsList.addAccount")}
                 </Button>
@@ -552,7 +568,10 @@ export function AccountsList({
           {accounts.length > 0 && overview}
 
           {accounts.length > 0 && (
-            <div className="hidden lg:block rounded-xl border overflow-hidden">
+            <div
+              data-slot="accounts-table"
+              className="hidden lg:block rounded-xl border overflow-x-auto max-[84rem]:[&_:is(th,td)]:px-3"
+            >
               <table className="w-full text-sm">
                 <thead>
                   <tr className="border-b bg-muted/30">
@@ -562,13 +581,13 @@ export function AccountsList({
                     <th className="px-4 py-3 text-left font-semibold">
                       {t("accountsList.colCategory")}
                     </th>
-                    <th className="hidden lg:table-cell px-4 py-3 text-left font-semibold w-16">
+                    <th className="hidden min-[84rem]:table-cell px-4 py-3 text-left font-semibold w-16">
                       {t("accountsList.colCurrency")}
                     </th>
                     <th className="px-4 py-3 text-left font-semibold">
                       {t("accountsList.colHoldings")}
                     </th>
-                    <th className="hidden lg:table-cell px-4 py-3 text-right font-semibold">
+                    <th className="hidden min-[84rem]:table-cell px-4 py-3 text-right font-semibold">
                       {t("accountsList.colNative")}
                     </th>
                     <th className="px-4 py-3 text-right font-semibold">
@@ -603,6 +622,7 @@ export function AccountsList({
                           ratesMap={ratesMap}
                           onNavigate={() => router.push(`/accounts/${account.id}`)}
                           onDelete={deleteAccount}
+                          onEdit={setEditingAccount}
                           onTogglePin={togglePinAccount}
                           onArchive={archiveAccount}
                           isDeleting={deletingId === account.id}
@@ -633,6 +653,7 @@ export function AccountsList({
                           ratesMap={ratesMap}
                           onNavigate={() => router.push(`/accounts/${account.id}`)}
                           onDelete={deleteAccount}
+                          onEdit={setEditingAccount}
                           onTogglePin={togglePinAccount}
                           onArchive={archiveAccount}
                           isDeleting={deletingId === account.id}
@@ -662,6 +683,7 @@ export function AccountsList({
                   <div className="flex md:hidden gap-2">
                     <Button
                       variant="outline"
+                      mobileTouch
                       className="flex-1"
                       onClick={() => setShowQuickAdd(true)}
                     >
@@ -670,6 +692,7 @@ export function AccountsList({
                     </Button>
                     <Button
                       variant="outline"
+                      mobileTouch
                       className="flex-1"
                       onClick={enterManageMode}
                       disabled={accounts.length === 0}
@@ -683,6 +706,7 @@ export function AccountsList({
                   <div className="flex md:hidden gap-2">
                     <Button
                       variant="outline"
+                      mobileTouch
                       className="flex-1"
                       onClick={cancelManageMode}
                       disabled={savingOrder}
@@ -690,7 +714,12 @@ export function AccountsList({
                       <X className="h-4 w-4 mr-1.5" />
                       {t("common.cancel")}
                     </Button>
-                    <Button className="flex-1" onClick={saveManageOrder} disabled={savingOrder}>
+                    <Button
+                      mobileTouch
+                      className="flex-1"
+                      onClick={saveManageOrder}
+                      disabled={savingOrder}
+                    >
                       <Save className="h-4 w-4 mr-1.5" />
                       {savingOrder
                         ? t("common.saving", { defaultValue: "Saving..." })
@@ -718,6 +747,7 @@ export function AccountsList({
                         ratesMap={ratesMap}
                         baseCurrency={baseCurrency}
                         onDelete={deleteAccount}
+                        onEdit={setEditingAccount}
                         onTogglePin={togglePinAccount}
                         onArchive={archiveAccount}
                         isDeleting={deletingId === account.id}
@@ -743,6 +773,7 @@ export function AccountsList({
                         ratesMap={ratesMap}
                         baseCurrency={baseCurrency}
                         onDelete={deleteAccount}
+                        onEdit={setEditingAccount}
                         onTogglePin={togglePinAccount}
                         onArchive={archiveAccount}
                         isDeleting={deletingId === account.id}
@@ -794,6 +825,7 @@ export function AccountsList({
                         <Button
                           variant="outline"
                           size="sm"
+                          mobileTouch
                           onClick={() => unarchiveAccount(account)}
                           disabled={updatingId === account.id}
                         >
@@ -803,6 +835,7 @@ export function AccountsList({
                         <Button
                           variant="destructive"
                           size="sm"
+                          mobileTouch
                           onClick={() => deleteAccount(account.id)}
                           disabled={deletingId === account.id}
                         >
@@ -826,11 +859,15 @@ export function AccountsList({
           defaultCurrency={baseCurrency}
         />
       )}
+      {editingAccount && (
+        <EditAccountDialog account={editingAccount} onClose={() => setEditingAccount(null)} />
+      )}
       {showQuickAdd && (
         <QuickAddHolding
           open={showQuickAdd}
           onClose={() => setShowQuickAdd(false)}
           accounts={accounts}
+          rates={tradeRates}
           defaultCurrency={baseCurrency}
         />
       )}
@@ -1006,7 +1043,7 @@ function ReorderItem({
           <button
             type="button"
             aria-label={t("accountsList.dragHandleLabel")}
-            className="inline-flex items-center justify-center rounded-md p-1 text-muted-foreground hover:bg-muted/60 cursor-grab active:cursor-grabbing touch-none"
+            className="inline-flex items-center justify-center rounded-md p-1 text-muted-foreground hover:bg-muted/60 pointer-coarse:size-11 shrink-0 cursor-grab active:cursor-grabbing touch-none"
             onPointerDown={(event) => dragControls.start(event)}
           >
             <GripVertical className="h-4 w-4" aria-hidden />
@@ -1019,7 +1056,7 @@ function ReorderItem({
             </p>
           </div>
         </div>
-        <Button variant="ghost" size="sm" onClick={onTogglePinned}>
+        <Button variant="ghost" size="sm" mobileTouch onClick={onTogglePinned}>
           {item.isPinned ? <PinOff className="h-4 w-4" /> : <Pin className="h-4 w-4" />}
           {item.isPinned ? t("accountsList.unpin") : t("accountsList.pin")}
         </Button>
@@ -1036,6 +1073,7 @@ function DesktopAccountRow({
   ratesMap,
   onNavigate,
   onDelete,
+  onEdit,
   onTogglePin,
   onArchive,
   isDeleting,
@@ -1050,6 +1088,7 @@ function DesktopAccountRow({
   ratesMap: Record<string, number>;
   onNavigate: () => void;
   onDelete: (id: string) => void;
+  onEdit: (account: SerializedAccountWithHoldings) => void;
   onTogglePin: (account: SerializedAccountWithHoldings) => void;
   onArchive: (account: SerializedAccountWithHoldings) => void;
   isDeleting: boolean;
@@ -1094,7 +1133,7 @@ function DesktopAccountRow({
           <span>{label}</span>
         </span>
       </td>
-      <td className="hidden lg:table-cell px-4 py-3.5 text-xs font-mono text-muted-foreground w-16">
+      <td className="hidden min-[84rem]:table-cell px-4 py-3.5 text-xs font-mono text-muted-foreground w-16">
         {account.currency}
       </td>
       <td className="px-4 py-3.5 text-sm text-muted-foreground tabular-nums">
@@ -1104,7 +1143,7 @@ function DesktopAccountRow({
           <span className="text-muted-foreground/40">—</span>
         )}
       </td>
-      <td className="hidden lg:table-cell px-4 py-3.5 text-right text-sm text-muted-foreground tabular-nums">
+      <td className="hidden min-[84rem]:table-cell px-4 py-3.5 text-right text-sm text-muted-foreground tabular-nums">
         {isSameCurrency ? (
           <span className="text-muted-foreground/40">—</span>
         ) : privacyMode ? (
@@ -1117,6 +1156,12 @@ function DesktopAccountRow({
         <p className="font-semibold tabular-nums">
           {privacyMode ? HIDDEN : formatCurrency(baseValue, baseCurrency)}
         </p>
+        {/* Takes the place of the original-currency column, which needs a wide screen. */}
+        {!isSameCurrency && (
+          <p className="mt-0.5 text-xs text-muted-foreground tabular-nums min-[84rem]:hidden">
+            {privacyMode ? HIDDEN : formatCurrency(nativeValue, account.currency)}
+          </p>
+        )}
       </td>
       <td className="hidden lg:table-cell px-4 py-3.5 text-right w-24">
         <div className="flex flex-col items-end gap-1">
@@ -1150,6 +1195,10 @@ function DesktopAccountRow({
             <MoreHorizontal className="h-4 w-4" />
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
+            <DropdownMenuItem onClick={() => onEdit(account)}>
+              <Pencil className="h-4 w-4" />
+              {t("accountForm.editTitle")}
+            </DropdownMenuItem>
             <DropdownMenuItem onClick={() => onTogglePin(account)}>
               {account.isPinned ? <PinOff className="h-4 w-4" /> : <Pin className="h-4 w-4" />}
               {account.isPinned ? t("accountsList.unpin") : t("accountsList.pin")}
@@ -1180,6 +1229,7 @@ function MobileSummaryStrip({
 }) {
   const { privacyMode } = usePrivacyMode();
   const t = useTranslations();
+  const locale = useLocale();
 
   return (
     <div className="flex items-center justify-between text-sm">
@@ -1187,13 +1237,17 @@ function MobileSummaryStrip({
         <div>
           <p className="text-xs text-muted-foreground">{t("accountsList.assets")}</p>
           <p className="font-semibold tabular-nums text-[var(--gain-ink)]">
-            {privacyMode ? HIDDEN : formatCurrency(totalAssets, baseCurrency, true)}
+            {privacyMode
+              ? HIDDEN
+              : formatCurrency(totalAssets, baseCurrency, { compact: true, locale })}
           </p>
         </div>
         <div>
           <p className="text-xs text-muted-foreground">{t("accountsList.liabilities")}</p>
           <p className="font-semibold tabular-nums text-[var(--loss-ink)]">
-            {privacyMode ? HIDDEN : formatCurrency(totalLiabilities, baseCurrency, true)}
+            {privacyMode
+              ? HIDDEN
+              : formatCurrency(totalLiabilities, baseCurrency, { compact: true, locale })}
           </p>
         </div>
       </div>
@@ -1208,6 +1262,7 @@ function MobileAccountRow({
   ratesMap,
   baseCurrency,
   onDelete,
+  onEdit,
   onTogglePin,
   onArchive,
   isDeleting,
@@ -1219,6 +1274,7 @@ function MobileAccountRow({
   ratesMap: Record<string, number>;
   baseCurrency: string;
   onDelete: (id: string) => void;
+  onEdit: (account: SerializedAccountWithHoldings) => void;
   onTogglePin: (account: SerializedAccountWithHoldings) => void;
   onArchive: (account: SerializedAccountWithHoldings) => void;
   isDeleting: boolean;
@@ -1240,7 +1296,8 @@ function MobileAccountRow({
 
   return (
     <div
-      className="relative group motion-safe:stagger-rise"
+      data-slot="account-row"
+      className="group flex items-center bg-card hover:bg-muted/40 active:bg-muted/60 transition-colors motion-safe:stagger-rise"
       style={{ "--i": Math.min(index, STAGGER_CAP) } as React.CSSProperties}
     >
       <Link
@@ -1248,10 +1305,9 @@ function MobileAccountRow({
         href={`/accounts/${account.id}`}
         prefetch={false}
         transitionTypes={["nav-forward"]}
+        className="min-w-0 flex-1"
       >
-        <div
-          className={`flex items-center gap-3 ${isCompact ? "px-4 py-2.5" : "px-4 py-3.5"} bg-card hover:bg-muted/40 active:bg-muted/60 transition-colors`}
-        >
+        <div className={`flex items-center gap-3 pl-4 pr-1 ${isCompact ? "py-2.5" : "py-3.5"}`}>
           <div className="flex items-center justify-center h-9 w-9 rounded-lg bg-muted/60 shrink-0">
             <CategoryIcon className="h-4 w-4 text-muted-foreground" />
           </div>
@@ -1279,22 +1335,22 @@ function MobileAccountRow({
               </p>
             )}
           </div>
-          <ChevronRight className="h-4 w-4 text-muted-foreground/50 shrink-0" />
         </div>
       </Link>
-      <div
-        className="absolute top-1/2 -translate-y-1/2 right-10 z-10"
-        onClick={(e) => e.preventDefault()}
-      >
+      <div className="mr-1 shrink-0">
         <DropdownMenu>
           <DropdownMenuTrigger
-            className="inline-flex items-center justify-center rounded-md h-7 w-7 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100 data-[state=open]:opacity-100 hover:bg-accent hover:text-accent-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="inline-flex items-center justify-center rounded-md size-11 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100 data-[state=open]:opacity-100 hover:bg-accent hover:text-accent-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
             disabled={isDeleting || isUpdating}
             aria-label={t("common.actionsFor", { name: account.name })}
           >
             <MoreHorizontal className="h-4 w-4" />
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
+            <DropdownMenuItem onClick={() => onEdit(account)}>
+              <Pencil className="h-4 w-4" />
+              {t("accountForm.editTitle")}
+            </DropdownMenuItem>
             <DropdownMenuItem onClick={() => onTogglePin(account)}>
               {account.isPinned ? <PinOff className="h-4 w-4" /> : <Pin className="h-4 w-4" />}
               {account.isPinned ? t("accountsList.unpin") : t("accountsList.pin")}

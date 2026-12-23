@@ -124,10 +124,8 @@ test("2. create an account, add a holding manually, and see it in the list", asy
   await page.getByRole("button", { name: "Enter manually" }).click();
 
   const symbol = `TSTT${Date.now().toString().slice(-4)}`; // unique-ish symbol
-  // Fill name BEFORE symbol: the name input is inside {!symbol && ...} in the component
-  // and disappears as soon as the symbol field has a value.
-  await page.fill('input[placeholder="e.g. Apple Inc."]', "E2E Test Corp");
   await page.fill('input[placeholder="e.g. AAPL"]', symbol);
+  await page.fill('input[placeholder="e.g. Apple Inc."]', "E2E Test Corp");
   await page.fill('input[placeholder="e.g. 100"]', "5");
 
   // exact: true to avoid matching the Next.js dev toolbar button ("Open Next.js Dev Tools")

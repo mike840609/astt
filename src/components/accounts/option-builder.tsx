@@ -4,6 +4,7 @@ import { useId, useState, useEffect, useRef, useCallback } from "react";
 import { useTranslations } from "next-intl";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { PayFromCashField, type useCashPayment } from "./pay-from-cash";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -73,9 +74,17 @@ interface OptionBuilderProps {
   /** When provided, called instead of onSubmit — lets the parent handle submission (e.g. account selection). */
   onConfigure?: (payload: SubmitPayload) => void;
   onCancel: () => void;
+  /** Lets the purchase be paid from the account's cash; the parent confirms and posts it. */
+  payment?: ReturnType<typeof useCashPayment>;
 }
 
-export function OptionBuilder({ loading, onSubmit, onConfigure, onCancel }: OptionBuilderProps) {
+export function OptionBuilder({
+  loading,
+  onSubmit,
+  onConfigure,
+  onCancel,
+  payment,
+}: OptionBuilderProps) {
   const t = useTranslations("optionBuilder");
   const optionLabels = useOptionLabels();
   const quickAddT = useTranslations("quickAddHolding");
@@ -385,6 +394,14 @@ export function OptionBuilder({ loading, onSubmit, onConfigure, onCancel }: Opti
     !unitPriceError &&
     (parsedUnitPrice === undefined || parsedUnitPrice > 0);
 
+  const trade = {
+    quantity: qtyNum,
+    unitPrice: parsedUnitPrice ?? NaN,
+    multiplier: 100,
+    currency: "USD",
+  };
+  const cashState = payment?.check(trade);
+
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
       {/* ── Underlying ── */}
@@ -548,6 +565,8 @@ export function OptionBuilder({ loading, onSubmit, onConfigure, onCancel }: Opti
         {unitPriceError && <p className="text-xs text-destructive">{unitPriceError}</p>}
       </div>
 
+      {payment && <PayFromCashField payment={payment} trade={trade} />}
+
       {/* ── Summary / cost preview ── */}
       {previewParsed && (
         <div className="rounded-md bg-muted/50 px-3 py-2 space-y-0.5">
@@ -620,8 +639,14 @@ export function OptionBuilder({ loading, onSubmit, onConfigure, onCancel }: Opti
         <Button type="button" variant="outline" onClick={onCancel}>
           {t("cancel")}
         </Button>
-        <Button type="submit" disabled={!canSubmit}>
-          {onConfigure ? t("next") : loading ? t("adding") : t("addOption")}
+        <Button type="submit" disabled={!canSubmit || cashState?.blocked}>
+          {onConfigure
+            ? t("next")
+            : loading
+              ? t("adding")
+              : cashState?.confirming
+                ? quickAddT("payFromCashConfirm")
+                : t("addOption")}
         </Button>
       </div>
     </form>

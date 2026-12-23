@@ -37,6 +37,7 @@ interface HoldingRowProps {
   totalValue: number;
   accountCurrency: string;
   onEdit: (holding: HoldingWithPrice) => void;
+  onSell: (holding: HoldingWithPrice) => void;
   onDelete: (holdingId: string) => void;
   /** Indented as a member of an underlying group. */
   nested?: boolean;
@@ -47,6 +48,7 @@ export function HoldingRow({
   totalValue,
   accountCurrency,
   onEdit,
+  onSell,
   onDelete,
   nested = false,
 }: HoldingRowProps) {
@@ -156,6 +158,7 @@ export function HoldingRow({
           <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
+          <DropdownMenuItem onClick={() => onSell(h)}>{t("sellHolding.sell")}</DropdownMenuItem>
           <DropdownMenuItem onClick={() => onEdit(h)}>{t("common.edit")}</DropdownMenuItem>
           <DropdownMenuItem className="text-destructive" onClick={() => onDelete(h.id)}>
             {t("common.delete")}

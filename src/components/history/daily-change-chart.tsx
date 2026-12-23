@@ -12,7 +12,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { useFormatter, useTranslations } from "next-intl";
+import { useFormatter, useLocale, useTranslations } from "next-intl";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ChartTooltipContainer, ChartTooltipRow } from "@/components/ui/chart-tooltip";
 import { usePrivacyMode } from "@/components/layout/privacy-mode-context";
@@ -99,6 +99,7 @@ function DailyChangeTooltip({
 
 export function DailyChangeChart({ snapshots, baseCurrency, className }: Props) {
   const t = useTranslations("history");
+  const locale = useLocale();
   const format = useFormatter();
   const { privacyMode } = usePrivacyMode();
   const { handlers: crosshairHandlers } = useChartCrosshair();
@@ -192,7 +193,7 @@ export function DailyChangeChart({ snapshots, baseCurrency, className }: Props) 
                   tick={{ fontSize: 11 }}
                   tickLine={false}
                   axisLine={false}
-                  tickFormatter={(value) => (privacyMode ? "" : formatChartTick(value))}
+                  tickFormatter={(value) => (privacyMode ? "" : formatChartTick(value, locale))}
                 />
                 <Tooltip
                   cursor={{ fill: "var(--muted)", opacity: 0.3 }}

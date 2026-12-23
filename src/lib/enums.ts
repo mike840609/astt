@@ -12,6 +12,19 @@ export const ACCOUNT_CATEGORIES = [
   "OTHER",
 ] as const;
 
+type AccountType = (typeof ACCOUNT_TYPES)[number];
+type AccountCategory = (typeof ACCOUNT_CATEGORIES)[number];
+
+/** Which categories an account of each type can have; the first is the default. */
+export const CATEGORIES_BY_TYPE: Record<AccountType, readonly AccountCategory[]> = {
+  ASSET: ["BANK", "BROKERAGE", "CRYPTO_WALLET", "PROPERTY", "VEHICLE", "OTHER"],
+  LIABILITY: ["CREDIT_CARD", "LOAN", "MORTGAGE", "OTHER"],
+};
+
+export function isCategoryOfType(category: string, type: AccountType): boolean {
+  return CATEGORIES_BY_TYPE[type].some((c) => c === category);
+}
+
 export const HOLDING_ASSET_TYPES = [
   "STOCK",
   "ETF",

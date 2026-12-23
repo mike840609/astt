@@ -1,5 +1,6 @@
 import type { CashTransactionType, TransactionType } from "@/generated/prisma/client";
 import { Decimal } from "@/generated/prisma/internal/prismaNamespace";
+import { resolveRate } from "@/lib/services/exchange-rate-service";
 
 type CashTxInput = { type: CashTransactionType; amount: number };
 type HoldingTxInput = { type: TransactionType; quantity: number };
@@ -63,4 +64,40 @@ export function calculateHoldingQuantityDelta(
   return (
     (newTx ? getHoldingQuantityEffect(newTx) : 0) - (oldTx ? getHoldingQuantityEffect(oldTx) : 0)
   );
+}
+
+/**
+ * What a purchase costs or a sale brings in, in the account's currency at the
+ * column's 8 decimals. Null when the exchange rate is unknown: callers must then
+ * write nothing instead of guessing an amount of real money.
+ */
+export function tradeCashAmount(
+  trade: {
+    quantity: Decimal | number;
+    unitPrice: number;
+    /** Shares per unit: 100 for an option contract. */
+    multiplier?: number | null;
+    currency: string;
+  },
+  accountCurrency: string,
+  rates: Map<string, number>,
+): Decimal | null {
+  const rate = resolveRate(rates, trade.currency, accountCurrency);
+  if (rate === undefined) return null;
+  const amount = new Decimal(trade.quantity)
+    .times(trade.unitPrice)
+    .times(trade.multiplier ?? 1)
+    .times(rate);
+  return new Decimal(amount.toFixed(8));
+}
+
+/**
+ * A quantity edit the user marked as a stock split: `cashDebit` 0 on an EDIT row
+ * says the change is explained and no cash moved.
+ */
+export function isSplitTransaction(tx: {
+  type: TransactionType;
+  cashDebit?: Decimal | null;
+}): boolean {
+  return tx.type === "EDIT" && tx.cashDebit != null && tx.cashDebit.isZero();
 }

@@ -4,7 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { getAllExchangeRates, resolveRate } from "./exchange-rate-service";
 import { getCachedNetWorthSummary } from "./net-worth-service";
 import type { Decimal } from "@/generated/prisma/internal/prismaNamespace";
-import type { MonthlyContribution } from "./analysis-service";
+import { CASH_CATEGORIES, type MonthlyContribution } from "./analysis-service";
 
 export interface NormalizedSnapshot {
   id: string;
@@ -129,13 +129,20 @@ export function normalizeSnapshots(
     .sort((a, b) => a.date.localeCompare(b.date));
 }
 
+/** The type a snapshot entry carries itself, for accounts that were deleted since. */
+function stampedType(entry: { type?: unknown }): AccountMeta["type"] | undefined {
+  return entry.type === "ASSET" || entry.type === "LIABILITY" ? entry.type : undefined;
+}
+
 /**
- * Revalue a lossless breakdown only when every entry can be classified.
+ * Revalue a lossless breakdown only when every entry can be classified, by the
+ * live account's type or by the one deleting it left on the entry.
  *
- * Deleted accounts have no trustworthy sign: guessing ASSET or LIABILITY could
- * silently invert their contribution to net worth. A missing/malformed entry
- * therefore makes the whole breakdown unusable and preserves the snapshot's
- * signed aggregate relationship through the legacy conversion path.
+ * Accounts deleted before entries carried a type have no trustworthy sign:
+ * guessing ASSET or LIABILITY could silently invert their contribution to net
+ * worth. A missing/malformed entry therefore makes the whole breakdown unusable
+ * and preserves the snapshot's signed aggregate relationship through the legacy
+ * conversion path.
  */
 function normalizeBreakdown(
   breakdown: unknown,
@@ -154,13 +161,13 @@ function normalizeBreakdown(
   for (const [accountId, rawEntry] of entries) {
     if (!rawEntry || typeof rawEntry !== "object" || Array.isArray(rawEntry)) return null;
 
-    const entry = rawEntry as { value?: unknown; currency?: unknown };
+    const entry = rawEntry as { value?: unknown; currency?: unknown; type?: unknown };
     const hasNumericValue =
       typeof entry.value === "number" ||
       (typeof entry.value === "string" && entry.value.trim().length > 0);
     const value = hasNumericValue ? Number(entry.value) : Number.NaN;
     const currency = typeof entry.currency === "string" ? entry.currency.trim() : "";
-    const accountType = accountTypeMap.get(accountId);
+    const accountType = accountTypeMap.get(accountId) ?? stampedType(entry);
 
     if (!Number.isFinite(value) || !currency || !accountType) return null;
 
@@ -452,6 +459,13 @@ export interface SnapshotBreakdown {
   date: string;
   /** accountId → value in baseCurrency */
   accountValues: Record<string, number>;
+  /** ISO instant the snapshot was taken; missing → the cron run of its day. */
+  takenAt?: string;
+  /**
+   * False for legacy rows that stored totals only. An empty breakdown is real
+   * data (no active accounts). Missing → derived from `accountValues`.
+   */
+  hasBreakdown?: boolean;
 }
 
 /** Minimal account metadata needed for category/mover computations. */
@@ -475,6 +489,17 @@ export interface RawHistoryData {
    * necessarily drops them, so the UI can disclose the difference.
    */
   unattributedDates: string[];
+  /** Deleted accounts whose type their snapshot entries still carry. */
+  deletedAccounts?: Pick<AccountMeta, "id" | "type">[];
+  /** See getUnpaidHoldingChanges. */
+  unpaidHoldingChanges?: UnpaidHoldingChange[];
+}
+
+/** A holding changed by hand without recording which cash paid for it. */
+export interface UnpaidHoldingChange {
+  accountId: string;
+  /** ISO instant of the entry. */
+  changedAt: string;
 }
 
 /**
@@ -519,27 +544,37 @@ export async function getRawHistoryWithBreakdown(
 
   const liveAccountIds = new Set(accountsRaw.map((a) => a.id));
   const unattributedDates: string[] = [];
+  const deletedTypes = new Map<string, AccountMeta["type"]>();
 
   const snapshots: SnapshotBreakdown[] = Array.from(dedupedMap.entries())
     .sort(([a], [b]) => a.localeCompare(b))
-    .map(([date, { breakdown }]) => {
+    .map(([date, { breakdown, createdAt }]) => {
       const accountValues: Record<string, number> = {};
       let hasDeletedAccount = false;
+      const hasBreakdown =
+        !!breakdown && typeof breakdown === "object" && !Array.isArray(breakdown);
 
-      if (breakdown && typeof breakdown === "object" && !Array.isArray(breakdown)) {
-        const raw = breakdown as Record<string, { value?: unknown; currency?: unknown }>;
+      if (hasBreakdown) {
+        const raw = breakdown as Record<
+          string,
+          { value?: unknown; currency?: unknown; type?: unknown }
+        >;
         for (const [accountId, entry] of Object.entries(raw)) {
           const value = typeof entry?.value === "number" ? entry.value : Number(entry?.value ?? 0);
           const currency = typeof entry?.currency === "string" ? entry.currency : "USD";
           const rate = resolveRate(allRatesMap, currency, targetBaseCurrency) ?? 1;
           accountValues[accountId] = value * rate;
-          if (!liveAccountIds.has(accountId)) hasDeletedAccount = true;
+          if (!liveAccountIds.has(accountId)) {
+            hasDeletedAccount = true;
+            const type = entry && stampedType(entry);
+            if (type) deletedTypes.set(accountId, type);
+          }
         }
       }
 
       if (hasDeletedAccount) unattributedDates.push(date);
 
-      return { date, accountValues };
+      return { date, accountValues, takenAt: createdAt.toISOString(), hasBreakdown };
     });
 
   const accounts: AccountMeta[] = accountsRaw.map((a) => ({
@@ -549,7 +584,53 @@ export async function getRawHistoryWithBreakdown(
     type: a.type,
   }));
 
-  return { snapshots, accounts, unattributedDates };
+  const deletedAccounts = Array.from(deletedTypes, ([id, type]) => ({ id, type }));
+
+  return { snapshots, accounts, unattributedDates, deletedAccounts };
+}
+
+/**
+ * The instants at which the user changed what an account holds without recording
+ * cash. The value they added or removed is the user's money, but only the
+ * snapshots know how much it was; resolveContributions reads it there.
+ */
+export async function getUnpaidHoldingChanges(userId: string): Promise<UnpaidHoldingChange[]> {
+  const rows = await prisma.unpaidHoldingChange.findMany({
+    where: { account: { userId } },
+    select: { accountId: true, createdAt: true },
+  });
+  return rows.map(({ accountId, createdAt }) => ({
+    accountId,
+    changedAt: createdAt.toISOString(),
+  }));
+}
+
+/**
+ * The same instants for a holding from a backup made before they were stored,
+ * read from its transactions. The migration that added the table did this for
+ * existing data; keep the two in step.
+ */
+export function unpaidChangesOfHolding(holding: {
+  assetType: string;
+  createdAt?: string;
+  transactions?: {
+    type: string;
+    note?: string | null;
+    createdAt?: string;
+    cashDebit?: unknown;
+    materializedAt?: string | null;
+    recurringId?: string | null;
+  }[];
+}): Date[] {
+  const added = holding.createdAt ? new Date(holding.createdAt) : new Date();
+  return (holding.transactions ?? []).flatMap((t) => {
+    if (t.cashDebit != null || t.materializedAt || t.recurringId) return [];
+    // Expired options settled into cash before the sweep recorded it in cashDebit.
+    if (t.type === "SELL" && t.note === "Expired" && holding.assetType === "OPTION") return [];
+    const entered = t.createdAt ? new Date(t.createdAt) : new Date();
+    // A purchase dated back to its real day still arrived when it was added.
+    return added > entered ? [entered, added] : [entered];
+  });
 }
 
 /** Net cash contribution for a single account in one calendar month. */
@@ -559,13 +640,17 @@ export interface AccountMonthlyContribution {
   monthKey: string;
   /** Net-worth impact in baseCurrency (liability balance changes are inverted). */
   contributions: number;
+  /** ISO instant the balance changed. Missing on monthly totals. */
+  changedAt?: string;
 }
 
 /**
- * Like getMonthlyCashFlow but scoped per account, enabling F11 attribution math.
- * Returns one entry per (accountId, month) pair that has any cash activity.
+ * Every cash row that moved the user's own money, one entry per row with the
+ * instant the balance changed: deposits, withdrawals, and balance edits on cash
+ * and debt accounts. An edit elsewhere (a home, a car) is a revaluation, so it
+ * stays market performance.
  */
-export async function getAccountMonthlyCashFlow(
+export async function getAccountCashFlowRows(
   userId: string,
   baseCurrency: string,
 ): Promise<AccountMonthlyContribution[]> {
@@ -578,7 +663,7 @@ export async function getAccountMonthlyCashFlow(
   const [accounts, allRatesMap, firstSnapshot, firstSeenRows] = await Promise.all([
     prisma.account.findMany({
       where: { userId },
-      select: { id: true, currency: true, type: true },
+      select: { id: true, currency: true, type: true, category: true },
     }),
     getAllExchangeRates(),
     prisma.netWorthSnapshot.findFirst({
@@ -601,7 +686,7 @@ export async function getAccountMonthlyCashFlow(
 
   // Per-account baseline (#509 generalized): an account added after the first
   // breakdown starts at its own first snapshot, whose value
-  // addFirstAppearanceContributions counts as a contribution — so its flows
+  // resolveContributions counts as a contribution — so its flows
   // before that snapshot are already inside it and must not count twice.
   // Accounts in the earliest breakdown, or in none yet, keep the first snapshot.
   const firstBreakdownAt = Math.min(...firstSeenRows.map((r) => r.date.getTime()));
@@ -609,9 +694,7 @@ export async function getAccountMonthlyCashFlow(
     firstSeenRows.filter((r) => r.date.getTime() > firstBreakdownAt).map((r) => [r.accountId, r]),
   );
 
-  const accountMetaMap = new Map(
-    accounts.map((account) => [account.id, { currency: account.currency, type: account.type }]),
-  );
+  const accountMetaMap = new Map(accounts.map((account) => [account.id, account]));
 
   // #509 — floor the transaction scan to the user's earliest snapshot instant,
   // exclusive. The first analysis bucket uses its own first snapshot as the
@@ -634,7 +717,7 @@ export async function getAccountMonthlyCashFlow(
   const transactions = await prisma.cashTransaction.findMany({
     where: {
       accountId: { in: accounts.map((a) => a.id) },
-      type: { in: ["DEPOSIT", "WITHDRAWAL"] },
+      type: { in: ["DEPOSIT", "WITHDRAWAL", "EDIT"] },
       ...(floor
         ? {
             OR: [
@@ -680,9 +763,18 @@ export async function getAccountMonthlyCashFlow(
     orderBy: { createdAt: "asc" },
   });
 
-  const byKey = new Map<string, number>();
+  const rows: AccountMonthlyContribution[] = [];
 
   for (const tx of transactions) {
+    const account = accountMetaMap.get(tx.accountId);
+    if (
+      tx.type === "EDIT" &&
+      account?.type !== "LIABILITY" &&
+      !CASH_CATEGORIES.has(account?.category ?? "")
+    ) {
+      continue;
+    }
+
     // materializedAt is both the durable generated-row marker and, for new
     // rows, the exact balance-change instant. It remains populated when rule
     // deletion nulls recurringId.
@@ -694,14 +786,14 @@ export async function getAccountMonthlyCashFlow(
     // instant is irretrievable, so retain the like-for-like business-day
     // fallback rather than pretending the estimate is exact.
     const isGenerated = tx.materializedAt !== null || tx.recurringId !== null;
+    const hasUsefulPostingBound =
+      tx.materializedAt !== null &&
+      (!tx.materializedAtEstimated ||
+        tx.occurrenceDate === null ||
+        tx.materializedAt.getTime() !== tx.occurrenceDate.getTime());
     if (firstSnapshot) {
       const baseline = firstSeen.get(tx.accountId) ?? firstSnapshot;
       const effectiveAt = (tx.occurrenceDate ?? tx.createdAt).getTime();
-      const hasUsefulPostingBound =
-        tx.materializedAt !== null &&
-        (!tx.materializedAtEstimated ||
-          tx.occurrenceDate === null ||
-          tx.materializedAt.getTime() !== tx.occurrenceDate.getTime());
       // Manual rows: the SQL floor above, re-applied per account.
       const isAfterBaseline = !isGenerated
         ? effectiveAt > baseline.createdAt.getTime()
@@ -714,14 +806,42 @@ export async function getAccountMonthlyCashFlow(
     // Bucket by when the cash flow actually happened (occurrenceDate), falling
     // back to createdAt for legacy rows that never recorded one (#498).
     const monthKey = (tx.occurrenceDate ?? tx.createdAt).toISOString().slice(0, 7);
-    const key = `${tx.accountId}::${monthKey}`;
-    const account = accountMetaMap.get(tx.accountId);
     const currency = account?.currency ?? "USD";
     const rate = resolveRate(allRatesMap, currency, baseCurrency) ?? 1;
     const amount = Number(tx.amount) * rate;
-    const balanceDelta = tx.type === "DEPOSIT" ? amount : -amount;
+    // An EDIT row stores the signed difference itself.
+    const balanceDelta = tx.type === "WITHDRAWAL" ? -amount : amount;
     const signed = account?.type === "LIABILITY" ? -balanceDelta : balanceDelta;
-    byKey.set(key, (byKey.get(key) ?? 0) + signed);
+    // Without an exact posting instant a generated row belongs to its business
+    // day: use that day's start (Taipei), before the snapshot that includes it.
+    const changedAt = hasUsefulPostingBound
+      ? tx.materializedAt!
+      : isGenerated && tx.occurrenceDate
+        ? new Date(tx.occurrenceDate.getTime() - 8 * 60 * 60 * 1000)
+        : tx.createdAt;
+    rows.push({
+      accountId: tx.accountId,
+      monthKey,
+      contributions: signed,
+      changedAt: changedAt.toISOString(),
+    });
+  }
+
+  return rows;
+}
+
+/**
+ * getAccountCashFlowRows summed to one entry per (accountId, month) pair that
+ * has any cash activity.
+ */
+export async function getAccountMonthlyCashFlow(
+  userId: string,
+  baseCurrency: string,
+): Promise<AccountMonthlyContribution[]> {
+  const byKey = new Map<string, number>();
+  for (const row of await getAccountCashFlowRows(userId, baseCurrency)) {
+    const key = `${row.accountId}::${row.monthKey}`;
+    byKey.set(key, (byKey.get(key) ?? 0) + row.contributions);
   }
 
   return Array.from(byKey.entries())
@@ -735,17 +855,17 @@ export async function getAccountMonthlyCashFlow(
 }
 
 /**
- * Aggregate CashTransaction (DEPOSIT/WITHDRAWAL) records into per-month net
- * contribution amounts, converted to baseCurrency at current rates (v1 drift).
+ * Aggregate CashTransaction records into per-month net contribution amounts,
+ * converted to baseCurrency at current rates (v1 drift).
  *
- * EDIT-type transactions are excluded — they represent balance corrections,
- * not real cash flows.
+ * Balance edits count on cash and debt accounts; elsewhere they are
+ * revaluations (see getAccountCashFlowRows).
  */
 export async function getMonthlyCashFlow(
   userId: string,
   baseCurrency: string,
 ): Promise<MonthlyContribution[]> {
-  // Thin reduction over getAccountMonthlyCashFlow (cached with the same tags),
+  // Thin reduction over getAccountMonthlyCashFlow (cached row read below it),
   // so callers needing both views share a single query fill instead of running
   // the identical accounts + cashTransaction scan twice.
   const perAccount = await getAccountMonthlyCashFlow(userId, baseCurrency);

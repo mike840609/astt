@@ -82,6 +82,11 @@ vi.mock("@/lib/prisma", () => {
         return { id: "tx1", ...(args.data as Record<string, unknown>) };
       }),
     },
+    unpaidHoldingChange: {
+      create: vi.fn(async (args: Record<string, unknown>) => {
+        h.calls.push({ op: "unpaidHoldingChange.create", args });
+      }),
+    },
     priceCache: {
       upsert: vi.fn(),
     },

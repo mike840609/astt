@@ -247,6 +247,9 @@ export async function GET(request: Request) {
                 quantity: h.quantity,
                 note: "Expired",
                 ...(unitPrice !== null && { unitPrice }),
+                // 0 for a worthless contract: explained, so analysis keeps
+                // the loss in market performance instead of money out.
+                cashDebit: cashCredit?.negated() ?? 0,
               },
             });
             // Only ever inside the guarded branch: cash must not move for a

@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
+import { CURRENCIES } from "@/lib/currencies";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useIsMobile } from "@/hooks/use-is-mobile";
 import { useDiscardGuard } from "@/hooks/use-discard-guard";
@@ -16,8 +17,10 @@ import { DiscardConfirmDialog } from "@/components/discard-confirm-dialog";
 import { toast } from "sonner";
 import { HoldingSearch } from "./holding-search";
 import type { SearchResult } from "./holding-search";
+import { PayFromCashField, useCashPayment } from "./pay-from-cash";
 import { OptionBuilder } from "./option-builder";
 import { maskAmountInput, parseAmountInput, formatHoldingAmountInput } from "@/lib/amount-input";
+import type { SerializedAccountWithHoldings } from "@/lib/types";
 
 const ASSET_TYPES = ["STOCK", "ETF", "CRYPTO", "MUTUAL_FUND", "BOND", "OTHER"] as const;
 
@@ -26,12 +29,15 @@ type Mode = "stock" | "option";
 export function HoldingForm({
   open,
   onClose,
-  accountId,
+  account,
+  rates,
   onSuccess,
 }: {
   open: boolean;
   onClose: () => void;
-  accountId: string;
+  account: SerializedAccountWithHoldings;
+  /** Known exchange rates, keyed "FROM_TO". */
+  rates: Record<string, number>;
   onSuccess?: () => void;
 }) {
   const router = useRouter();
@@ -46,11 +52,14 @@ export function HoldingForm({
   const [name, setName] = useState("");
   const [quantity, setQuantity] = useState("");
   const [assetType, setAssetType] = useState("STOCK");
-  const [currency, setCurrency] = useState("USD");
+  const [currency, setCurrency] = useState(account.currency);
+  // Picked from the search, as opposed to a code being typed in by hand.
+  const [fromSearch, setFromSearch] = useState(false);
   const [manualMode, setManualMode] = useState(false);
   const [quantityError, setQuantityError] = useState("");
   const [unitPrice, setUnitPrice] = useState("");
   const [unitPriceError, setUnitPriceError] = useState("");
+  const payment = useCashPayment(account, rates);
 
   function handleQuantityChange(e: React.ChangeEvent<HTMLInputElement>) {
     const next = maskAmountInput(e.target.value);
@@ -101,6 +110,7 @@ export function HoldingForm({
     setName(result.name);
     setAssetType(result.type);
     setCurrency(result.currency);
+    setFromSearch(true);
     setManualMode(false);
   }
 
@@ -108,12 +118,14 @@ export function HoldingForm({
     setSymbol("");
     setName("");
     setAssetType("STOCK");
-    setCurrency("USD");
+    setCurrency(account.currency);
+    setFromSearch(false);
     setQuantity("");
     setQuantityError("");
     setUnitPrice("");
     setUnitPriceError("");
     setManualMode(false);
+    payment.reset();
   }
 
   function resetForm() {
@@ -134,12 +146,19 @@ export function HoldingForm({
     currency: string;
     unitPrice?: number;
   }) {
+    const trade = {
+      quantity: payload.quantity,
+      unitPrice: payload.unitPrice ?? NaN,
+      multiplier: payload.assetType === "OPTION" ? 100 : 1,
+      currency: payload.currency,
+    };
+    if (!payment.confirm(trade)) return;
     setLoading(true);
     try {
-      const res = await fetch(`/api/accounts/${accountId}/holdings`, {
+      const res = await fetch(`/api/accounts/${account.id}/holdings`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
+        body: JSON.stringify({ ...payload, payFromCash: payment.enabled }),
       });
 
       if (!res.ok) {
@@ -178,14 +197,20 @@ export function HoldingForm({
     });
   }
 
-  const tickerSelected = !!symbol;
   const parsedUnitPrice = unitPrice ? parseAmountInput(unitPrice) : undefined;
   const canSubmit =
-    (tickerSelected || (manualMode && symbol && name)) &&
+    (fromSearch || (manualMode && symbol && name.trim())) &&
     !!quantity &&
     parseAmountInput(quantity) > 0 &&
     !unitPriceError &&
     (parsedUnitPrice === undefined || parsedUnitPrice > 0);
+
+  const trade = {
+    quantity: parseAmountInput(quantity),
+    unitPrice: parsedUnitPrice ?? NaN,
+    currency,
+  };
+  const cashState = payment.check(trade);
 
   // Dirty once the user has picked/typed a ticker, named it, or set a quantity.
   const isDirty = !!symbol || !!quantity || name.trim() !== "";
@@ -215,11 +240,16 @@ export function HoldingForm({
       </Tabs>
 
       {mode === "option" ? (
-        <OptionBuilder loading={loading} onSubmit={postHolding} onCancel={requestClose} />
+        <OptionBuilder
+          loading={loading}
+          onSubmit={postHolding}
+          onCancel={requestClose}
+          payment={payment}
+        />
       ) : (
         <form onSubmit={handleSubmit} className="space-y-4">
           {/* ── Ticker section ── */}
-          {tickerSelected ? (
+          {fromSearch ? (
             <div className="flex items-center justify-between rounded-lg border bg-muted/50 p-3">
               <div>
                 <div className="flex items-center gap-2">
@@ -245,7 +275,7 @@ export function HoldingForm({
                   <Input
                     id={`${fieldId}-symbol`}
                     value={symbol}
-                    onChange={(e) => setSymbol(e.target.value.toUpperCase())}
+                    onChange={(e) => setSymbol(e.target.value.toUpperCase().replace(/\s/g, ""))}
                     placeholder={t("placeholderSymbol")}
                     autoFocus={!isMobile}
                     required
@@ -276,6 +306,21 @@ export function HoldingForm({
                   placeholder={t("placeholderName")}
                   required
                 />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor={`${fieldId}-currency`}>{t("labelCurrency")}</Label>
+                <select
+                  id={`${fieldId}-currency`}
+                  value={currency}
+                  onChange={(e) => setCurrency(e.target.value)}
+                  className="flex h-9 w-full rounded-lg border border-input bg-background px-3 py-1 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                >
+                  {CURRENCIES.map((c) => (
+                    <option key={c.code} value={c.code}>
+                      {c.code} ({c.symbol})
+                    </option>
+                  ))}
+                </select>
               </div>
               <p className="text-xs text-muted-foreground">
                 <button
@@ -324,7 +369,7 @@ export function HoldingForm({
               onBlur={handleQuantityBlur}
               placeholder={t("placeholderShares")}
               required
-              autoFocus={tickerSelected && !isMobile}
+              autoFocus={fromSearch && !isMobile}
               className="text-lg h-12"
             />
             {quantityError && <p className="text-xs text-destructive">{quantityError}</p>}
@@ -347,13 +392,19 @@ export function HoldingForm({
             {unitPriceError && <p className="text-xs text-destructive">{unitPriceError}</p>}
           </div>
 
+          <PayFromCashField payment={payment} trade={trade} />
+
           {/* ── Actions ── */}
           <div className="flex justify-end gap-2 pt-2">
             <Button type="button" variant="outline" onClick={requestClose}>
               {t("cancel")}
             </Button>
-            <Button type="submit" disabled={loading || !canSubmit}>
-              {loading ? t("adding") : t("addHolding")}
+            <Button type="submit" disabled={loading || !canSubmit || cashState.blocked}>
+              {loading
+                ? t("adding")
+                : cashState.confirming
+                  ? t("payFromCashConfirm")
+                  : t("addHolding")}
             </Button>
           </div>
         </form>

@@ -1,4 +1,5 @@
 import "server-only";
+import type { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 import {
   computeNetWorthSummary,
@@ -58,7 +59,10 @@ export async function createSnapshot(
   const today = opts.businessDay ?? taiwanCalendarDay(snapshotTakenAt);
 
   const breakdown = Object.fromEntries(
-    summary.accounts.map((a) => [a.id, { value: a.totalValue, currency: a.currency }]),
+    summary.accounts.map((a) => [
+      a.id,
+      { value: a.totalValue, currency: a.currency, type: a.type },
+    ]),
   );
 
   const snapshot = await prisma.netWorthSnapshot.upsert({
@@ -89,4 +93,34 @@ export async function createSnapshot(
   });
 
   return snapshot;
+}
+
+/**
+ * Writes the type of accounts that are about to be deleted onto their entries in
+ * the user's snapshots. History derives each entry's sign from the live account;
+ * without this it would lose the sign together with the account. Call it in the
+ * transaction that deletes them.
+ */
+export async function stampAccountTypes(
+  tx: Pick<Prisma.TransactionClient, "$executeRaw">,
+  userId: string,
+  accountIds: string[],
+) {
+  await tx.$executeRaw`
+    UPDATE "NetWorthSnapshot" s
+    SET "breakdown" = s."breakdown" || stamped.entries
+    FROM (
+      SELECT n."id", jsonb_object_agg(
+        a."id", (n."breakdown" -> a."id") || jsonb_build_object('type', a."type"::text)
+      ) AS entries
+      FROM "NetWorthSnapshot" n
+      JOIN "Account" a
+        ON a."userId" = n."userId"
+        AND a."id" = ANY(${accountIds})
+        AND jsonb_typeof(n."breakdown" -> a."id") = 'object'
+      WHERE n."userId" = ${userId}
+      GROUP BY n."id"
+    ) AS stamped
+    WHERE s."id" = stamped."id"
+  `;
 }

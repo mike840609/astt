@@ -213,7 +213,7 @@ export function Sidebar({
           }
         >
           <button
-            onClick={() => window.dispatchEvent(new CustomEvent("command-palette:open"))}
+            data-open-command-palette
             aria-label={t("commandPalette.openPalette")}
             aria-keyshortcuts="Control+K Meta+K"
             className={cn(

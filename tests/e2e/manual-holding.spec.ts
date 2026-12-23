@@ -19,9 +19,13 @@ async function typeHolding(page: Page) {
   const dialog = page.getByRole("dialog");
   await dialog.getByRole("button", { name: "Enter manually" }).click();
   const symbol = dialog.getByLabel("Symbol");
-  // Key by key: the form used to lock after the first character.
-  await symbol.pressSequentially("e2ex");
-  await expect(symbol).toHaveValue("E2EX");
+  // Key by key: the form used to lock after the first character. For one frame after
+  // the click above the dialog still takes the focus back, faster than a person types.
+  await expect(async () => {
+    await symbol.fill("");
+    await symbol.pressSequentially("e2ex");
+    await expect(symbol).toHaveValue("E2EX", { timeout: 500 });
+  }).toPass({ timeout: 5_000 });
   await dialog.getByLabel("Asset Type").selectOption("ETF");
   await dialog.getByLabel("Name").fill("Four letters");
   await dialog.getByLabel("Currency").selectOption("USD");

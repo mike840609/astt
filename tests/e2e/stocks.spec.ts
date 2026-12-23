@@ -49,7 +49,8 @@ test.describe("stock tracker", () => {
     await expect(
       page.getByRole("heading", { name: "Start a watchlist from your own reference price." }),
     ).toBeVisible();
-    await expect(page.getByText("No tracked stocks")).toBeVisible();
+    // While the page streams in, a hidden copy of the text can be there too.
+    await expect(page.getByText("No tracked stocks").filter({ visible: true })).toBeVisible();
 
     await page.route("**/api/search**", async (route) => {
       await route.fulfill({

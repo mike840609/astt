@@ -1,7 +1,7 @@
 "use client";
 import { useQuickAction } from "./use-quick-action";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
 import { Pencil } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -23,6 +23,8 @@ interface InlineBalanceEditorProps {
   onSave: (newBalance: number, note?: string, occurrenceDate?: string) => Promise<void>;
   mode?: "hero" | "inline";
   inlineLabel?: string;
+  /** Also open on the "n" key, where editing the balance is the page's main action. */
+  opensOnNewItem?: boolean;
 }
 
 export function InlineBalanceEditor({
@@ -32,6 +34,7 @@ export function InlineBalanceEditor({
   onSave,
   mode = "hero",
   inlineLabel,
+  opensOnNewItem = false,
 }: InlineBalanceEditorProps) {
   const t = useTranslations();
   const [editing, setEditing] = useState(false);
@@ -44,10 +47,17 @@ export function InlineBalanceEditor({
   const [saving, setSaving] = useState(false);
   const { privacyMode } = usePrivacyMode();
 
-  useQuickAction("balance", () => {
+  function startEditing() {
     setOccurredOn(localToday());
     setEditing(true);
-  });
+  }
+  useQuickAction("balance", startEditing);
+  useEffect(() => {
+    // Opening again would put a chosen date back to today.
+    if (!opensOnNewItem || editing) return;
+    window.addEventListener("new-item", startEditing);
+    return () => window.removeEventListener("new-item", startEditing);
+  }, [opensOnNewItem, editing]);
   function handleBalanceChange(e: React.ChangeEvent<HTMLInputElement>) {
     const next = maskAmountInput(e.target.value);
     if (next === null) return;
@@ -162,7 +172,7 @@ export function InlineBalanceEditor({
           setEditing(true);
         }}
         aria-label={`${inlineLabel ?? ""} ${displayValue}. ${editLabel}`.trim()}
-        className="group inline-flex items-center gap-1.5 rounded-md px-1 -mx-1 hover:bg-accent/60 focus-visible:bg-accent/60 focus-visible:outline-none transition-colors"
+        className="group inline-flex items-center gap-1.5 pointer-coarse:min-h-11 rounded-md px-1 -mx-1 hover:bg-accent/60 focus-visible:bg-accent/60 focus-visible:outline-none transition-colors"
       >
         {inlineLabel && <span className="text-muted-foreground">{inlineLabel}</span>}
         <span aria-live="polite" className="tabular-nums font-medium text-foreground">
@@ -183,8 +193,8 @@ export function InlineBalanceEditor({
         setOccurredOn(localToday());
         setEditing(true);
       }}
-      aria-label={`${displayValue}. ${editLabel}`}
-      className="group inline-flex items-center gap-2 rounded-md px-1 -mx-1 hover:bg-accent/60 focus-visible:bg-accent/60 focus-visible:outline-none transition-colors text-left"
+      aria-label={`${inlineLabel ?? ""} ${displayValue}. ${editLabel}`.trim()}
+      className="group inline-flex items-center gap-2 pointer-coarse:min-h-11 rounded-md px-1 -mx-1 hover:bg-accent/60 focus-visible:bg-accent/60 focus-visible:outline-none transition-colors text-left"
     >
       <span
         aria-live="polite"

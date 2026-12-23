@@ -66,7 +66,7 @@ export function SnapshotLabelTrigger({
       onClick={() => onEdit(snapshot)}
       aria-label={triggerLabel}
       title={triggerLabel}
-      className={cn("text-muted-foreground hover:text-foreground", className)}
+      className={cn("touch-target text-muted-foreground hover:text-foreground", className)}
     >
       {trigger === "note" ? (
         <>

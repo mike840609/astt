@@ -50,7 +50,9 @@ export function EditAccountDialog({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(changes),
       });
-      if (res.status === 409) throw new ApiError(t("accountForm.hasHoldings"));
+      // A 409 can also mean that the account changed in the meantime.
+      const code = res.status === 409 && (await res.clone().json()).error?.code;
+      if (code === "ACCOUNT_HAS_HOLDINGS") throw new ApiError(t("accountForm.hasHoldings"));
       await assertOk(res, t("common.sessionExpired"));
       toast.success(t("accountForm.updated"));
       onClose();

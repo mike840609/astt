@@ -113,6 +113,13 @@ describe("editing an account", () => {
     expect(await read(id)).toMatchObject(body);
   });
 
+  it("keeps the balance and writes no cash row", async () => {
+    const { id } = await account("ASSET", "BANK", 1000);
+    expect((await patch(id, { type: "LIABILITY", category: "LOAN" })).status).toBe(200);
+    expect(Number((await read(id)).cashBalance)).toBe(1000);
+    expect(await prisma.cashTransaction.count({ where: { accountId: id } })).toBe(0);
+  });
+
   it("rejects a category of the other type, sent alone or together", async () => {
     const { id } = await account("ASSET", "BANK");
     expect((await patch(id, { category: "LOAN" })).status).toBe(400);
@@ -139,7 +146,10 @@ describe("editing an account", () => {
         currency: "USD",
       },
     });
-    expect((await patch(id, { type: "LIABILITY", category: "LOAN" })).status).toBe(409);
+    const refused = await patch(id, { type: "LIABILITY", category: "LOAN" });
+    expect(refused.status).toBe(409);
+    // The form tells this from "changed while updating" by the code.
+    expect((await refused.json()).error.code).toBe("ACCOUNT_HAS_HOLDINGS");
     // The page of a bank account has no list of holdings.
     expect((await patch(id, { category: "BANK" })).status).toBe(409);
     expect((await patch(id, { category: "CRYPTO_WALLET" })).status).toBe(200);

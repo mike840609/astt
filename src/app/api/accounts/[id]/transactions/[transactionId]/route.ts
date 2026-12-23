@@ -459,10 +459,11 @@ export const DELETE = withAuth<TxCtx>(
         null,
       );
 
-      // Deleting a row that moved cash must move it back, otherwise the balance stays short and the ledger no longer
-      // explains it. Resolved before the write so an underivable amount leaves
-      // both the shares and the balance untouched. `materializedAt` keeps this
-      // working after the source rule has been deleted.
+      // Deleting a row that moved cash must move it back, otherwise the balance
+      // stays short and the ledger no longer explains it. Resolved before the
+      // write so an underivable amount leaves both the shares and the balance
+      // untouched. `materializedAt` keeps this working after the source rule has
+      // been deleted.
       let cashReversal: Decimal | null = null;
       if (movedCash(holdingTx)) {
         try {

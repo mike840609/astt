@@ -66,7 +66,9 @@ export const PATCH = withAuth<IdCtx>(
         (type === "LIABILITY" || category === "BANK") &&
         _count.holdings + _count.recurringInvestments > 0
       ) {
-        return failure("An account with holdings cannot be a debt or a bank account", 409);
+        return failure("An account with holdings cannot be a debt or a bank account", 409, {
+          code: "ACCOUNT_HAS_HOLDINGS",
+        });
       }
       if (type !== existingAccount.type) {
         const last = await prisma.account.aggregate({

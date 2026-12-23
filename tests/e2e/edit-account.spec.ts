@@ -39,11 +39,20 @@ test("a card entered as an asset can be corrected to a liability", async ({ page
     await page.getByRole("button", { name: "Edit account", exact: true }).click();
     dialog = page.getByRole("dialog", { name: "Edit account" });
     await dialog.getByLabel("Name").fill(`${name} gold`);
+    // Not every conflict is about holdings.
+    const message = "Account changed while updating; please retry";
+    await page.route(`**/api/accounts/${id}`, (route) =>
+      route.fulfill({ status: 409, json: { error: { message } } }),
+    );
+    await dialog.getByRole("button", { name: "Save" }).click();
+    await expect(page.getByText(message)).toBeVisible();
+    await page.unroute(`**/api/accounts/${id}`);
     await dialog.getByRole("button", { name: "Save" }).click();
     await expect(page.getByRole("heading", { name: `${name} gold` })).toBeVisible();
 
     const saved = (await (await request.get(`/api/accounts/${id}`)).json()).data;
     expect(saved).toMatchObject({ type: "LIABILITY", category: "CREDIT_CARD" });
+    expect(Number(saved.cashBalance)).toBe(300);
   } finally {
     await request.delete(`/api/accounts/${id}`, { maxRetries: 2 });
   }

@@ -69,7 +69,7 @@ describe("getCachedAnalysisPayload", () => {
 
     expect(mockUnstableCache).toHaveBeenCalledTimes(1);
     const keyParts = mockUnstableCache.mock.calls[0]?.[1];
-    expect(keyParts).toEqual(["analysis-inputs", "user-1", "USD"]);
+    expect(keyParts).toEqual(["analysis-inputs-2", "user-1", "USD"]);
 
     expect(payload.meta).toEqual({ defaultRange: "YTD" });
     expect(payload.meta).not.toHaveProperty("hasSnapshots");
@@ -84,7 +84,7 @@ describe("getCachedAnalysisPayload", () => {
     await getCachedAnalysisRangeSeries("user-1", "USD", "All");
 
     expect(mockUnstableCache).toHaveBeenCalledTimes(2);
-    expect(mockUnstableCache.mock.calls[0]?.[1]).toContain("analysis-inputs");
+    expect(mockUnstableCache.mock.calls[0]?.[1]).toContain("analysis-inputs-2");
     expect(mockUnstableCache.mock.calls[1]?.[1]).toEqual([
       "analysis-range-series",
       "user-1",

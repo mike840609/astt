@@ -42,8 +42,11 @@ const TICK_UNITS: Record<string, [number, string][]> = {
 export function formatChartTick(v: number, locale: string, step?: number): string {
   const abs = Math.abs(v);
   const units: [number, string][] = [...(TICK_UNITS[locale] ?? TICK_UNITS["en-US"]), [1, ""]];
-  for (const [unit, suffix] of units) {
-    if (unit > 1 && abs < unit) continue;
+  for (const [i, [unit, suffix]] of units.entries()) {
+    // Without a step, 999,999 rounds to 1000K, which is 1M.
+    const smaller = units[i + 1]?.[0] ?? 1;
+    const reached = step ? abs : Math.round(abs / smaller) * smaller;
+    if (unit > 1 && reached < unit) continue;
     if (!step || step <= 0) {
       const scaled = v / unit;
       return `${Math.abs(scaled) >= 100 ? Math.round(scaled) : Number(scaled.toPrecision(3))}${suffix}`;

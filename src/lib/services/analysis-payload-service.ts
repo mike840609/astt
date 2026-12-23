@@ -33,7 +33,7 @@ async function getCachedAnalysisInputs(userId: string, baseCurrency: string) {
         cacheFillAt,
       };
     },
-    ["analysis-inputs", userId, baseCurrency],
+    ["analysis-inputs-2", userId, baseCurrency],
     {
       revalidate: 300,
       // All bundled reads convert at current FX (getAllExchangeRates +

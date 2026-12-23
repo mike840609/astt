@@ -22,7 +22,9 @@ test("analysis renders populated desktop charts without layout overflow", async 
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto("/analysis");
 
-    await expect(page.getByText("Assets vs. Liabilities by Month")).toBeVisible({
+    await expect(
+      page.getByText("Assets vs. Liabilities by Month").filter({ visible: true }),
+    ).toBeVisible({
       timeout: 20_000,
     });
     const lastYear = Number(fixture.snapshotDates.at(-1)!.slice(0, 4)) - 1;
@@ -145,7 +147,9 @@ test("loads deferred charts after selecting a missing range before scrolling", a
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto("/analysis");
 
-    await expect(page.getByText("Assets vs. Liabilities by Month")).toBeVisible({
+    await expect(
+      page.getByText("Assets vs. Liabilities by Month").filter({ visible: true }),
+    ).toBeVisible({
       timeout: 20_000,
     });
 
@@ -275,7 +279,9 @@ test("history identifies the latest snapshot and pins desktop column headings", 
   try {
     await authenticateAnalysisFixture(page.context(), fixture);
     await page.goto("/history");
-    await expect(page.getByText("Latest snapshot", { exact: true })).toBeVisible({
+    await expect(
+      page.getByText("Latest snapshot", { exact: true }).filter({ visible: true }),
+    ).toBeVisible({
       timeout: 20_000,
     });
     const table = page.getByRole("table");
@@ -285,7 +291,11 @@ test("history identifies the latest snapshot and pins desktop column headings", 
       .getByText("Net Worth / Change", { exact: true });
     await expect(heading).toBeVisible();
     // Each fixture month has one row. Scroll within it without crossing into the next month.
-    const top = await heading.evaluate((element) => element.getBoundingClientRect().top);
+    // The top of a heading that the page is just replacing reads as 0.
+    let top = 0;
+    await expect
+      .poll(async () => (top = await heading.evaluate((el) => el.getBoundingClientRect().top)))
+      .toBeGreaterThan(0);
     await table.evaluate((element) => {
       element.scrollTop = 40;
     });

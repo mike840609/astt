@@ -186,6 +186,42 @@ describe("computeGoalsWithProgress projection bounds", () => {
   });
 });
 
+describe("goals never count a debt as progress", () => {
+  const account = (id: string, type: "ASSET" | "LIABILITY", category: string, value: number) =>
+    ({
+      id,
+      type,
+      category,
+      totalValueInBaseCurrency: value,
+    }) as NetWorthSummary["accounts"][number];
+
+  beforeEach(() => {
+    h.snapshots = [];
+    h.rates = new Map<string, number>();
+    h.summary = {
+      ...makeSummary(0),
+      accounts: [
+        account("card", "LIABILITY", "CREDIT_CARD", 35_000),
+        account("lent", "ASSET", "OTHER", 40_000),
+        account("borrowed", "LIABILITY", "OTHER", 15_000),
+      ],
+    };
+  });
+
+  it.each([
+    ["CATEGORY", "CREDIT_CARD", -35_000],
+    ["ACCOUNT", "card", -35_000],
+    ["CATEGORY", "OTHER", 25_000],
+    ["ACCOUNT", "lent", 40_000],
+  ] as const)("%s %s counts %d", async (scope, scopeRefId, current) => {
+    h.goals = [makeGoal({ scope, scopeRefId, targetAmount: 50_000 })];
+    const [goal] = await computeGoalsWithProgress("u1", "USD");
+    expect(goal.currentAmount).toBe(current);
+    expect(Math.max(0, goal.progressPercent)).toBe(Math.max(0, current / 500));
+    expect(goal.isCompleted).toBe(false);
+  });
+});
+
 /** Snapshot whose totals follow from its per-account values, as the cron writes them. */
 function recorded(days: number, values: Record<string, number>): SnapshotFixture {
   let totalAssets = 0;

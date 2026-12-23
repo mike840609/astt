@@ -390,7 +390,8 @@ export interface AttributionItem {
 }
 
 /**
- * Compute per-account performance attribution for a period.
+ * Compute per-account performance attribution for a period: every account with a
+ * change, largest first. Callers that show fewer rows must still total all of them.
  *
  * @param snapshots         Breakdown snapshots filtered to the selected range.
  * @param accounts          All user accounts (from getRawHistoryWithBreakdown).
@@ -435,8 +436,7 @@ export function computePerformanceAttribution(
       };
     })
     .filter((a) => a.totalDelta !== 0 || a.cashContribution !== 0)
-    .sort((a, b) => Math.abs(b.totalDelta) - Math.abs(a.totalDelta))
-    .slice(0, 10);
+    .sort((a, b) => Math.abs(b.totalDelta) - Math.abs(a.totalDelta));
 }
 
 /**
@@ -728,6 +728,8 @@ export function computeInvestmentReturnSeries(
 
 /** One position in the concentration breakdown (share of total assets). */
 interface ConcentrationPosition {
+  /** Identity of the position; labels can repeat. */
+  key: string;
   label: string;
   /** OCC symbol of an option contract, so the view can name it in the app language. */
   optionSymbol?: string;
@@ -753,14 +755,22 @@ const CASH_CATEGORIES = new Set(["BANK", "BROKERAGE", "CRYPTO_WALLET"]);
  * across ASSET accounts as a share of total assets, plus the non-holding value of
  * non-cash accounts (a home, a car) as one position each. Cash and liabilities
  * are not positions, so they never appear (but total assets remains the
- * denominator). Pure — no DB access.
+ * denominator). The same symbol in several accounts is one position, whatever
+ * name each account gave it. Pure — no DB access.
  */
 export function computeConcentration(summary: NetWorthSummary): ConcentrationResult {
   const totalAssets = summary.totalAssets;
-  const valueByLabel = new Map<string, number>();
-  const optionSymbols = new Map<string, string>();
-  const add = (label: string, value: number) => {
-    if (value > 0) valueByLabel.set(label, (valueByLabel.get(label) ?? 0) + value);
+  const byKey = new Map<string, { value: number; name: string; nameValue: number }>();
+  const add = (key: string, name: string, value: number) => {
+    if (!(value > 0)) return;
+    const position = byKey.get(key) ?? { value: 0, name: "", nameValue: 0 };
+    position.value += value;
+    // The largest named entry names the position.
+    if (name && value > position.nameValue) {
+      position.name = name;
+      position.nameValue = value;
+    }
+    byKey.set(key, position);
   };
 
   if (totalAssets > 0) {
@@ -770,22 +780,30 @@ export function computeConcentration(summary: NetWorthSummary): ConcentrationRes
       for (const h of account.holdings) {
         const value = h.marketValueInBaseCurrency ?? 0;
         holdingsValue += value;
-        add(h.name || h.symbol, value);
-        if (h.assetType === "OPTION") optionSymbols.set(h.name || h.symbol, h.symbol);
+        add(`${h.assetType}:${h.symbol}`, h.name || "", value);
       }
       if (!CASH_CATEGORIES.has(account.category)) {
-        add(account.name, account.totalValueInBaseCurrency - holdingsValue);
+        add(
+          `account:${account.id}`,
+          account.name,
+          account.totalValueInBaseCurrency - holdingsValue,
+        );
       }
     }
   }
 
   let hhi = 0;
   const positions: ConcentrationPosition[] = [];
-  for (const [label, value] of valueByLabel) {
+  for (const [key, { value, name }] of byKey) {
     const weight = value / totalAssets;
     hhi += weight * weight;
-    const optionSymbol = optionSymbols.get(label);
-    positions.push({ label, pct: weight * 100, ...(optionSymbol ? { optionSymbol } : {}) });
+    const symbol = key.slice(key.indexOf(":") + 1);
+    positions.push({
+      key,
+      label: name || symbol,
+      pct: weight * 100,
+      ...(key.startsWith("OPTION:") ? { optionSymbol: symbol } : {}),
+    });
   }
 
   positions.sort((a, b) => b.pct - a.pct);

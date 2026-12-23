@@ -40,7 +40,7 @@ export function ConcentrationCard({ top, topHoldingPct, hhi }: ConcentrationResu
               (symbol && getOptionDisplay({ symbol, assetType: "OPTION" }, optionLabels)?.long) ||
               position.label;
             return (
-              <li key={position.label} className="min-w-0">
+              <li key={position.key} className="min-w-0">
                 <div className="mb-1 flex items-baseline justify-between gap-2 text-xs lg:mb-2 xl:text-sm">
                   <span className="min-w-0 truncate text-foreground" title={label}>
                     {label}

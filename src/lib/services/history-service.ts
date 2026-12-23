@@ -399,6 +399,46 @@ async function fetchLatestSnapshotCandidates(
   return matching ? [newest, matching] : [newest];
 }
 
+/**
+ * Baseline for the dashboard hero: the latest snapshot revalued exactly like
+ * the full history, so the hero agrees with the period changes and the charts.
+ * On the LCP path, so it reads one or two rows and carries only the ids of the
+ * snapshot's accounts. `netWorth` is null when the snapshot's currency has no
+ * exchange rate.
+ */
+export async function getLatestSnapshotBaseline(userId: string, targetBaseCurrency: string) {
+  "use cache";
+  cacheTag("snapshots");
+  cacheTag(`history:${userId}`);
+  cacheTag("accounts");
+  cacheTag(`accounts:${userId}`);
+  cacheTag("exchange-rates");
+  cacheLife("hours");
+
+  const [rows, accountsRaw, allRatesMap] = await Promise.all([
+    fetchLatestSnapshotCandidates(userId, targetBaseCurrency),
+    prisma.account.findMany({
+      where: { userId },
+      select: { id: true, type: true },
+    }),
+    getAllExchangeRates(),
+  ]);
+  const [latest] = normalizeSnapshots(rows, allRatesMap, targetBaseCurrency, accountsRaw);
+  if (!latest) return null;
+  const row = rows.find(({ id }) => id === latest.id)!;
+  const known = resolveRate(allRatesMap, row.baseCurrency, targetBaseCurrency) !== undefined;
+  const { breakdown } = row;
+  return {
+    date: latest.date,
+    createdAt: latest.createdAt,
+    netWorth: known ? latest.netWorth : null,
+    accountIds:
+      breakdown && typeof breakdown === "object" && !Array.isArray(breakdown)
+        ? Object.keys(breakdown)
+        : null,
+  };
+}
+
 // ---------------------------------------------------------------------------
 // Phase 2: raw history with breakdown + account metadata
 // ---------------------------------------------------------------------------

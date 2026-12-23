@@ -54,7 +54,8 @@ test("a holding the server could not delete comes back with a message", async ({
     await page.goto(`/accounts/${id}`);
     const row = await deleteHolding(page);
 
-    await expect(page.getByText("Failed to delete holding")).toBeVisible({ timeout: 12_000 });
+    // The delete is sent when the 12-second toast closes.
+    await expect(page.getByText("Failed to delete holding")).toBeVisible({ timeout: 18_000 });
     await expect(row).toBeVisible();
   } finally {
     await page.request.delete(`/api/accounts/${id}`);

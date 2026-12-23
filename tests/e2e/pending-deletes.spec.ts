@@ -122,6 +122,62 @@ test("adding a holding again right after deleting it keeps the new purchase", as
   }
 });
 
+test("selling a holding right after deleting another one does both", async ({ page }) => {
+  const id = await createBrokerage(page.request, 1000);
+  try {
+    await addHolding(page.request, id);
+    const other = { symbol: "E2ESELL", name: "Other", assetType: "STOCK", currency: "USD" };
+    await page.request.post(`/api/accounts/${id}/holdings`, {
+      data: { ...other, quantity: 4, unitPrice: 100, payFromCash: true },
+    });
+    await page.goto(`/accounts/${id}`);
+    await deleteHolding(page);
+
+    const row = page.getByRole("row").filter({ hasText: "Other" });
+    await row.hover();
+    await row.getByRole("button", { name: "Holding actions for E2ESELL" }).click();
+    await page.getByRole("menuitem", { name: "Sell" }).click();
+    const dialog = page.getByRole("dialog", { name: "Sell E2ESELL" });
+    await dialog.getByLabel("Quantity to sell").fill("1");
+    await dialog.getByLabel("Price per share").fill("150");
+    const order: string[] = [];
+    page.on("requestfinished", (request) => {
+      if (request.method() === "DELETE" || request.url().endsWith("/sell")) {
+        order.push(request.method());
+      }
+    });
+    await dialog.getByRole("button", { name: "Sell" }).click();
+    await expect(dialog).not.toBeVisible();
+    // The delete is done, so Undo is no longer offered.
+    await expect(page.getByRole("button", { name: "Undo" })).toHaveCount(0);
+    expect(order).toEqual(["DELETE", "POST"]);
+    expect(await quantities(page.request, id)).toEqual([3]);
+    expect(await cash(page.request, id)).toBe(750);
+  } finally {
+    await page.request.delete(`/api/accounts/${id}`);
+  }
+});
+
+test("an account can become a debt right after its last holding was deleted", async ({ page }) => {
+  const id = await createBrokerage(page.request, 1000);
+  try {
+    await addHolding(page.request, id);
+    await page.goto(`/accounts/${id}`);
+    await deleteHolding(page);
+
+    await page.getByRole("button", { name: "Edit account", exact: true }).click();
+    const dialog = page.getByRole("dialog", { name: "Edit account" });
+    await dialog.getByLabel("Type").click();
+    await page.getByRole("option", { name: "Liability" }).click();
+    await dialog.getByRole("button", { name: "Save" }).click();
+    await expect(dialog).not.toBeVisible();
+    expect(await read(page.request, `/api/accounts/${id}`)).toMatchObject({ type: "LIABILITY" });
+    expect(await cash(page.request, id)).toBe(1000);
+  } finally {
+    await page.request.delete(`/api/accounts/${id}`);
+  }
+});
+
 test("a balance entered right after deleting a deposit is the final balance", async ({ page }) => {
   const id = await createBrokerage(page.request, 500);
   try {

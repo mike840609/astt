@@ -1748,6 +1748,7 @@
     "unitPriceInvalid": "单价必须大于 0。",
     "unitPriceRequired": "这笔交易动用了现金，不能没有单价。",
     "typeLocked": "这笔交易动用了现金，无法更改类型；如有需要请删除这笔交易。",
+    "typeLockedNoCash": "这笔是股票拆分、送股或已到期的期权，无法更改类型；如有需要请删除这笔交易。",
     "priceRemoved": "调整没有单价，保存后会移除这笔交易的单价。",
     "cashWillChange": "保存后，这个账户的现金余额也会相应调整。",
     "labelDate": "日期",

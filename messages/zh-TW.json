@@ -1748,6 +1748,7 @@
     "unitPriceInvalid": "單價必須大於 0。",
     "unitPriceRequired": "這筆交易動用了現金，不能沒有單價。",
     "typeLocked": "這筆交易動用了現金，無法變更類型；如有需要請刪除這筆交易。",
+    "typeLockedNoCash": "這筆是股票分割、配股或已到期的選擇權，無法變更類型；如有需要請刪除這筆交易。",
     "priceRemoved": "調整沒有單價，儲存後會移除這筆交易的單價。",
     "cashWillChange": "儲存後，這個帳戶的現金餘額也會跟著調整。",
     "labelDate": "日期",

@@ -14,6 +14,7 @@ interface UnifiedRow {
   occurrenceDate: Date | null;
   holdingId: string | null;
   movesCash: boolean;
+  typeLocked: boolean;
 }
 
 const cursorSchema = z.object({
@@ -63,14 +64,15 @@ export const GET = withAuth(
 
       rows = await prisma.$queryRaw<UnifiedRow[]>`
       SELECT id, false AS "isCash", type::text, quantity, "unitPrice", note, "createdAt", "occurrenceDate", "holdingId",
-        COALESCE("cashDebit" <> 0, type = 'BUY' AND ("materializedAt" IS NOT NULL OR "recurringId" IS NOT NULL)) AS "movesCash"
+        COALESCE("cashDebit" <> 0, type = 'BUY' AND ("materializedAt" IS NOT NULL OR "recurringId" IS NOT NULL)) AS "movesCash",
+        "cashDebit" IS NOT NULL OR (type = 'BUY' AND ("materializedAt" IS NOT NULL OR "recurringId" IS NOT NULL)) AS "typeLocked"
       FROM "HoldingTransaction"
       WHERE "holdingId" IN (SELECT id FROM "Holding" WHERE "accountId" = ${id})
         AND ("createdAt", id) < (${cursorDate}::timestamptz, ${cursorId}::text)
 
       UNION ALL
 
-      SELECT id, true AS "isCash", type::text, amount AS quantity, NULL AS "unitPrice", note, "createdAt", "occurrenceDate", NULL AS "holdingId", false AS "movesCash"
+      SELECT id, true AS "isCash", type::text, amount AS quantity, NULL AS "unitPrice", note, "createdAt", "occurrenceDate", NULL AS "holdingId", false AS "movesCash", false AS "typeLocked"
       FROM "CashTransaction"
       WHERE "accountId" = ${id}
         AND ("createdAt", id) < (${cursorDate}::timestamptz, ${cursorId}::text)
@@ -86,13 +88,14 @@ export const GET = withAuth(
 
       rows = await prisma.$queryRaw<UnifiedRow[]>`
       SELECT id, false AS "isCash", type::text, quantity, "unitPrice", note, "createdAt", "occurrenceDate", "holdingId",
-        COALESCE("cashDebit" <> 0, type = 'BUY' AND ("materializedAt" IS NOT NULL OR "recurringId" IS NOT NULL)) AS "movesCash"
+        COALESCE("cashDebit" <> 0, type = 'BUY' AND ("materializedAt" IS NOT NULL OR "recurringId" IS NOT NULL)) AS "movesCash",
+        "cashDebit" IS NOT NULL OR (type = 'BUY' AND ("materializedAt" IS NOT NULL OR "recurringId" IS NOT NULL)) AS "typeLocked"
       FROM "HoldingTransaction"
       WHERE "holdingId" IN (SELECT id FROM "Holding" WHERE "accountId" = ${id})
 
       UNION ALL
 
-      SELECT id, true AS "isCash", type::text, amount AS quantity, NULL AS "unitPrice", note, "createdAt", "occurrenceDate", NULL AS "holdingId", false AS "movesCash"
+      SELECT id, true AS "isCash", type::text, amount AS quantity, NULL AS "unitPrice", note, "createdAt", "occurrenceDate", NULL AS "holdingId", false AS "movesCash", false AS "typeLocked"
       FROM "CashTransaction"
       WHERE "accountId" = ${id}
 
@@ -144,6 +147,7 @@ export const GET = withAuth(
         ? {
             holdingId: row.holdingId,
             movesCash: row.movesCash,
+            typeLocked: row.typeLocked,
             holding: holdingsMap.get(row.holdingId) ?? null,
           }
         : {}),

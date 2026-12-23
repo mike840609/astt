@@ -486,13 +486,12 @@ export function TransactionHistory({
         <Label htmlFor="type">{t("labelType")}</Label>
         <Select
           value={editType}
-          // The server refuses another type for a row that moved cash.
-          disabled={Boolean(editingTx?.movesCash)}
+          disabled={Boolean(editingTx?.typeLocked)}
           onValueChange={(v) => v && handleEditTypeChange(v)}
         >
           <SelectTrigger
             id="type"
-            aria-describedby={editingTx?.movesCash ? "type-locked" : undefined}
+            aria-describedby={editingTx?.typeLocked ? "type-locked" : undefined}
             className="w-full min-h-11 md:min-h-8"
           >
             <SelectValue>
@@ -521,9 +520,9 @@ export function TransactionHistory({
             )}
           </SelectContent>
         </Select>
-        {editingTx?.movesCash && (
+        {editingTx?.typeLocked && (
           <p id="type-locked" className="text-xs text-muted-foreground">
-            {t("typeLocked")}
+            {t(editingTx.movesCash ? "typeLocked" : "typeLockedNoCash")}
           </p>
         )}
       </div>

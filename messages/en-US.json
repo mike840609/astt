@@ -1748,6 +1748,7 @@
     "unitPriceInvalid": "Enter a price greater than 0.",
     "unitPriceRequired": "This transaction changed your cash, so it needs a price.",
     "typeLocked": "This transaction changed your cash, so its type can't be changed. Delete it instead.",
+    "typeLockedNoCash": "This is a stock split or an expired option, so its type can't be changed. Delete it instead.",
     "priceRemoved": "An adjustment has no unit price. Saving removes the price.",
     "cashWillChange": "Saving also changes this account's cash balance.",
     "labelDate": "Date",

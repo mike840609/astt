@@ -25,11 +25,17 @@ async function account(request: APIRequestContext) {
     ]),
   };
 }
-const openMenu = (page: Page, symbol: string) =>
-  page
-    .getByRole("button", { name: `Holding actions for ${symbol}` })
-    .filter({ visible: true })
-    .click();
+/** A click before the page is interactive does nothing, so click until the menu is open. */
+async function openRowMenu(page: Page, name: string | RegExp) {
+  const menu = page.getByRole("menu");
+  await expect(async () => {
+    if (!(await menu.isVisible())) {
+      await page.getByRole("button", { name }).filter({ visible: true }).click({ timeout: 2_000 });
+    }
+    await expect(menu).toBeVisible({ timeout: 2_000 });
+  }).toPass({ timeout: 15_000 });
+}
+const openMenu = (page: Page, symbol: string) => openRowMenu(page, `Holding actions for ${symbol}`);
 
 test.beforeEach(async ({ request }) => {
   accountId = await createAccount(request);

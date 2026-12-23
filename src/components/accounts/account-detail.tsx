@@ -292,13 +292,14 @@ export function AccountDetail({
       // Keep holdingId in optimisticHiddenIds until router.refresh() delivers
       // fresh props — removing it early can cause a flash from stale data.
       onDeleted: refreshAccount,
-      onCommit: async () => {
+      onCommit: async (signal) => {
         try {
           const res = await fetch(`/api/accounts/${account.id}/holdings`, {
             method: "DELETE",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ id: holdingId }),
             keepalive: true,
+            signal,
           });
           // 404: it is already gone, for example deleted in another tab.
           if (res.status !== 404) await assertOk(res, t("common.sessionExpired"));

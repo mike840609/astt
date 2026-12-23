@@ -31,8 +31,7 @@ import {
   X,
   type LucideIcon,
 } from "lucide-react";
-import { signOut } from "next-auth/react";
-import { signOutAfterDeletes } from "@/lib/undo-delete";
+import { useSignOut } from "@/hooks/use-sign-out";
 import {
   Command,
   CommandGroup,
@@ -271,6 +270,7 @@ export function DesktopCommandPaletteDialog({
     if (!help) input.current?.focus();
   }, [help, picking]);
 
+  const { signOut } = useSignOut();
   const commands = useMemo(() => {
     const pages = [
       { href: "/", label: t("nav.dashboard"), icon: LayoutDashboard },
@@ -355,7 +355,7 @@ export function DesktopCommandPaletteDialog({
       id: "logout",
       label: t("commandPalette.signOut"),
       icon: LogOut,
-      run: () => void signOutAfterDeletes(() => signOut({ callbackUrl: "/login" })),
+      run: () => void signOut(),
     };
     const kinds = {
       account: { icon: Wallet, category: t("commandPalette.account") },
@@ -385,6 +385,7 @@ export function DesktopCommandPaletteDialog({
     pathname,
     privacyMode,
     quickAccounts,
+    signOut,
     scope,
     t,
   ]);

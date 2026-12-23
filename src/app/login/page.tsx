@@ -39,7 +39,13 @@ type LoginPageProps = {
 // e.g. CallbackRouteError when the database is down — gets a generic message so
 // the owner isn't told to retype a correct password. Non-Auth errors (including
 // Next's redirect signal on success) are rethrown.
-const LOGIN_ERRORS = ["CredentialsSignin", "RateLimited", "SignInFailed"] as const;
+// DeleteUnconfirmed comes from signing out (see signedOutPath), not from signing in.
+const LOGIN_ERRORS = [
+  "CredentialsSignin",
+  "RateLimited",
+  "SignInFailed",
+  "DeleteUnconfirmed",
+] as const;
 type LoginError = (typeof LOGIN_ERRORS)[number];
 
 async function credentialsSignIn(provider: string, password: string) {
@@ -118,7 +124,9 @@ async function LoginContent({ error }: { error?: LoginError }) {
                   ? "tooManyAttempts"
                   : error === "SignInFailed"
                     ? "signInFailed"
-                    : "invalidPassword",
+                    : error === "DeleteUnconfirmed"
+                      ? "deleteUnconfirmed"
+                      : "invalidPassword",
               )}
             </p>
           )}

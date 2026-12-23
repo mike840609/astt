@@ -448,11 +448,12 @@ export function TransactionHistory({
           router.refresh();
         });
       },
-      onCommit: async () => {
+      onCommit: async (signal) => {
         try {
           const res = await fetch(`/api/accounts/${accountId}/transactions/${tx.id}`, {
             method: "DELETE",
             keepalive: true,
+            signal,
           });
           // 404: it is already gone, for example with its holding.
           if (res.status !== 404) await assertOk(res, tCommon("sessionExpired"));
@@ -466,7 +467,9 @@ export function TransactionHistory({
     });
   };
 
-  if (isLoadingInitialData) {
+  // An open form stays: a pending delete that is carried out before the save reloads
+  // the list, and the form must not vanish meanwhile.
+  if (isLoadingInitialData && !editingTx) {
     return (
       <Card>
         <CardHeader>

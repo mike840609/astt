@@ -20,9 +20,8 @@ import {
   Settings,
   Sun,
 } from "lucide-react";
-import { signOut } from "next-auth/react";
 import { exitPublicDemoAction } from "@/app/demo/actions";
-import { signOutAfterDeletes } from "@/lib/undo-delete";
+import { useSignOut } from "@/hooks/use-sign-out";
 import { cn } from "@/lib/utils";
 import {
   DropdownMenu,
@@ -56,6 +55,7 @@ export function ProfileMenu({
   const t = useTranslations();
   const { theme, setTheme } = useTheme();
   const { privacyMode, togglePrivacyMode } = usePrivacyMode();
+  const { signingOut, signOut } = useSignOut();
   const { name, email, isDemo } = profile;
   const displayName = isDemo ? t("demo.banner.title") : profileName(name) || t("nav.profileMenu");
   return (
@@ -142,14 +142,17 @@ export function ProfileMenu({
         </DropdownMenuItem>
         <DropdownMenuSeparator className="my-1.5" />
         <DropdownMenuItem
-          onClick={() =>
-            isDemo
-              ? exitPublicDemoAction()
-              : signOutAfterDeletes(() => signOut({ callbackUrl: "/login" }))
-          }
+          disabled={signingOut}
+          onClick={() => (isDemo ? exitPublicDemoAction() : signOut())}
         >
           <LogOut />
-          {t(isDemo ? "demo.banner.actions.exit" : "commandPalette.signOut")}
+          {t(
+            isDemo
+              ? "demo.banner.actions.exit"
+              : signingOut
+                ? "common.signingOut"
+                : "commandPalette.signOut",
+          )}
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>

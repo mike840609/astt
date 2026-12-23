@@ -122,6 +122,8 @@
     "recurringActionsFor": "Recurring rule actions for {name}",
     "sessionExpired": "Your session has expired. Sign in again.",
     "notSavedDeleteFailed": "Not saved, because the delete before it failed. Check the list, then save again.",
+    "signingOut": "Signing out…",
+    "signOutFailed": "Couldn't sign out. You are still signed in; check your connection and try again.",
     "cash": "Cash"
   },
   "errors": {
@@ -1477,7 +1479,8 @@
     "footerBefore": "Your data stays private. Read our",
     "footerLink": "Privacy Policy",
     "tooManyAttempts": "Too many sign-in attempts. Try again in a few minutes.",
-    "signInFailed": "Sign-in failed. Please try again in a moment."
+    "signInFailed": "Sign-in failed. Please try again in a moment.",
+    "deleteUnconfirmed": "You are signed out, but the last delete did not finish. The entry you deleted may still be there; check after signing in."
   },
   "demo": {
     "login": {

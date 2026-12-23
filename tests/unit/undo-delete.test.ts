@@ -20,7 +20,10 @@ vi.mock("sonner", () => ({
 
 import { commitPendingDeletes, showUndoDeleteToast, signOutAfterDeletes } from "@/lib/undo-delete";
 
-function show({ accountId = "a", onCommit = vi.fn(async () => true) } = {}) {
+function show({
+  accountId = "a",
+  onCommit = vi.fn<(signal?: AbortSignal) => Promise<boolean>>(async () => true),
+} = {}) {
   const onUndo = vi.fn();
   const onDeleted = vi.fn();
   showUndoDeleteToast({
@@ -128,7 +131,10 @@ describe("commitPendingDeletes", () => {
 
 describe("signOutAfterDeletes", () => {
   beforeEach(() => vi.stubGlobal("window", new EventTarget()));
-  afterEach(() => vi.unstubAllGlobals());
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
 
   it("deletes first and does not refresh, which would renew the session", async () => {
     const waiting = show();
@@ -137,7 +143,7 @@ describe("signOutAfterDeletes", () => {
     const signOut = vi.fn(async () => {});
     await signOutAfterDeletes(signOut);
     expect(waiting.onCommit).toHaveBeenCalledTimes(1);
-    expect(signOut).toHaveBeenCalledTimes(1);
+    expect(signOut).toHaveBeenCalledWith(false);
     expect(waiting.onDeleted).not.toHaveBeenCalled();
     expect(sent.onDeleted).not.toHaveBeenCalled();
     // Otherwise the page is refreshed.
@@ -146,10 +152,51 @@ describe("signOutAfterDeletes", () => {
     expect(usual.onDeleted).toHaveBeenCalledTimes(1);
   });
 
-  it("stays signed in when a delete failed, so that its message can be read", async () => {
-    show({ onCommit: vi.fn(async () => false) });
+  it("signs out although deletes failed, all of them in one press", async () => {
+    const failing = [1, 2].map(() => show({ onCommit: vi.fn(async () => false) }));
+    const last = show();
     const signOut = vi.fn(async () => {});
     await signOutAfterDeletes(signOut);
+    for (const { onCommit } of [...failing, last]) expect(onCommit).toHaveBeenCalledTimes(1);
+    expect(signOut).toHaveBeenCalledExactlyOnceWith(true);
+  });
+
+  it("stops waiting for a delete without an answer and drops its late answer", async () => {
+    vi.useFakeTimers();
+    let signal!: AbortSignal;
+    // As fetch does: pending until it is aborted.
+    const stalled = show({
+      onCommit: vi.fn(
+        (s?: AbortSignal) =>
+          new Promise<boolean>((resolve) => {
+            signal = s!;
+            signal.addEventListener("abort", () => resolve(false));
+          }),
+      ),
+    });
+    const quick = show({ accountId: "b" });
+    const signOut = vi.fn(async () => expect(signal.aborted).toBe(true));
+    const done = signOutAfterDeletes(signOut);
+    await vi.advanceTimersByTimeAsync(2_900);
     expect(signOut).not.toHaveBeenCalled();
+    // It did not hold up the other one.
+    expect(quick.onCommit).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(200);
+    await done;
+    expect(signOut).toHaveBeenCalledExactlyOnceWith(true);
+    expect(stalled.onDeleted).not.toHaveBeenCalled();
+  });
+
+  it("refreshes the page after all when signing out fails", async () => {
+    const deleted = show();
+    const failed = show({ onCommit: vi.fn(async () => false) });
+    const offline = vi.fn(async () => Promise.reject(new TypeError("Failed to fetch")));
+    await expect(signOutAfterDeletes(offline)).rejects.toThrow("Failed to fetch");
+    expect(deleted.onDeleted).toHaveBeenCalledTimes(1);
+    expect(failed.onDeleted).not.toHaveBeenCalled();
+    // The next sign-out starts afresh.
+    const signOut = vi.fn(async () => {});
+    await signOutAfterDeletes(signOut);
+    expect(signOut).toHaveBeenCalledWith(false);
   });
 });

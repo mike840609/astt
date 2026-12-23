@@ -122,6 +122,8 @@
     "recurringActionsFor": "{name} 定期规则的操作",
     "sessionExpired": "登录已过期，请重新登录。",
     "notSavedDeleteFailed": "尚未保存，因为之前的删除失败。请检查列表后再保存一次。",
+    "signingOut": "正在退出登录…",
+    "signOutFailed": "无法退出登录，你仍处于登录状态。请检查网络连接后重试。",
     "cash": "现金"
   },
   "errors": {
@@ -1477,7 +1479,8 @@
     "footerBefore": "你的数据受到保护。阅读我们的",
     "footerLink": "隐私政策",
     "tooManyAttempts": "登录尝试次数过多，请几分钟后再试。",
-    "signInFailed": "登录失败，请稍后再试。"
+    "signInFailed": "登录失败，请稍后再试。",
+    "deleteUnconfirmed": "你已退出登录，但最后的删除没有完成，删除的条目可能还在，请登录后确认。"
   },
   "demo": {
     "login": {

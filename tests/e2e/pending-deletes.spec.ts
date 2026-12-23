@@ -1,4 +1,8 @@
-import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { loadEnvConfig } from "@next/env";
+import { expect, test, type APIRequestContext, type Browser, type Page } from "@playwright/test";
+import pg from "pg";
+
+loadEnvConfig(process.cwd());
 
 /** A delete whose toast still offers Undo has not reached the server yet. */
 
@@ -71,7 +75,9 @@ async function setBalance(page: Page, from: string, to: string) {
 }
 
 test.beforeEach(({}, testInfo) => {
-  test.skip(testInfo.project.name !== "chromium", "Desktop-only data mutation flow");
+  // On a phone the settings page is the only way to sign out.
+  const onPhone = testInfo.title.includes("from the settings");
+  test.skip(testInfo.project.name !== "chromium" && !onPhone, "Desktop-only data mutation flow");
 });
 
 test("adding a holding again right after deleting it keeps the new purchase", async ({ page }) => {
@@ -169,32 +175,186 @@ test("a pending transaction delete survives moving to another page and closing t
   }
 });
 
-for (const from of ["settings", "profile menu"]) {
+/** Every way to sign out. */
+const signOut = {
+  settings: async (page: Page) => {
+    if (page.viewportSize()!.width < 768) {
+      await page.locator("header").getByRole("link", { name: "Settings" }).click();
+    } else {
+      await page.getByRole("button", { name: "Profile menu" }).filter({ visible: true }).click();
+      await page.getByRole("menuitem", { name: "Settings" }).click();
+    }
+    await expect(page).toHaveURL(/\/settings$/);
+    await page.getByRole("main").getByRole("button", { name: "Sign Out" }).click();
+  },
+  "profile menu": async (page: Page) => {
+    await page.getByRole("button", { name: "Profile menu" }).filter({ visible: true }).click();
+    await page.getByRole("menuitem", { name: "Sign Out" }).click();
+  },
+  "command palette": async (page: Page) => {
+    await page.keyboard.press("Control+k");
+    const dialog = page.getByRole("dialog");
+    await dialog.getByRole("combobox").fill("Sign Out");
+    await dialog.getByRole("option", { name: "Sign Out" }).click();
+  },
+};
+
+const hasSession = async (page: Page) =>
+  (await page.context().cookies()).some((cookie) => /session-token/.test(cookie.name));
+
+/** The page loses its session; this copy of it checks the result and cleans up. */
+async function copySession(page: Page, browser: Browser) {
+  return browser.newContext({ storageState: await page.context().storageState() });
+}
+
+for (const [from, press] of Object.entries(signOut)) {
   test(`signing out from the ${from} still carries out a pending delete`, async ({
     page,
     browser,
   }) => {
     const id = await createBrokerage(page.request, 500);
-    // Signing out drops this page's session, so check and clean up with a copy of it.
-    const other = await browser.newContext({ storageState: await page.context().storageState() });
+    const other = await copySession(page, browser);
     try {
       await deposit500(page.request, id);
       await page.goto(`/accounts/${id}`);
       await deleteDeposit(page);
-      if (from === "settings") {
-        await page.getByRole("button", { name: "Profile menu" }).filter({ visible: true }).click();
-        await page.getByRole("menuitem", { name: "Settings" }).click();
-        await expect(page).toHaveURL(/\/settings$/);
-        await page.getByRole("main").getByRole("button", { name: "Sign Out" }).click();
-      } else {
-        await page.getByRole("button", { name: "Profile menu" }).filter({ visible: true }).click();
-        await page.getByRole("menuitem", { name: "Sign Out" }).click();
-      }
-      await expect(page).toHaveURL(/\/login/);
+      await press(page);
+      await expect(page).toHaveURL(/\/login$/);
+      expect(await hasSession(page)).toBe(false);
       await expect.poll(() => cash(other.request, id), { timeout: 5_000 }).toBe(500);
     } finally {
       await other.request.delete(`/api/accounts/${id}`);
       await other.close();
     }
   });
+
+  test(`signing out from the ${from} does not wait for a delete without an answer`, async ({
+    page,
+    browser,
+  }) => {
+    const id = await createBrokerage(page.request, 500);
+    const other = await copySession(page, browser);
+    try {
+      await deposit500(page.request, id);
+      await page.route(`**/api/accounts/${id}/transactions/*`, (route) =>
+        route.request().method() === "DELETE" ? undefined : route.fallback(),
+      );
+      await page.goto(`/accounts/${id}`);
+      await deleteDeposit(page);
+      await press(page);
+      await expect(page.getByText("Signing out…").filter({ visible: true }).first()).toBeVisible();
+      await expect(page).toHaveURL(/\/login/, { timeout: 10_000 });
+      expect(await hasSession(page)).toBe(false);
+      await expect(page.getByText(/entry you deleted may still be there/)).toBeVisible();
+    } finally {
+      await other.request.delete(`/api/accounts/${id}`);
+      await other.close();
+    }
+  });
 }
+
+test("a delete that fails does not keep the user signed in", async ({ page, browser }) => {
+  const id = await createBrokerage(page.request, 500);
+  const other = await copySession(page, browser);
+  try {
+    await deposit500(page.request, id);
+    await addHolding(page.request, id);
+    await page.route(`**/api/accounts/${id}/**`, (route) =>
+      route.request().method() === "DELETE"
+        ? route.fulfill({ status: 500, body: "" })
+        : route.fallback(),
+    );
+    await page.goto(`/accounts/${id}`);
+    // Two of them: one press deals with both.
+    await deleteHolding(page);
+    await deleteDeposit(page);
+    await signOut["profile menu"](page);
+    await expect(page).toHaveURL(/\/login/);
+    expect(await hasSession(page)).toBe(false);
+    await expect(page.getByText(/entry you deleted may still be there/)).toBeVisible();
+  } finally {
+    await other.request.delete(`/api/accounts/${id}`);
+    await other.close();
+  }
+});
+
+test("a delete answered after signing out does not sign the user in again", async ({
+  page,
+  browser,
+}) => {
+  test.skip(!process.env.DATABASE_URL, "Needs the database to delay the delete");
+  const id = await createBrokerage(page.request, 500);
+  const other = await copySession(page, browser);
+  const db = new pg.Client({ connectionString: process.env.DATABASE_URL });
+  await db.connect();
+  try {
+    await deposit500(page.request, id);
+    await page.goto(`/accounts/${id}`);
+    await deleteDeposit(page);
+    // The server has the request, but cannot finish it.
+    await db.query("BEGIN");
+    await db.query('SELECT 1 FROM "Account" WHERE id = $1 FOR NO KEY UPDATE', [id]);
+    await signOut["profile menu"](page);
+    await expect(page).toHaveURL(/\/login/, { timeout: 10_000 });
+    await db.query("ROLLBACK");
+    // Now it answers, with a renewed session cookie.
+    await expect.poll(() => cash(other.request, id), { timeout: 5_000 }).toBe(500);
+    await page.waitForTimeout(500);
+    expect(await hasSession(page)).toBe(false);
+    await page.goto("/accounts");
+    await expect(page).toHaveURL(/\/login/);
+  } finally {
+    await db.end();
+    await other.request.delete(`/api/accounts/${id}`);
+    await other.close();
+  }
+});
+
+test("signing out offline says so and shows the finished delete", async ({ page }) => {
+  const id = await createBrokerage(page.request, 500);
+  try {
+    await deposit500(page.request, id);
+    await page.goto(`/accounts/${id}`);
+    await deleteDeposit(page);
+    await page.route("**/api/auth/signout", (route) => route.abort());
+    await signOut["profile menu"](page);
+    await expect(page.getByText(/Couldn't sign out/)).toBeVisible();
+    await expect(
+      page.getByRole("main").getByRole("button", { name: "Cash Balance $500. Edit" }),
+    ).toBeVisible();
+  } finally {
+    await page.request.delete(`/api/accounts/${id}`);
+  }
+});
+
+test("the edit form stays open while a pending delete is carried out first", async ({ page }) => {
+  const id = await createBrokerage(page.request, 500);
+  try {
+    await deposit500(page.request, id);
+    await addHolding(page.request, id);
+    await page.goto(`/accounts/${id}`);
+    await deleteDeposit(page);
+    await page.getByRole("button", { name: /^Transaction actions for E2EPEND/ }).click();
+    await page.getByRole("menuitem", { name: "Edit", exact: true }).click();
+    const dialog = page.getByRole("dialog", { name: "Edit Transaction" });
+    await dialog.getByLabel("Note").fill("kept");
+    // The list reload after the delete, and the save, take their time.
+    const reload = page.waitForRequest(/\/transactions\?limit/);
+    await page.route(/\/transactions\?limit/, async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 1_500));
+      await route.fallback();
+    });
+    await page.route(`**/api/accounts/${id}/transactions/*`, (route) =>
+      route.request().method() === "PATCH"
+        ? route.fulfill({ status: 500, body: "" })
+        : route.fallback(),
+    );
+    await dialog.getByRole("button", { name: "Save", exact: true }).click();
+    await reload;
+    await expect(page.getByText("Failed to update transaction")).toBeVisible();
+    await expect(dialog).toBeVisible({ timeout: 300 });
+    await expect(dialog.getByLabel("Note")).toHaveValue("kept");
+  } finally {
+    await page.request.delete(`/api/accounts/${id}`);
+  }
+});

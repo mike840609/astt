@@ -16,6 +16,7 @@ import { VersionCard } from "@/components/settings/version-card";
 import { GitHubMark } from "@/components/layout/github-mark";
 import { REPO_URL } from "@/lib/repo";
 import { signOut } from "@/auth";
+import { signedOutPath } from "@/lib/signed-out-path";
 import { getSession } from "@/lib/auth-session";
 import { getMarketFreshness } from "@/lib/services/market-freshness";
 import { getOrCreateSettings } from "@/lib/services/settings-service";
@@ -91,9 +92,9 @@ async function SettingsContent() {
           session={
             <SessionActions
               isDemo={isDemo}
-              signOutAction={async () => {
+              signOutAction={async (deleteUnconfirmed: boolean) => {
                 "use server";
-                await signOut({ redirectTo: "/login" });
+                await signOut({ redirectTo: signedOutPath(deleteUnconfirmed === true) });
               }}
             />
           }

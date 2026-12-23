@@ -32,7 +32,7 @@ export function ConcentrationCard({ top, topHoldingPct, hhi }: ConcentrationResu
         </div>
         <ul className="grid grid-cols-1 gap-x-6 gap-y-3 sm:max-lg:grid-cols-2 lg:gap-y-5">
           {top.map((position) => (
-            <li key={position.label} className="min-w-0">
+            <li key={position.key} className="min-w-0">
               <div className="mb-1 flex items-baseline justify-between gap-2 text-xs lg:mb-2 xl:text-sm">
                 <span className="min-w-0 truncate text-foreground" title={position.label}>
                   {position.label}

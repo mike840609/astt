@@ -398,3 +398,18 @@ export function baselineIncludingNewAccounts(
   }
   return baseline;
 }
+
+/**
+ * What the hero compares the live net worth with: the latest snapshot plus the
+ * accounts added since. Null without a snapshot, or without a rate for its currency.
+ */
+export function heroBaseline(
+  snapshot: { date: string; netWorth: number | null; accountIds: string[] | null } | null,
+  accounts: Parameters<typeof baselineIncludingNewAccounts>[2],
+): { date: string; netWorth: number } | null {
+  if (!snapshot || snapshot.netWorth === null) return null;
+  return {
+    date: snapshot.date,
+    netWorth: baselineIncludingNewAccounts(snapshot.netWorth, snapshot.accountIds, accounts),
+  };
+}

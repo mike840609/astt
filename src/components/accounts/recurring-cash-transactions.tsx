@@ -1,7 +1,7 @@
 "use client";
 import { usePrivacyMode } from "@/components/layout/privacy-mode-context";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -36,6 +36,7 @@ import { localToday } from "@/lib/utils";
 import type { SerializedRecurringCashTransaction } from "@/lib/types";
 import { formatRunDate } from "./recurring-utils";
 import { RecurringRowMenu } from "./recurring-row-menu";
+import { currentBackfillPlan, RecurringBackfill } from "./recurring-backfill";
 
 type Rule = SerializedRecurringCashTransaction;
 
@@ -43,12 +44,14 @@ export function RecurringCashTransactions({
   accountId,
   currency,
   accountType = "ASSET",
+  isDemo = false,
   refreshTrigger,
   onChange,
 }: {
   accountId: string;
   currency: string;
   accountType?: "ASSET" | "LIABILITY";
+  isDemo?: boolean;
   refreshTrigger?: number;
   onChange?: () => void;
 }) {
@@ -77,6 +80,13 @@ export function RecurringCashTransactions({
   const [startDate, setStartDate] = useState(localToday());
   const [endDate, setEndDate] = useState("");
   const [note, setNote] = useState("");
+  const [backfill, setBackfill] = useState(true);
+  // Only creating a rule posts past periods, and the Demo never posts.
+  const asksBackfill = dialogOpen && !editing && !isDemo;
+  const plan = useMemo(
+    () => (asksBackfill ? currentBackfillPlan({ startDate, endDate, frequency }) : null),
+    [asksBackfill, startDate, endDate, frequency],
+  );
 
   const load = useCallback(async () => {
     try {
@@ -107,6 +117,7 @@ export function RecurringCashTransactions({
     setStartDate(localToday());
     setEndDate("");
     setNote("");
+    setBackfill(true);
   }
 
   function openAdd() {
@@ -152,6 +163,7 @@ export function RecurringCashTransactions({
       startDate,
       endDate: endDate || null,
       note: note || null,
+      ...(plan ? { backfill } : {}),
     };
     try {
       const res = editing
@@ -278,6 +290,15 @@ export function RecurringCashTransactions({
           />
         </div>
       </div>
+      {plan && (
+        <RecurringBackfill
+          plan={plan}
+          amount={amount}
+          currency={currency}
+          value={backfill}
+          onChange={setBackfill}
+        />
+      )}
       <div className="space-y-2">
         <Label htmlFor="rc-note">{t("labelNote")}</Label>
         <Input

@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { updateGoalSchema } from "@/lib/validators";
 import { ok, failure, validationError } from "@/lib/api-responses";
 import { withAuth } from "@/lib/api-handler";
+import { isGoalCategory } from "@/lib/goal-scope";
 
 type IdCtx = { params: Promise<{ id: string }> };
 
@@ -23,14 +24,21 @@ export const PATCH = withAuth<IdCtx>(
     const scope = parsed.data.scope ?? existing.scope;
     const scopeRefId =
       parsed.data.scopeRefId !== undefined ? parsed.data.scopeRefId : existing.scopeRefId;
+    // Goals created before debts were excluded keep their scope and stay editable.
+    const scopeChanged = scope !== existing.scope || scopeRefId !== existing.scopeRefId;
     if (scope === "ACCOUNT") {
       const account = scopeRefId
         ? await prisma.account.findUnique({
             where: { id: scopeRefId, userId },
-            select: { id: true },
+            select: { type: true },
           })
         : null;
-      if (!account) return failure("Invalid account scope", 400);
+      if (!account || (scopeChanged && account.type !== "ASSET")) {
+        return failure("Invalid account scope", 400);
+      }
+    }
+    if (scope === "CATEGORY" && scopeChanged && !isGoalCategory(scopeRefId)) {
+      return failure("Invalid category scope", 400);
     }
 
     const { targetDate, ...rest } = parsed.data;

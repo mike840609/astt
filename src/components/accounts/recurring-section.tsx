@@ -57,6 +57,7 @@ export function RecurringSection({
             <RecurringInvestments
               accountId={accountId}
               currency={currency}
+              isDemo={isDemo}
               refreshTrigger={refreshTrigger}
               onChange={onChange}
             />
@@ -66,6 +67,7 @@ export function RecurringSection({
         <RecurringCashTransactions
           accountId={accountId}
           currency={currency}
+          isDemo={isDemo}
           accountType={accountType}
           refreshTrigger={refreshTrigger}
           onChange={onChange}

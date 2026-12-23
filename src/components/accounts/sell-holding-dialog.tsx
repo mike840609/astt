@@ -3,6 +3,7 @@
 import { startTransition, useId, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
+import { useOptionLabels } from "./use-option-labels";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { CheckboxField } from "@/components/ui/checkbox-field";
@@ -57,7 +58,7 @@ export function SellHoldingDialog({
   const { privacyMode } = usePrivacyMode();
   const fieldId = useId();
   const isOption = holding.assetType === "OPTION";
-  const symbol = getOptionDisplay(holding)?.short ?? holding.symbol;
+  const symbol = getOptionDisplay(holding, useOptionLabels())?.short ?? holding.symbol;
   const [quantity, setQuantity] = useState("");
   const [unitPrice, setUnitPrice] = useState(() => latestPrice(holding, account.currency, rates));
   const hasCash = account.type === "ASSET";

@@ -215,14 +215,21 @@ describe("getProjectionData annual bucketing", () => {
       trailing12mSavings: 500,
       annualSnapshots: [],
       hasData: true,
+      hasAccounts: true,
     });
   });
 
   it("has nothing to project without an active account", async () => {
     h.liveNetWorth = 0;
-    expect((await getProjectionData("u1", "USD")).hasData).toBe(false);
+    expect(await getProjectionData("u1", "USD")).toMatchObject({
+      hasData: false,
+      hasAccounts: false,
+    });
     h.accounts = [{ id: "a1", currency: "USD", type: "ASSET", isActive: false }];
-    expect((await getProjectionData("u1", "USD")).hasData).toBe(false);
+    expect(await getProjectionData("u1", "USD")).toMatchObject({
+      hasData: false,
+      hasAccounts: false,
+    });
   });
 
   it("does not project from zero when neither a snapshot nor the live value exists", async () => {
@@ -234,7 +241,10 @@ describe("getProjectionData annual bucketing", () => {
     h.accounts = [{ id: "a1", currency: "TWD", type: "ASSET", isActive: true }];
     h.liveNetWorth = 0;
     h.unresolvedRatePairs = ["TWD_USD"];
-    expect((await getProjectionData("u1", "USD")).hasData).toBe(false);
+    expect(await getProjectionData("u1", "USD")).toMatchObject({
+      hasData: false,
+      hasAccounts: true,
+    });
   });
 
   it("builds projections from latest-rate mixed-currency breakdown values", async () => {

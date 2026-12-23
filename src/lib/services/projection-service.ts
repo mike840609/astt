@@ -11,6 +11,8 @@ export interface ProjectionData {
   /** Last snapshot value per calendar year, sorted ascending. */
   annualSnapshots: { year: number; netWorth: number }[];
   hasData: boolean;
+  /** Whether there is an active account; says why there is no data. */
+  hasAccounts: boolean;
 }
 
 export async function getProjectionData(
@@ -52,6 +54,7 @@ export async function getProjectionData(
     getAllExchangeRates(),
   ]);
 
+  const hasAccounts = accountsRaw.some((account) => account.isActive);
   const normalized = normalizeSnapshots(snapshotsRaw, allRatesMap, baseCurrency, accountsRaw);
 
   // Start from the live net worth the dashboard shows ("from $X today"); the
@@ -63,12 +66,15 @@ export async function getProjectionData(
   // fallback for it: an empty account list, or a total that leaves out a currency
   // without a rate, must not become the start of a projection.
   if (normalized.length === 0) {
-    const usable =
-      live !== null &&
-      !live.unresolvedRatePairs?.length &&
-      accountsRaw.some((account) => account.isActive);
+    const usable = live !== null && !live.unresolvedRatePairs?.length && hasAccounts;
     if (!usable) {
-      return { latestNetWorth: 0, trailing12mSavings: 0, annualSnapshots: [], hasData: false };
+      return {
+        latestNetWorth: 0,
+        trailing12mSavings: 0,
+        annualSnapshots: [],
+        hasData: false,
+        hasAccounts,
+      };
     }
   }
   const latestNetWorth = live?.netWorth ?? normalized[normalized.length - 1].netWorth;
@@ -120,5 +126,5 @@ export async function getProjectionData(
     trailing12mSavings += account?.type === "LIABILITY" ? -balanceDelta : balanceDelta;
   }
 
-  return { latestNetWorth, trailing12mSavings, annualSnapshots, hasData: true };
+  return { latestNetWorth, trailing12mSavings, annualSnapshots, hasData: true, hasAccounts };
 }

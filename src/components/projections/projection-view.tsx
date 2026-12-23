@@ -297,13 +297,12 @@ interface Props {
   userId: string;
   projectionData: ProjectionData;
   baseCurrency: string;
-  hasAccounts?: boolean;
 }
 
 export function ProjectionView(props: Props) {
   const hydrated = useIsViewportReady();
   if (!props.projectionData.hasData)
-    return <ProjectionOnboarding hasAccounts={props.hasAccounts} />;
+    return <ProjectionOnboarding hasAccounts={props.projectionData.hasAccounts} />;
   // The remembered assumptions are only known in the browser. Rendering the page
   // with the defaults first would show one answer and then jump to another.
   if (!hydrated) return <ProjectionSkeleton />;

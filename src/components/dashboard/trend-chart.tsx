@@ -405,7 +405,9 @@ export function TrendChart({
           )}
         </div>
         {!hideRangeFilter && (
-          <div className="flex shrink-0 flex-wrap items-center justify-end gap-0.5">
+          // On phones the value toggle joins the title and the ranges get a full row, so
+          // each keeps a 44 px target.
+          <div className="flex shrink-0 flex-wrap items-center justify-end gap-0.5 max-sm:pointer-coarse:contents">
             <SegmentedControl
               variant="pill"
               size="xs"
@@ -416,9 +418,9 @@ export function TrendChart({
               value={range}
               onValueChange={setRange}
               aria-label={t("title")}
-              className="justify-end gap-0.5 p-0"
+              className="justify-end gap-0.5 p-0 max-sm:pointer-coarse:order-last max-sm:pointer-coarse:mt-2.5 max-sm:pointer-coarse:w-full max-sm:pointer-coarse:justify-between"
             />
-            <div className="mx-1 h-3 w-px bg-border" />
+            <div className="mx-1 h-3 w-px bg-border max-sm:pointer-coarse:hidden" />
             <SegmentedControl
               variant="pill"
               size="xs"

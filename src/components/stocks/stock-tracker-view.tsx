@@ -481,7 +481,7 @@ function StockRow({
       <DropdownMenu>
         <DropdownMenuTrigger
           aria-label={common("actionsFor", { name: stock.symbol })}
-          className="inline-flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-primary"
+          className="touch-target inline-flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-primary"
         >
           <MoreHorizontal className="h-4 w-4" />
         </DropdownMenuTrigger>
@@ -902,6 +902,7 @@ export function StockTrackerView({ stocks }: { stocks: SerializedTrackedStock[] 
         {manageMode ? (
           <div className="grid grid-cols-2 gap-2 sm:flex">
             <Button
+              mobileTouch
               variant="outline"
               onClick={cancelManageMode}
               disabled={savingOrder}
@@ -910,7 +911,12 @@ export function StockTrackerView({ stocks }: { stocks: SerializedTrackedStock[] 
               <X className="h-4 w-4" />
               {common("cancel")}
             </Button>
-            <Button onClick={saveOrder} disabled={savingOrder} className="w-full sm:w-auto">
+            <Button
+              mobileTouch
+              onClick={saveOrder}
+              disabled={savingOrder}
+              className="w-full sm:w-auto"
+            >
               <Save className="h-4 w-4" />
               {savingOrder ? common("saving") : common("save")}
             </Button>
@@ -918,6 +924,7 @@ export function StockTrackerView({ stocks }: { stocks: SerializedTrackedStock[] 
         ) : (
           <div className="flex flex-wrap gap-2 sm:flex-nowrap">
             <Button
+              mobileTouch
               variant="outline"
               onClick={refreshPrices}
               disabled={refreshing || coolingDown || stocks.length === 0}
@@ -927,12 +934,18 @@ export function StockTrackerView({ stocks }: { stocks: SerializedTrackedStock[] 
               {refreshing ? t("refreshing") : t("refreshPrices")}
             </Button>
             {stocks.length > 1 && (
-              <Button variant="outline" onClick={enterManageMode} className="flex-1 sm:flex-none">
+              <Button
+                mobileTouch
+                variant="outline"
+                onClick={enterManageMode}
+                className="flex-1 sm:flex-none"
+              >
                 <ArrowUpDown className="h-4 w-4" />
                 {t("manageOrder")}
               </Button>
             )}
             <Button
+              mobileTouch
               onClick={() => {
                 setEditingStock(null);
                 setFormOpen(true);

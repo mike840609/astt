@@ -112,22 +112,24 @@ export function formatPrice(
   });
 }
 
-export function formatNumber(amount: number, decimals = 2): string {
-  let formatter = numberFormatterCache.get(String(decimals));
+export function formatNumber(amount: number, decimals = 2, minDecimals = decimals): string {
+  const cacheKey = `${minDecimals}-${decimals}`;
+  let formatter = numberFormatterCache.get(cacheKey);
   if (!formatter) {
     formatter = new Intl.NumberFormat("en-US", {
-      minimumFractionDigits: decimals,
+      minimumFractionDigits: minDecimals,
       maximumFractionDigits: decimals,
     });
-    numberFormatterCache.set(String(decimals), formatter);
+    numberFormatterCache.set(cacheKey, formatter);
   }
   return formatter.format(amount);
 }
 
+/** A held or traded quantity as stored: up to 8 decimals, no padding zeros. */
 export function formatQuantity(qty: number, assetType: string): string {
-  if (assetType === "OPTION") return formatNumber(qty, 0);
-  const decimals = assetType === "CRYPTO" ? 7 : 2;
-  return formatNumber(qty, decimals);
+  // Cash rows of the transaction list have no asset type; money keeps its cents.
+  if (!assetType) return formatNumber(qty);
+  return formatNumber(qty, assetType === "OPTION" ? 0 : 8, 0);
 }
 
 /** Currency name in the app language, e.g. "日圓" for JPY in zh-TW. */

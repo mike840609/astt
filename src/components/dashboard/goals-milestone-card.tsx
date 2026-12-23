@@ -110,7 +110,7 @@ export function GoalsMilestoneCard({
             on the dashboard. Desktop reaches Projections via the sidebar. */}
         <Link
           href="/goals#projections"
-          className="md:hidden mt-3 flex items-center justify-between gap-2 rounded-sm border-t border-border/40 pt-3 text-xs text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+          className="md:hidden mt-3 flex min-h-11 items-center justify-between gap-2 rounded-sm border-t border-border/40 text-xs text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background"
         >
           <span className="flex items-center gap-1.5">
             <TrendingUp className="h-3.5 w-3.5" aria-hidden="true" />

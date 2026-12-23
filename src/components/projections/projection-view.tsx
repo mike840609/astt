@@ -1,6 +1,6 @@
 "use client";
 
-import { startTransition, useEffect, useId, useMemo, useState } from "react";
+import { startTransition, useEffect, useId, useMemo, useState, type CSSProperties } from "react";
 import { useTranslations } from "next-intl";
 import { Check, ChevronDown, Flag, Sparkles } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
@@ -66,7 +66,8 @@ function SliderField({
         value={value}
         onChange={(e) => onChange(Number(e.target.value))}
         aria-label={label}
-        className="h-1.5 w-full cursor-pointer appearance-none rounded-full bg-muted accent-[var(--primary)] outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+        className="range-slider relative block h-5 w-full pointer-coarse:-my-2 pointer-coarse:h-11"
+        style={{ "--range-ratio": (value - min) / (max - min) } as CSSProperties}
       />
       {hint && <p className="text-xs leading-relaxed text-muted-foreground">{hint}</p>}
     </div>
@@ -172,7 +173,7 @@ function NumberInput({
           readOnly={privacyMode}
           onChange={privacyMode ? undefined : handleChange}
           onBlur={privacyMode ? undefined : handleBlur}
-          className="h-9 text-sm"
+          className="h-9 pointer-coarse:h-11 text-sm"
           style={
             prefix ? { paddingLeft: `calc(0.75rem + ${prefix.length}ch + 0.5rem)` } : undefined
           }

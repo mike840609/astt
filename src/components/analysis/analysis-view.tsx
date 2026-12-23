@@ -226,7 +226,7 @@ export function AnalysisView({
             value={range}
             onValueChange={setRange}
             aria-label={t("title")}
-            className="flex-nowrap bg-background/80 dark:bg-card/70 ring-1 ring-border/50 backdrop-blur-md"
+            className="flex-nowrap pointer-coarse:gap-0 bg-background/80 dark:bg-card/70 ring-1 ring-border/50 backdrop-blur-md"
             itemClassName="px-2 py-1.5 sm:px-2 sm:py-1"
           />
         </div>

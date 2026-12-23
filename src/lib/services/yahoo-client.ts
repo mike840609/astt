@@ -22,6 +22,7 @@ function stubQuote(symbol: string) {
     symbol: upper,
     quoteType: STUB_ETFS.includes(upper) ? "ETF" : "EQUITY",
     regularMarketPrice: 200,
+    regularMarketPreviousClose: 196,
     currency: "USD",
     longName: `${upper} Test Co.`,
     shortName: upper,

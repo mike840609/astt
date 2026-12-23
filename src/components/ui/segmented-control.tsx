@@ -92,7 +92,7 @@ function SegmentedControl<T extends string>({
           title={option.title}
           disabled={option.disabled}
           className={cn(
-            "relative shrink-0 whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:pointer-events-none disabled:opacity-50",
+            "touch-target shrink-0 whitespace-nowrap pointer-coarse:min-w-11 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:pointer-events-none disabled:opacity-50",
             itemVariants[variant],
             variant !== "underline" && sizeVariants[size],
             variant === "underline" && "text-sm font-medium capitalize",

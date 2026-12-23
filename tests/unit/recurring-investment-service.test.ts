@@ -317,7 +317,12 @@ describe("materializeDueInvestments", () => {
     const { prisma } = await import("@/lib/prisma");
     vi.mocked(prisma.priceCache.upsert).mockClear();
     vi.mocked(fetchStockPrices).mockResolvedValueOnce(
-      new Map([["NVDA", { price: 250, currency: "USD", quotedAt: NOW, delayMinutes: 0 }]]),
+      new Map([
+        [
+          "NVDA",
+          { price: 250, currency: "USD", quotedAt: NOW, delayMinutes: 0, previousClose: 245 },
+        ],
+      ]),
     );
     h.prices = [stalePrice()];
     h.dueRules = [rule()];

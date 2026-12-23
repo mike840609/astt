@@ -1,7 +1,7 @@
 "use client";
 
 import { startTransition, useEffect, useId, useMemo, useState, type CSSProperties } from "react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { Check, ChevronDown, Flag, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -314,6 +314,7 @@ export function ProjectionView(props: Props) {
 function ProjectionCalculator({ userId, projectionData, baseCurrency }: Props) {
   const { latestNetWorth, trailing12mSavings, annualSnapshots } = projectionData;
   const t = useTranslations("projections");
+  const locale = useLocale();
   const { privacyMode } = usePrivacyMode();
   const { density } = useDensity();
   const isCompact = density === "compact";
@@ -506,13 +507,13 @@ function ProjectionCalculator({ userId, projectionData, baseCurrency }: Props) {
                 </div>
                 <div className="flex items-center justify-between text-xs text-muted-foreground">
                   <span className="tabular-nums">
-                    {mask(formatCurrency(latestNetWorth, baseCurrency, true))}
+                    {mask(formatCurrency(latestNetWorth, baseCurrency, { compact: true, locale }))}
                   </span>
                   <span className="font-medium text-foreground tabular-nums">
                     {formatNumber(progressPct, progressPct >= 10 ? 0 : 1)}%
                   </span>
                   <span className="tabular-nums">
-                    {mask(formatCurrency(fireNumber, baseCurrency, true))}
+                    {mask(formatCurrency(fireNumber, baseCurrency, { compact: true, locale }))}
                   </span>
                 </div>
               </div>
@@ -528,7 +529,11 @@ function ProjectionCalculator({ userId, projectionData, baseCurrency }: Props) {
               {mask(formatCurrency(animatedProjected, baseCurrency))}
             </p>
             <p className="mt-1 text-xs text-muted-foreground tabular-nums">
-              {mask(t("fromToday", { amount: formatCurrency(latestNetWorth, baseCurrency, true) }))}
+              {mask(
+                t("fromToday", {
+                  amount: formatCurrency(latestNetWorth, baseCurrency, { compact: true, locale }),
+                }),
+              )}
             </p>
           </div>
         </CardContent>

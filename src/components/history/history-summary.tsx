@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, type CSSProperties, type ReactNode } from "react";
-import { useFormatter, useTranslations } from "next-intl";
+import { useFormatter, useLocale, useTranslations } from "next-intl";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { usePrivacyMode } from "@/components/layout/privacy-mode-context";
 import { formatCurrency } from "@/lib/currencies";
@@ -30,6 +30,7 @@ type DayMove = { value: number; date: string };
  */
 export function HistorySummary({ snapshots, baseCurrency, className }: Props) {
   const t = useTranslations("history");
+  const locale = useLocale();
   const format = useFormatter();
   const { privacyMode } = usePrivacyMode();
 
@@ -116,9 +117,11 @@ export function HistorySummary({ snapshots, baseCurrency, className }: Props) {
   if (!stats) return null;
 
   const money = (value: number) =>
-    privacyMode ? "***" : formatCurrency(value, baseCurrency, true);
+    privacyMode ? "***" : formatCurrency(value, baseCurrency, { compact: true, locale });
   const signedMoney = (value: number) =>
-    privacyMode ? "***" : `${value >= 0 ? "+" : ""}${formatCurrency(value, baseCurrency, true)}`;
+    privacyMode
+      ? "***"
+      : `${value >= 0 ? "+" : ""}${formatCurrency(value, baseCurrency, { compact: true, locale })}`;
   const signedPct = (value: number) => `${value >= 0 ? "+" : ""}${value.toFixed(1)}%`;
   const shortDate = (dateStr: string) =>
     format.dateTime(new Date(dateStr), { timeZone: "UTC", month: "short", day: "numeric" });

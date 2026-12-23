@@ -1,9 +1,10 @@
 import "server-only";
 import { unstable_cache } from "next/cache";
 import {
-  getAccountMonthlyCashFlow,
+  getAccountCashFlowRows,
   getFullNormalizedHistory,
   getRawHistoryWithBreakdown,
+  getUnpaidHoldingChanges,
 } from "@/lib/services/history-service";
 import { getInvestmentCostBasisSummary } from "@/lib/services/investment-cost-basis-service";
 import { computeAnalysisRangeSeries } from "@/lib/services/analysis-series-service";
@@ -15,22 +16,24 @@ async function getCachedAnalysisInputs(userId: string, baseCurrency: string) {
     async () => {
       // Also versions derived range entries so a new input fill cannot reuse them.
       const cacheFillAt = new Date().toISOString();
-      const [snapshots, rawHistory, accountCashFlow, investmentCostBasis] = await Promise.all([
-        getFullNormalizedHistory(userId, baseCurrency),
-        getRawHistoryWithBreakdown(userId, baseCurrency),
-        getAccountMonthlyCashFlow(userId, baseCurrency),
-        getInvestmentCostBasisSummary(userId, baseCurrency),
-      ]);
+      const [snapshots, history, unpaidHoldingChanges, accountCashFlow, investmentCostBasis] =
+        await Promise.all([
+          getFullNormalizedHistory(userId, baseCurrency),
+          getRawHistoryWithBreakdown(userId, baseCurrency),
+          getUnpaidHoldingChanges(userId),
+          getAccountCashFlowRows(userId, baseCurrency),
+          getInvestmentCostBasisSummary(userId, baseCurrency),
+        ]);
 
       return {
         snapshots,
-        rawHistory,
+        rawHistory: { ...history, unpaidHoldingChanges },
         accountCashFlow,
         investmentCostBasis,
         cacheFillAt,
       };
     },
-    ["analysis-inputs", userId, baseCurrency],
+    ["analysis-inputs-2", userId, baseCurrency],
     {
       revalidate: 300,
       // All bundled reads convert at current FX (getAllExchangeRates +

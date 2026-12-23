@@ -15,7 +15,7 @@ import {
   computePerformanceAttribution,
   computeInvestmentReturn,
   computeInvestmentReturnSeries,
-  addFirstAppearanceContributions,
+  resolveContributions,
   type CategoryDataPoint,
 } from "@/lib/services/analysis-service";
 import type {
@@ -76,11 +76,7 @@ export function computeAnalysisRangeSeries(
   const baselineDate = snapshots.filter((s) => s.date < rangeStartIso).at(-1)?.date;
   const flowStartMonthKey = baselineDate ? nextMonthKey(baselineDate) : rangeStartMonthKey;
 
-  const accountCashFlow = addFirstAppearanceContributions(
-    rawHistory.snapshots,
-    rawHistory.accounts,
-    recordedCashFlow,
-  );
+  const accountCashFlow = resolveContributions(rawHistory, recordedCashFlow);
   const cashByMonth = new Map<string, number>();
   for (const c of accountCashFlow) {
     if (c.monthKey < flowStartMonthKey) continue;

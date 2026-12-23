@@ -8,6 +8,7 @@ import {
   RECURRING_FREQUENCIES,
   OPTION_TYPES,
   GOAL_SCOPES,
+  isCategoryOfType,
 } from "./enums";
 import { SUPPORTED_LOCALES } from "@/i18n/config";
 import { parseDateOnly } from "@/lib/calendar-date";
@@ -41,13 +42,21 @@ const strikeDecimalNumber = z
   .gt(-STRIKE_DECIMAL_ABS_MAX, "Value exceeds supported precision")
   .lt(STRIKE_DECIMAL_ABS_MAX, "Value exceeds supported precision");
 
-export const createAccountSchema = z.object({
+const accountFields = z.object({
   name: z.string().trim().min(1, "Name is required").max(100),
   type: z.enum(ACCOUNT_TYPES),
   category: z.enum(ACCOUNT_CATEGORIES),
   currency: supportedCurrencySchema,
   cashBalance: crudDecimalNumber.default(0),
 });
+
+export const createAccountSchema = accountFields.refine(
+  (d) => isCategoryOfType(d.category, d.type),
+  {
+    message: "Category does not match the account type",
+    path: ["category"],
+  },
+);
 
 // Bounded to 1970 .. tomorrow in UTC, the latest calendar day anywhere on Earth (UTC+14).
 const pastCalendarDay = z.iso
@@ -58,10 +67,11 @@ const pastCalendarDay = z.iso
     "Date cannot be in the future",
   );
 
-export const updateAccountSchema = createAccountSchema
+// A changed type or category is checked against the stored other half in the
+// PATCH route, so an account saved with a mismatch can still be renamed.
+export const updateAccountSchema = accountFields
   .extend({
     currency: z.never("Currency cannot be changed after account creation"),
-    type: z.never("Account type cannot be changed after account creation"),
     isActive: z.boolean(),
     isPinned: z.boolean(),
     // Without the create default: zod fills it in for a missing key even behind
@@ -96,6 +106,8 @@ const baseHoldingFields = {
   quantity: crudDecimalNumber.positive("Quantity must be positive"),
   unitPrice: crudDecimalNumber.positive("Buy unit price must be positive").optional(),
   currency: z.string().length(3).default("USD"),
+  // Take the cost out of the account's cash in the same step.
+  payFromCash: z.boolean().optional(),
 };
 
 const createNonOptionHoldingSchema = z.object({
@@ -121,10 +133,12 @@ const createOptionHoldingSchema = z
     path: ["symbol"],
   });
 
-export const createHoldingSchema = z.discriminatedUnion("assetType", [
-  createNonOptionHoldingSchema,
-  createOptionHoldingSchema,
-]);
+export const createHoldingSchema = z
+  .discriminatedUnion("assetType", [createNonOptionHoldingSchema, createOptionHoldingSchema])
+  .refine((d) => !d.payFromCash || d.unitPrice !== undefined, {
+    message: "A unit price is required to pay from cash",
+    path: ["unitPrice"],
+  });
 
 export const updateHoldingSchema = z.object({
   id: z.string(),
@@ -145,6 +159,16 @@ export const updateHoldingSchema = z.object({
   // those fields server-side from the OCC symbol. The PATCH route also rejects
   // assetType changes on existing OPTION holdings.
   assetType: z.enum(NON_OPTION_ASSET_TYPES).optional(),
+  // The quantity change is a stock split or stock dividend, not a trade.
+  isSplit: z.boolean().optional(),
+});
+
+export const sellHoldingSchema = z.object({
+  id: z.string().min(1, "Holding ID required"),
+  quantity: crudDecimalNumber.positive("Quantity must be positive"),
+  unitPrice: crudDecimalNumber.positive("Sell unit price must be positive"),
+  // False when the proceeds went somewhere this account does not track.
+  toCash: z.boolean().default(true),
 });
 
 export const deleteHoldingSchema = z.object({
@@ -260,7 +284,7 @@ export const updateCashTransactionSchema = z
     type: z.enum(CASH_TRANSACTION_TYPES).optional(),
     amount: crudDecimalNumber.optional(),
     note: cashNoteField,
-    createdAt: z.iso.datetime().optional(),
+    // No createdAt: it is when the balance moved, which the analysis relies on.
     occurrenceDate: pastCalendarDay.optional().nullable(),
   })
   .superRefine((data, ctx) => {
@@ -521,9 +545,9 @@ const importNullableTimestamp = z.iso.datetime().optional().nullable();
 // since analysis bucketing falls back to createdAt only when it is null.
 const importOccurrenceDate = z.iso.datetime().optional().nullable();
 const importMaterializedAt = z.iso.datetime().optional().nullable();
-// The exact cash a DCA-materialized buy removed from its account, in the
-// account's currency. Absent in pre-1.5 backups and null on manual rows; those
-// rows fall back to the approximate reversal (see the transactions route).
+// The exact cash a holding transaction moved, in the account's currency:
+// positive for a purchase, negative for a sale, 0 for a split. Absent in pre-1.5
+// backups and null on rows that recorded none.
 const importCashDebit = decimalSchema.optional().nullable();
 const importHoldingTransactionUnitPrice = decimalSchema
   .optional()
@@ -557,6 +581,8 @@ export const dataImportSchema = z.object({
         id: z.string().optional(),
         name: z.string().min(1).max(100),
         type: z.enum(ACCOUNT_TYPES),
+        // Not checked against the type: older accounts may be saved with a
+        // mismatch, and their backups must still import.
         category: z.enum(ACCOUNT_CATEGORIES),
         currency: z.string().length(3),
         cashBalance: decimalSchema,
@@ -617,6 +643,9 @@ export const dataImportSchema = z.object({
           )
           .max(MAX_IMPORT_CASH_TRANSACTIONS_PER_ACCOUNT)
           .optional(),
+        // Bounded by the size of the backup only: accounts gain one for every
+        // change, and a backup this app wrote must always import.
+        unpaidHoldingChanges: z.array(z.object({ createdAt: z.iso.datetime() })).optional(),
         recurringCashTransactions: z
           .array(
             z.object({

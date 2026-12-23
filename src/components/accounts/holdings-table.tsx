@@ -41,6 +41,7 @@ interface HoldingsTableProps {
   sortDirection: "asc" | "desc";
   onSort: (field: HoldingSortField) => void;
   onEdit: (holding: HoldingWithPrice) => void;
+  onSell: (holding: HoldingWithPrice) => void;
   onDelete: (holdingId: string) => void;
 }
 
@@ -79,6 +80,7 @@ export function HoldingsTable({
   sortDirection,
   onSort,
   onEdit,
+  onSell,
   onDelete,
 }: HoldingsTableProps) {
   const target = useCommandTarget("holding");
@@ -199,6 +201,7 @@ export function HoldingsTable({
               <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
+              <DropdownMenuItem onClick={() => onSell(h)}>{t("sellHolding.sell")}</DropdownMenuItem>
               <DropdownMenuItem onClick={() => onEdit(h)}>{t("common.edit")}</DropdownMenuItem>
               <DropdownMenuItem className="text-destructive" onClick={() => onDelete(h.id)}>
                 {t("common.delete")}

@@ -392,7 +392,7 @@ describe("snapshot cron route", () => {
       data: { quantity: 0 },
     });
     expect(vi.mocked(prisma.holdingTransaction.create)).toHaveBeenCalledWith({
-      data: { holdingId: "holding1", type: "SELL", quantity: 2, note: "Expired" },
+      data: { holdingId: "holding1", type: "SELL", quantity: 2, note: "Expired", cashDebit: 0 },
     });
   });
 
@@ -465,6 +465,7 @@ describe("snapshot cron route", () => {
       expect(String(created.unitPrice)).toBe("1.07");
       // 1.07 × 3 × 100 = 321 exactly; float arithmetic yields 321.00000000000006.
       expect(h.cashCredits).toEqual([{ accountId: "acct-usd", increment: "321" }]);
+      expect(String(created.cashDebit)).toBe("-321");
     });
 
     it("settles an in-the-money put at intrinsic value and credits the account's cash", async () => {
@@ -536,13 +537,13 @@ describe("snapshot cron route", () => {
       // unitPrice stays absent rather than 0: importHoldingTransactionUnitPrice
       // rejects a non-null unitPrice <= 0, so a stored 0 breaks re-import.
       expect(vi.mocked(prisma.holdingTransaction.create)).toHaveBeenCalledWith({
-        data: { holdingId: "otm-call", type: "SELL", quantity: 2, note: "Expired" },
+        data: { holdingId: "otm-call", type: "SELL", quantity: 2, note: "Expired", cashDebit: 0 },
       });
       expect(vi.mocked(prisma.holdingTransaction.create)).toHaveBeenCalledWith({
-        data: { holdingId: "otm-put", type: "SELL", quantity: 5, note: "Expired" },
+        data: { holdingId: "otm-put", type: "SELL", quantity: 5, note: "Expired", cashDebit: 0 },
       });
       expect(vi.mocked(prisma.holdingTransaction.create)).toHaveBeenCalledWith({
-        data: { holdingId: "atm-call", type: "SELL", quantity: 1, note: "Expired" },
+        data: { holdingId: "atm-call", type: "SELL", quantity: 1, note: "Expired", cashDebit: 0 },
       });
       expect(vi.mocked(prisma.account.update)).not.toHaveBeenCalled();
       expect(h.cashCredits).toEqual([]);
@@ -578,7 +579,7 @@ describe("snapshot cron route", () => {
       expect(response.status).toBe(200);
       expect(vi.mocked(prisma.priceCache.findMany)).not.toHaveBeenCalled();
       expect(vi.mocked(prisma.holdingTransaction.create)).toHaveBeenCalledWith({
-        data: { holdingId: "holding1", type: "SELL", quantity: 4, note: "Expired" },
+        data: { holdingId: "holding1", type: "SELL", quantity: 4, note: "Expired", cashDebit: 0 },
       });
       expect(vi.mocked(prisma.account.update)).not.toHaveBeenCalled();
       expect(h.cashCredits).toEqual([]);
@@ -1189,6 +1190,7 @@ describe("snapshot cron route", () => {
           type: "SELL",
           quantity: 2,
           note: "Expired",
+          cashDebit: 0,
         },
       });
       expect(vi.mocked(materializeDueRecurringTransactions)).toHaveBeenCalledWith(businessDay);

@@ -303,7 +303,7 @@
       "sinceFirst": "Since start",
       "comparison": "Comparison dates",
       "missing": "No snapshot",
-      "method": "Changes include deposits and withdrawals. Each period uses the last snapshot before it began. Rolling periods use the closest snapshot on or before the comparison date. “Since start” uses your first snapshot."
+      "method": "Changes include deposits, withdrawals and accounts you added. When a period starts at the latest snapshot, accounts added since then are left out, as in the net worth figure at the top. Each period uses the last snapshot before it began. Rolling periods use the closest snapshot on or before the comparison date. “Since start” uses your first snapshot."
     },
     "viewFullHistory": "View full history",
     "onboarding": {
@@ -587,6 +587,7 @@
     "attributionSubtitle": "Account change over the selected range, split by cash flow and market movement.",
     "attributionNoData": "Not enough history to compute attribution.",
     "attributionNote": "Market = ending value minus starting value minus cash flow. Cash flow includes accounts you added or archived and holdings you added without taking cash.",
+    "attributionOthers": "{count, plural, one {# other} other {# others}}",
     "attrCash": "Cash flow",
     "attrMarket": "Market",
     "ytdInsufficient": "At least two snapshots are needed"
@@ -1757,7 +1758,14 @@
     "title": "Recurring",
     "subtitle": "Scheduled buys and cash, posted automatically on each date",
     "demoPausedTitle": "Automatic recurring execution is paused in the Demo",
-    "demoPausedDescription": "You can still add, edit, and explore recurring rules, but the Demo will not post them automatically."
+    "demoPausedDescription": "You can still add, edit, and explore recurring rules, but the Demo will not post them automatically.",
+    "backfillLegend": "What about past periods?",
+    "backfillPost": "Post {count, plural, one {# entry} other {# entries}} now, {total} in total",
+    "backfillPostCount": "Post {count, plural, one {# entry} other {# entries}} now",
+    "backfillAtTodaysPrice": "All bought at today's price",
+    "backfillNext": "Start with the next period",
+    "backfillNextDate": "Next: {date}",
+    "backfillEnded": "No period is left before the end date, so nothing will be posted"
   },
   "recurringCash": {
     "title": "Recurring",

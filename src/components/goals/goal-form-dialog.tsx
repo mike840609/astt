@@ -17,7 +17,7 @@ import {
 } from "@/components/ui/select";
 import { CURRENCIES } from "@/lib/currencies";
 import { maskAmountInput, parseAmountInput, formatAmountInput } from "@/lib/amount-input";
-import { ACCOUNT_CATEGORIES } from "@/lib/enums";
+import { GOAL_CATEGORIES } from "@/lib/goal-scope";
 import { useIsMobile } from "@/hooks/use-is-mobile";
 import type { SerializedAccount, SerializedGoal } from "@/lib/types";
 import { toast } from "sonner";
@@ -293,7 +293,7 @@ export function GoalFormDialog({
               </SelectValue>
             </SelectTrigger>
             <SelectContent>
-              {ACCOUNT_CATEGORIES.map((cat) => (
+              {GOAL_CATEGORIES.map((cat) => (
                 <SelectItem key={cat} value={cat}>
                   {tCategories(cat)}
                 </SelectItem>
@@ -326,11 +326,13 @@ export function GoalFormDialog({
               </SelectValue>
             </SelectTrigger>
             <SelectContent>
-              {accounts.map((a) => (
-                <SelectItem key={a.id} value={a.id}>
-                  {a.name}
-                </SelectItem>
-              ))}
+              {accounts
+                .filter((a) => a.type === "ASSET")
+                .map((a) => (
+                  <SelectItem key={a.id} value={a.id}>
+                    {a.name}
+                  </SelectItem>
+                ))}
             </SelectContent>
           </Select>
           {errors.scopeRef && (

@@ -267,9 +267,9 @@ describe("public Demo route policy", () => {
     ["src/lib/services/settings-service.ts", "findSettings", ["settings:${userId}"]],
     ["src/lib/services/stock-watch-service.ts", "getCachedTrackedStocks", ["stocks:${userId}"]],
     [
-      "src/components/dashboard/dashboard-content.tsx",
-      "fetchPreviousSnapshotInner",
-      ["history:${userId}"],
+      "src/lib/services/history-service.ts",
+      "getLatestSnapshotBaseline",
+      ["history:${userId}", "accounts:${userId}"],
     ],
   ])(
     "keeps Demo-readable cache %s#%s reachable through scoped tags",

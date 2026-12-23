@@ -17,6 +17,7 @@ export interface AnalysisRangeSeries {
   cashFlowBuckets: CashFlowBucket[];
   cumulativeGrowth: CumulativeGrowthPoint[];
   categoryHistory: CategoryDataPoint[];
+  /** Every account that changed, largest change first. Not capped: totals sum this list. */
   attributionItems: AttributionItem[];
   investmentReturnPct: number | null;
   returnTrend: ReturnTrendPoint[];

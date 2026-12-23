@@ -146,6 +146,7 @@ describe("desktop portfolio previews", () => {
       { ...goal, id: "assets", scope: "ASSETS_ONLY", targetAmount: new Decimal(90) },
       { ...goal, id: "account", scope: "ACCOUNT", scopeRefId: "b" },
       { ...goal, id: "category", scope: "CATEGORY", scopeRefId: "BANK" },
+      { ...goal, id: "debt-category", scope: "CATEGORY", scopeRefId: "LOAN" },
     ]);
     const result = await getCommandPreviews("user1");
     expect(result["goal-nw"]).toEqual({
@@ -157,7 +158,10 @@ describe("desktop portfolio previews", () => {
       remaining: "75",
     });
     expect(result["goal-assets"]).toMatchObject({ current: "100", remaining: "0", progress: "1" });
-    expect(result["goal-account"]).toMatchObject({ current: "25", remaining: "125" });
+    // A goal that points at a debt never makes progress.
+    const debt = { current: "-25", progress: "0", remaining: "175" };
+    expect(result["goal-account"]).toMatchObject(debt);
+    expect(result["goal-debt-category"]).toMatchObject(debt);
     expect(result["goal-category"]).toMatchObject({ current: "100", remaining: "50" });
   });
 

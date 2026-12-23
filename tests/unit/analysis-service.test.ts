@@ -398,6 +398,27 @@ describe("computePerformanceAttribution", () => {
     });
   });
 
+  it("returns every account, so totals cover more than the ten largest", () => {
+    const many: AccountMeta[] = Array.from({ length: 12 }, (_, i) => ({
+      id: `a${i}`,
+      name: `Account ${i}`,
+      category: "BANK",
+      type: "ASSET",
+    }));
+    const values = (value: number) => Object.fromEntries(many.map((a) => [a.id, value]));
+    const items = computePerformanceAttribution(
+      [
+        { date: "2026-01-01", accountValues: values(0) },
+        { date: "2026-03-01", accountValues: values(50_000) },
+      ],
+      many,
+      [],
+      "2026-01",
+    );
+    expect(items).toHaveLength(12);
+    expect(items.reduce((sum, item) => sum + item.totalDelta, 0)).toBe(600_000);
+  });
+
   it("returns [] when fewer than two snapshots", () => {
     expect(computePerformanceAttribution([], accounts, [], "2026-01")).toEqual([]);
   });
@@ -732,6 +753,73 @@ describe("computeConcentration", () => {
     expect(r.top).toHaveLength(1);
     expect(r.top[0].pct).toBeCloseTo(50);
     expect(r.hhi).toBeCloseTo(0.25);
+  });
+});
+
+describe("computeConcentration — position identity", () => {
+  const holding = (
+    symbol: string,
+    name: string,
+    marketValueInBaseCurrency: number,
+    assetType = "STOCK",
+  ) => ({ symbol, name, marketValueInBaseCurrency, assetType });
+  const account = (id: string, over: Record<string, unknown>) => ({
+    id,
+    name: id,
+    type: "ASSET",
+    category: "BROKERAGE",
+    totalValueInBaseCurrency: 0,
+    holdings: [],
+    ...over,
+  });
+  const concentration = (totalAssets: number, accounts: unknown[]) =>
+    computeConcentration({ totalAssets, accounts } as unknown as NetWorthSummary);
+
+  it("counts one stock held under two names as one position, named after the larger one", () => {
+    const r = concentration(1000, [
+      account("a", { holdings: [holding("AAPL", "Apple", 18)] }),
+      account("b", { holdings: [holding("AAPL", "Apple Inc.", 19)] }),
+    ]);
+    expect(r.top.map((p) => p.label)).toEqual(["Apple Inc."]);
+    expect(r.topHoldingPct).toBeCloseTo(3.7);
+    expect(r.hhi).toBeCloseTo(0.037 ** 2);
+  });
+
+  it("uses the name another account has when the largest position has none", () => {
+    const r = concentration(1000, [
+      account("a", { holdings: [holding("AAPL", "Apple", 10)] }),
+      account("b", { holdings: [holding("AAPL", "", 90)] }),
+    ]);
+    expect(r.top.map((p) => p.label)).toEqual(["Apple"]);
+  });
+
+  it("keeps different assets with the same name or symbol apart", () => {
+    const r = concentration(1000, [
+      account("a", {
+        holdings: [
+          holding("SOL", "Solana", 300, "CRYPTO"),
+          holding("SOL", "Emeren", 200, "STOCK"),
+          holding("SOLX", "Solana", 100, "STOCK"),
+        ],
+      }),
+    ]);
+    expect(r.top.map((p) => [p.label, Math.round(p.pct)])).toEqual([
+      ["Solana", 30],
+      ["Emeren", 20],
+      ["Solana", 10],
+    ]);
+    expect(new Set(r.top.map((p) => p.key)).size).toBe(3);
+  });
+
+  it("keeps two homes with the same name, and a home named like a stock, apart", () => {
+    const home = { name: "Home", category: "PROPERTY" };
+    const r = concentration(1000, [
+      account("h1", { ...home, totalValueInBaseCurrency: 400 }),
+      account("h2", { ...home, totalValueInBaseCurrency: 300 }),
+      account("b", { holdings: [holding("HOME", "Home", 100)] }),
+    ]);
+    expect(r.top.map((p) => Math.round(p.pct))).toEqual([40, 30, 10]);
+    expect(new Set(r.top.map((p) => p.key)).size).toBe(3);
   });
 });
 

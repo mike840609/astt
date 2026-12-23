@@ -4,10 +4,14 @@ import type { NormalizedSnapshot } from "@/lib/services/history-service";
 
 // History is normalized to the current base currency and sorted oldest first.
 // Use the last close before each calendar period, including on its first day.
+// A period that starts at the hero's snapshot uses the hero's baseline, so both
+// state the same change. Older ones compare recorded net worth, as History does:
+// adding new accounts there would turn a transfer into one into a loss.
 export function periodChanges(
   history: Pick<NormalizedSnapshot, "date" | "netWorth">[],
   netWorth: number,
   now: Date,
+  hero: { date: string; netWorth: number } | null = null,
 ) {
   const today = taiwanCalendarDay(now);
   const year = today.getUTCFullYear();
@@ -34,7 +38,7 @@ export function periodChanges(
   return periods.map(([period, baseline]) => {
     if (!baseline) return { period, date: null, amount: null, percent: null };
 
-    const opening = new Decimal(baseline.netWorth);
+    const opening = new Decimal(baseline.date === hero?.date ? hero.netWorth : baseline.netWorth);
     const delta = new Decimal(netWorth).minus(opening).toDecimalPlaces(2);
     return {
       period,

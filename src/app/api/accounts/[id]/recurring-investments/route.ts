@@ -10,6 +10,7 @@ import {
 } from "@/lib/services/recurring-investment-service";
 import { serializeRecurringInvestment } from "@/lib/types";
 import { taiwanCalendarDay } from "@/lib/app-day";
+import { firstOccurrenceOnOrAfter } from "@/lib/recurring-schedule";
 import { log } from "@/lib/logger";
 
 /** Parses a YYYY-MM-DD date string to a UTC-midnight Date for a `@db.Date` column. */
@@ -55,6 +56,7 @@ export const POST = withAuth(
       note,
       startDate,
       endDate,
+      backfill,
     } = parsed.data;
 
     const rule = await prisma.recurringInvestment.create({
@@ -69,7 +71,15 @@ export const POST = withAuth(
         note,
         startDate: toUtcDate(startDate),
         endDate: endDate ? toUtcDate(endDate) : null,
-        nextRunDate: toUtcDate(startDate),
+        // Starting with the next period keeps startDate as the schedule's anchor.
+        nextRunDate:
+          backfill === false
+            ? firstOccurrenceOnOrAfter(
+                toUtcDate(startDate),
+                frequency,
+                taiwanCalendarDay(new Date()),
+              )
+            : toUtcDate(startDate),
       },
     });
 

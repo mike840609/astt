@@ -82,6 +82,8 @@ export const POST = withAuth<{ params: Promise<{ id: string }> }>(
             where: { id: accountId },
             data: { cashBalance: { increment: proceeds } },
           });
+        } else {
+          await tx.unpaidHoldingChange.create({ data: { accountId } });
         }
         return tx.holding.findUniqueOrThrow({ where: { id } });
       });

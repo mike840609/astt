@@ -52,6 +52,7 @@ model Account {
   cashTransactions CashTransaction[]
   recurringCashTransactions RecurringCashTransaction[]
   recurringInvestments      RecurringInvestment[]
+  unpaidHoldingChanges      UnpaidHoldingChange[]
 
   @@index([userId, isActive])
   @@index([userId, isActive, type, isPinned, sortOrder])
@@ -131,6 +132,19 @@ model HoldingTransaction {
 
   @@unique([recurringId, occurrenceDate])
   @@index([holdingId, createdAt(sort: Desc)])
+}
+
+// An instant at which the user changed what an account holds without recording
+// cash. Analysis counts the account's change between the two snapshots around it
+// as money in or out. Kept apart from HoldingTransaction because those rows can
+// be deleted, resized and dated back, while the snapshots stay as they are.
+model UnpaidHoldingChange {
+  id        String   @id @default(cuid())
+  accountId String
+  account   Account  @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@index([accountId, createdAt])
 }
 
 enum CashTransactionType {

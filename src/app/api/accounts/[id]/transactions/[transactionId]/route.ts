@@ -306,6 +306,9 @@ export const PATCH = withAuth<TxCtx>(
           }
 
           await applyHoldingQuantityDelta(tx, holdingTx.holding.id, holdingDelta);
+          if (holdingDelta !== 0 && !movedCash(holdingTx)) {
+            await tx.unpaidHoldingChange.create({ data: { accountId } });
+          }
 
           if (cashDelta !== null && !cashDelta.isZero()) {
             await tx.account.update({
@@ -480,6 +483,9 @@ export const DELETE = withAuth<TxCtx>(
           }
 
           await applyHoldingQuantityDelta(tx, holdingTx.holding.id, holdingDelta);
+          if (holdingDelta !== 0 && !movedCash(holdingTx)) {
+            await tx.unpaidHoldingChange.create({ data: { accountId } });
+          }
 
           if (cashReversal !== null && !cashReversal.isZero()) {
             await tx.account.update({

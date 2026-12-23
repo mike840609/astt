@@ -31,7 +31,6 @@ const h = vi.hoisted(() => ({
   snapshotCurrencies: [] as string[],
   accounts: [] as unknown[],
   cashTransactions: [] as CashTransactionFixture[],
-  holdingTransactions: [] as unknown[],
   // Per-account first snapshot; null → every account first seen in latestSnapshot.
   firstSeen: null as { accountId: string; date: Date; createdAt: Date }[] | null,
   prices: [] as { symbol: string; price: number; currency: string }[],
@@ -130,7 +129,6 @@ vi.mock("@/lib/prisma", () => ({
         );
       }),
     },
-    holdingTransaction: { findMany: vi.fn(async () => h.holdingTransactions) },
     priceCache: { findMany: vi.fn(async () => h.prices) },
   },
 }));
@@ -143,7 +141,7 @@ const {
   getAccountCashFlowRows,
   getAccountMonthlyCashFlow,
   getMonthlyCashFlow,
-  getUnpaidHoldingChanges,
+  unpaidChangesOfHolding,
   getFullNormalizedHistory,
   getNormalizedHistory,
   getRawHistoryWithBreakdown,
@@ -994,44 +992,36 @@ describe("deleted accounts keep the type stamped on their snapshot entries", () 
   });
 });
 
-describe("getUnpaidHoldingChanges", () => {
-  const entered = new Date("2026-07-10T04:00:00.000Z");
-  const tx = (over: object = {}, holding: object = {}) => ({
-    type: "BUY",
-    note: null,
-    createdAt: entered,
-    holding: { accountId: "acc", assetType: "STOCK", createdAt: entered, ...holding },
-    ...over,
+describe("unpaidChangesOfHolding", () => {
+  const entered = "2026-07-10T04:00:00.000Z";
+  const changes = (tx: object, assetType = "STOCK") =>
+    unpaidChangesOfHolding({
+      assetType,
+      createdAt: entered,
+      transactions: [{ type: "BUY", note: null, createdAt: entered, ...tx }],
+    }).map((date) => date.toISOString());
+
+  it("reads only rows without a recorded cash movement", () => {
+    expect(changes({})).toEqual([entered]);
+    for (const tx of [
+      { cashDebit: "5" },
+      { cashDebit: 0 },
+      { materializedAt: entered },
+      { recurringId: "rule" },
+    ]) {
+      expect(changes(tx)).toEqual([]);
+    }
   });
 
-  it("reads only rows without a recorded cash movement", async () => {
-    h.holdingTransactions = [tx()];
-
-    expect(await getUnpaidHoldingChanges("u1")).toEqual([
-      { accountId: "acc", changedAt: entered.toISOString() },
-    ]);
-    expect(vi.mocked(prisma.holdingTransaction.findMany).mock.lastCall?.[0]?.where).toEqual({
-      holding: { account: { userId: "u1" } },
-      cashDebit: null,
-      materializedAt: null,
-      recurringId: null,
-    });
+  it("also covers the day a holding was added when its purchase was dated back", () => {
+    const createdAt = "2026-05-02T04:00:00.000Z";
+    expect(changes({ createdAt })).toEqual([createdAt, entered]);
   });
 
-  it("also covers the day a holding was added when its purchase was dated back", async () => {
-    h.holdingTransactions = [tx({ createdAt: new Date("2026-05-02T04:00:00.000Z") })];
-
-    expect((await getUnpaidHoldingChanges("u1")).map((c) => c.changedAt)).toEqual([
-      "2026-05-02T04:00:00.000Z",
-      entered.toISOString(),
-    ]);
-  });
-
-  it("leaves out options the expiry sweep settled before it recorded the cash", async () => {
+  it("leaves out options the expiry sweep settled before it recorded the cash", () => {
     const expired = { type: "SELL", note: "Expired" };
-    h.holdingTransactions = [tx(expired, { assetType: "OPTION" }), tx(expired)];
-
-    expect(await getUnpaidHoldingChanges("u1")).toHaveLength(1);
+    expect(changes(expired, "OPTION")).toEqual([]);
+    expect(changes(expired)).toEqual([entered]);
   });
 });
 

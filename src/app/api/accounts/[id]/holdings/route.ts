@@ -184,6 +184,8 @@ export const POST = withAuth<IdCtx>(
             where: { id },
             data: { cashBalance: { decrement: cashDebit } },
           });
+        } else {
+          await tx.unpaidHoldingChange.create({ data: { accountId: id } });
         }
 
         return upserted;
@@ -252,10 +254,18 @@ export const PATCH = withAuth<IdCtx>(
     // commit together — a failed update must not leave a phantom EDIT behind.
     const quantityChanging =
       data.quantity !== undefined && !new Decimal(data.quantity).equals(existing.quantity);
+    // Closing a position is never a split.
+    const splitting = isSplit && data.quantity !== 0;
+    const revalued =
+      (quantityChanging && !splitting) ||
+      (data.symbol !== undefined && data.symbol !== existing.symbol);
 
     let holding;
     try {
       holding = await prisma.$transaction(async (tx) => {
+        // The value changes because of the edit, not because of the market.
+        if (revalued) await tx.unpaidHoldingChange.create({ data: { accountId } });
+
         if (!quantityChanging) {
           return tx.holding.update({ where: { id }, data });
         }
@@ -267,9 +277,8 @@ export const PATCH = withAuth<IdCtx>(
             type: "EDIT",
             quantity: diff,
             note: `Quantity changed from ${existing.quantity} to ${data.quantity}`,
-            // 0 = explained without cash: analysis does not count a split as
-            // money in or out. Closing a position is never a split.
-            ...(isSplit && data.quantity !== 0 && { cashDebit: 0 }),
+            // 0 = explained without cash: a split is no money in or out.
+            ...(splitting && { cashDebit: 0 }),
           },
         });
 
@@ -319,8 +328,16 @@ export const DELETE = withAuth<IdCtx>(
 
     // Ownership is folded into the write itself (deleteMany can filter on the
     // account relation, delete cannot) — no check-then-write TOCTOU window.
-    const { count } = await prisma.holding.deleteMany({
-      where: { id: parsed.data.id, accountId, account: { userId } },
+    const where = { id: parsed.data.id, accountId, account: { userId } };
+    const count = await prisma.$transaction(async (tx) => {
+      const holding = await tx.holding.findFirst({ where, select: { quantity: true } });
+      const deleted = await tx.holding.deleteMany({ where });
+      // The value leaves and no cash comes back, also when cash paid for it. A
+      // holding that was sold out has no value left to take away.
+      if (deleted.count > 0 && !holding?.quantity.isZero()) {
+        await tx.unpaidHoldingChange.create({ data: { accountId } });
+      }
+      return deleted.count;
     });
     if (count === 0) return failure("Not found", 404);
 

@@ -94,6 +94,11 @@ vi.mock("@/lib/prisma", () => {
         return { count: h.holdingTransactionDeleteManyCount };
       }),
     },
+    unpaidHoldingChange: {
+      create: vi.fn(async (args: Record<string, unknown>) => {
+        h.calls.push({ op: "unpaidHoldingChange.create", args });
+      }),
+    },
     $transaction: vi.fn(async (work: unknown) => {
       h.calls.push({ op: "$transaction" });
       if (Array.isArray(work)) return Promise.all(work);

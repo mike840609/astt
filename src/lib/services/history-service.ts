@@ -549,38 +549,46 @@ export async function getRawHistoryWithBreakdown(
 }
 
 /**
- * Holdings added, sold or corrected by hand without a recorded cash movement
- * (`cashDebit` null, not posted by a recurring rule). The value they added or
- * removed is the user's money, but only the snapshots know how much it was;
- * resolveContributions reads it there.
+ * The instants at which the user changed what an account holds without recording
+ * cash. The value they added or removed is the user's money, but only the
+ * snapshots know how much it was; resolveContributions reads it there.
  */
 export async function getUnpaidHoldingChanges(userId: string): Promise<UnpaidHoldingChange[]> {
-  const rows = await prisma.holdingTransaction.findMany({
-    where: {
-      holding: { account: { userId } },
-      cashDebit: null,
-      materializedAt: null,
-      recurringId: null,
-    },
-    select: {
-      type: true,
-      note: true,
-      createdAt: true,
-      holding: { select: { accountId: true, assetType: true, createdAt: true } },
-    },
+  const rows = await prisma.unpaidHoldingChange.findMany({
+    where: { account: { userId } },
+    select: { accountId: true, createdAt: true },
   });
+  return rows.map(({ accountId, createdAt }) => ({
+    accountId,
+    changedAt: createdAt.toISOString(),
+  }));
+}
 
-  return rows.flatMap(({ type, note, createdAt, holding }) => {
+/**
+ * The same instants for a holding from a backup made before they were stored,
+ * read from its transactions. The migration that added the table did this for
+ * existing data; keep the two in step.
+ */
+export function unpaidChangesOfHolding(holding: {
+  assetType: string;
+  createdAt?: string;
+  transactions?: {
+    type: string;
+    note?: string | null;
+    createdAt?: string;
+    cashDebit?: unknown;
+    materializedAt?: string | null;
+    recurringId?: string | null;
+  }[];
+}): Date[] {
+  const added = holding.createdAt ? new Date(holding.createdAt) : new Date();
+  return (holding.transactions ?? []).flatMap((t) => {
+    if (t.cashDebit != null || t.materializedAt || t.recurringId) return [];
     // Expired options settled into cash before the sweep recorded it in cashDebit.
-    if (type === "SELL" && note === "Expired" && holding.assetType === "OPTION") return [];
-    const { accountId } = holding;
-    const changes = [{ accountId, changedAt: createdAt.toISOString() }];
-    // The user can move a purchase to its real date. The value still arrived
-    // when the holding was added, so that gap needs the same treatment.
-    if (holding.createdAt > createdAt) {
-      changes.push({ accountId, changedAt: holding.createdAt.toISOString() });
-    }
-    return changes;
+    if (t.type === "SELL" && t.note === "Expired" && holding.assetType === "OPTION") return [];
+    const entered = t.createdAt ? new Date(t.createdAt) : new Date();
+    // A purchase dated back to its real day still arrived when it was added.
+    return added > entered ? [entered, added] : [entered];
   });
 }
 

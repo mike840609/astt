@@ -7,6 +7,7 @@ const h = vi.hoisted(() => {
     cashTransaction: { createMany: vi.fn() },
     holding: { create: vi.fn(async () => ({ id: "new_holding_1" })) },
     holdingTransaction: { createMany: vi.fn() },
+    unpaidHoldingChange: { createMany: vi.fn() },
     netWorthSnapshot: { deleteMany: vi.fn(), createMany: vi.fn() },
     goal: { deleteMany: vi.fn(), createMany: vi.fn() },
     recurringCashTransaction: { create: vi.fn(async () => ({ id: "new_cash_rule_1" })) },
@@ -203,14 +204,14 @@ describe("Calendar whole-app backup", () => {
     vi.clearAllMocks();
   });
 
-  it("exports calendar entries in backup v1.5", async () => {
+  it("exports calendar entries in backup v1.6", async () => {
     const response = await GET(new Request("http://unit.test/api/settings/data"), undefined);
     expect(response.headers.get("content-disposition")).toMatch(
       /^attachment; filename="astt-backup-\d{4}-\d{2}-\d{2}\.json\.gz"$/,
     );
     const { json } = await exportedJson(response);
 
-    expect(json.version).toBe("1.5");
+    expect(json.version).toBe("1.6");
     expect(json.calendarEntries).toEqual([exportedCalendarFixture]);
   });
 

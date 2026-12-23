@@ -629,6 +629,9 @@ export const dataImportSchema = z.object({
           )
           .max(MAX_IMPORT_CASH_TRANSACTIONS_PER_ACCOUNT)
           .optional(),
+        // Bounded by the size of the backup only: accounts gain one for every
+        // change, and a backup this app wrote must always import.
+        unpaidHoldingChanges: z.array(z.object({ createdAt: z.iso.datetime() })).optional(),
         recurringCashTransactions: z
           .array(
             z.object({

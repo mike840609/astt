@@ -86,6 +86,9 @@ The analysis treats every change the user enters as money in or out; market perf
 - Some changes have no amount of their own: an account that appears, disappears or comes back, a
   holding entered without cash, and accounts that were deleted later. There the account's whole
   change between two consecutive snapshots counts, and replaces the cash rows entered in between.
+- `UnpaidHoldingChange` stores the instant of every holding added, sold, resized or deleted without
+  cash. It is written in the same transaction and never edited, because its transaction row can be
+  deleted or dated back while the snapshots keep the day the value moved.
 - An entry counts once a snapshot includes it.
 
 ## Market-data pipeline

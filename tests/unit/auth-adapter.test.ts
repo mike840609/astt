@@ -9,6 +9,7 @@ const h = vi.hoisted(() => ({
       create: vi.fn(async () => ({ id: "setting1" })),
     },
   },
+  getRequestLocale: vi.fn(async () => "en-US"),
   demoWorkspaceFindUnique: vi.fn(),
   authAccountCreate: vi.fn(),
 }));
@@ -17,6 +18,7 @@ vi.mock("@auth/prisma-adapter", () => ({
   PrismaAdapter: () => ({}),
 }));
 
+vi.mock("@/lib/account-locale", () => ({ getRequestLocale: h.getRequestLocale }));
 vi.mock("@/lib/prisma", () => ({
   prisma: {
     $transaction: vi.fn(async (callback: (tx: typeof h.tx) => Promise<unknown>) => callback(h.tx)),
@@ -56,6 +58,14 @@ describe("customPrismaAdapter.createUser", () => {
     expect(prisma.user.create).not.toHaveBeenCalled();
     expect(prisma.setting.create).not.toHaveBeenCalled();
     expect(user).toEqual({ id: "user1", email: "u@example.com" });
+  });
+
+  it("saves the language the person signed up in", async () => {
+    h.getRequestLocale.mockResolvedValueOnce("zh-TW");
+    await customPrismaAdapter.createUser?.({ email: "u@example.com" });
+    expect(h.tx.setting.create).toHaveBeenCalledWith({
+      data: { userId: "user1", locale: "zh-TW", baseCurrency: "USD" },
+    });
   });
 });
 

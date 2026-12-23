@@ -49,15 +49,19 @@ test("account pages show the layout and main action of their type", async ({ pag
       await open("PROPERTY");
       await expect(main.getByText(/holding/i)).toHaveCount(0);
       await page.keyboard.press("n");
-      await expect(main.getByPlaceholder("466,000")).toBeFocused();
+      const value = main.getByLabel("New balance");
+      await expect(value).toBeFocused();
+      await expect(value).toHaveValue("466,000");
       await expect(dialog).toHaveCount(0);
 
       const date = main.getByLabel("Occurred on");
       await date.fill("2026-01-15");
+      await value.fill("467000");
       await main.getByRole("button", { name: "Save" }).focus();
       await page.keyboard.press("n");
       await settle();
       await expect(date).toHaveValue("2026-01-15");
+      await expect(value).toHaveValue("467,000");
     });
 
     await test.step("a brokerage still adds holdings", async () => {

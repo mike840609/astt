@@ -26,6 +26,7 @@ import { maskAmountInput, parseBoundedAmount, formatAmountInput } from "@/lib/am
 import { isBackdated } from "@/lib/transaction-dates";
 import { Plus } from "lucide-react";
 import { toast } from "sonner";
+import { commitPendingDeletes } from "@/lib/undo-delete";
 
 const HIDDEN = "***";
 type OneOffCashType = "DEPOSIT" | "WITHDRAWAL";
@@ -178,6 +179,7 @@ export function AccountStatCards({
     }
     setSubmittingCash(true);
     try {
+      await commitPendingDeletes(account.id);
       await submitOneOffCashTransaction({
         accountId: account.id,
         type: cashType,
@@ -380,6 +382,8 @@ export function AccountStatCards({
           notePlaceholder={notePlaceholder}
           onSave={onSaveBalance}
           opensOnNewItem={primaryAction === "balance"}
+          // An overpaid debt is already negative; it must stay editable.
+          allowNegative={!isLiability || account.cashBalance < 0}
         />
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
           <p className="text-sm text-muted-foreground">{balanceLabel}</p>
@@ -414,6 +418,8 @@ export function AccountStatCards({
           currency={account.currency}
           notePlaceholder={notePlaceholder}
           onSave={onSaveBalance}
+          // An overpaid debt is already negative; it must stay editable.
+          allowNegative={!isLiability || account.cashBalance < 0}
         />
         {!isLiability && recordButton}
         <span className="text-muted-foreground">

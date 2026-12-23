@@ -51,13 +51,22 @@ function isGeneratedBuy(tx: {
 }
 
 /**
- * Rows that moved the account's cash together with the shares: a purchase paid
- * from cash, a sale credited to it (negative `cashDebit`), a settled option, and
- * every generated buy, including those from before `cashDebit` existed. They owe
- * a reversal when they are deleted or resized; other manual rows never do.
+ * Whether the row moved the account's cash together with the shares: a purchase
+ * paid from cash, a sale credited to it (negative `cashDebit`), a settled option,
+ * or a generated buy, including those from before `cashDebit` existed. Only such a
+ * row owes a cash change when it is deleted, resized or repriced. A stock split
+ * stores 0: it is explained, but no cash moved.
  */
-function movedCash(tx: Parameters<typeof isGeneratedBuy>[0] & { cashDebit: Decimal | null }) {
-  return tx.cashDebit != null || isGeneratedBuy(tx);
+function movesCash(tx: Parameters<typeof isGeneratedBuy>[0] & { cashDebit: Decimal | null }) {
+  return tx.cashDebit != null ? !new Decimal(tx.cashDebit).isZero() : isGeneratedBuy(tx);
+}
+
+/**
+ * Whether nothing explains the shares of the row, so that changing them is money
+ * in or out for the analysis (see UnpaidHoldingChange).
+ */
+function isUnpaid(tx: Parameters<typeof movesCash>[0]) {
+  return tx.cashDebit == null && !movesCash(tx);
 }
 
 /** The stored fields a row's cash reversal is derived from. */
@@ -115,41 +124,59 @@ async function generatedBuyReversal(
 }
 
 /**
- * Resizing a row that moved cash to `nextQuantity`: the cash balance delta (growing
- * it spends more — negative; shrinking it gives the difference back — positive)
- * and the `cashDebit` the row must carry afterwards.
- * A sale's `cashDebit` is negative, so its deltas are the other way round.
+ * Changing the quantity or price of a row that moved cash: the cash balance delta
+ * (spending more is negative; getting some back is positive) and the `cashDebit`
+ * the row must carry afterwards. A sale's `cashDebit` is negative, so its deltas
+ * are the other way round.
  *
- * With `cashDebit` stored, the original amount is scaled by the quantity ratio
- * rather than re-priced, so the row's own cost stays the only input. The scaled
+ * With `cashDebit` stored, the original amount is scaled by
+ * (new quantity x new price) / (old quantity x old price), so the currency,
+ * contract size and sign (a sale has a negative debit) it was written with stay
+ * as they are. Without an old price the cash cannot be tied to one, so filling the
+ * price in scales by quantity only. The scaled
  * debit is written back in the same transaction: it is what a later delete
  * reverses, so leaving it at the pre-resize amount would strand the difference.
- * Deriving the delta from the two stored amounts (equivalent to
- * `cashDebit x (next - old) / old`) keeps balance and row exact to the same
- * 8-dp rounding.
+ * Deriving the delta from the two stored amounts keeps balance and row exact to
+ * the same 8-dp rounding.
  *
  * `nextCashDebit` is null on the legacy path — there is nothing stored to keep
  * in step, and that path re-derives the amount from quantity every time.
  */
-async function generatedBuyResize(
+async function resizeCash(
   tx: GeneratedBuyRow,
   accountCurrency: string,
   nextQuantity: number,
-): Promise<{ delta: Decimal; nextCashDebit: Decimal | null }> {
+  nextUnitPrice: Decimal | null,
+): Promise<{ delta: Decimal | null; nextCashDebit: Decimal | null }> {
   const oldQuantity = new Decimal(tx.quantity);
+  const repriced = tx.unitPrice != null && nextUnitPrice != null;
 
   if (tx.cashDebit != null) {
     // A zero-quantity BUY carries no per-share cost to scale by (only an
     // imported row can be one), so fail closed rather than divide by zero.
     if (oldQuantity.isZero()) throw new GeneratedBuyCashError();
     const oldCashDebit = toDbMoney(new Decimal(tx.cashDebit));
-    const nextCashDebit = toDbMoney(oldCashDebit.times(nextQuantity).div(oldQuantity));
+    let scaled = oldCashDebit.times(nextQuantity).div(oldQuantity);
+    if (repriced) {
+      const oldPrice = new Decimal(tx.unitPrice!);
+      if (oldPrice.isZero()) throw new GeneratedBuyCashError();
+      scaled = scaled.times(nextUnitPrice).div(oldPrice);
+    }
+    const nextCashDebit = toDbMoney(scaled);
+    // Nothing to move or record when only a missing price was filled in.
+    if (nextCashDebit.equals(oldCashDebit)) return { delta: null, nextCashDebit: null };
     return { delta: oldCashDebit.minus(nextCashDebit), nextCashDebit };
   }
 
-  const quantityChange = new Decimal(nextQuantity).minus(oldQuantity);
-  const perShare = await legacyCashPerShare(tx.unitPrice, tx.holding.currency, accountCurrency);
-  return { delta: toDbMoney(perShare.times(quantityChange).negated()), nextCashDebit: null };
+  if (tx.unitPrice == null && oldQuantity.equals(nextQuantity)) {
+    return { delta: null, nextCashDebit: null };
+  }
+  const oldPerShare = await legacyCashPerShare(tx.unitPrice, tx.holding.currency, accountCurrency);
+  const nextPerShare = repriced
+    ? await legacyCashPerShare(nextUnitPrice, tx.holding.currency, accountCurrency)
+    : oldPerShare;
+  const delta = oldPerShare.times(oldQuantity).minus(nextPerShare.times(nextQuantity));
+  return { delta: toDbMoney(delta), nextCashDebit: null };
 }
 
 /** Snap a Decimal money amount to the column's Decimal(28, 8) scale. */
@@ -228,7 +255,7 @@ export const PATCH = withAuth<TxCtx>(
       const { id: _txId, ...data } = parsed.data;
 
       const generated = isGeneratedBuy(holdingTx);
-      const cashMoved = movedCash(holdingTx);
+      const cashMoving = movesCash(holdingTx);
       if (
         generated &&
         holdingTx.occurrenceDate != null &&
@@ -238,10 +265,13 @@ export const PATCH = withAuth<TxCtx>(
         return failure("Generated buy dates cannot be changed", 400);
       }
       // The cash a row moved is tied to its type; turning a paid BUY into a SELL
-      // or EDIT has no meaningful cash reversal, so refuse it outright.
-      if (cashMoved && data.type !== undefined && data.type !== holdingTx.type) {
+      // or EDIT has no meaningful cash reversal, so refuse it outright. A split (0)
+      // too: as a buy or sell its 0 would claim that the shares cost nothing.
+      if (!isUnpaid(holdingTx) && data.type !== undefined && data.type !== holdingTx.type) {
         return failure(
-          "Transactions that moved cash cannot change type; delete the row instead",
+          cashMoving
+            ? "A transaction that moved cash cannot change type; delete it instead"
+            : "A stock split cannot change type; delete it instead",
           400,
         );
       }
@@ -263,17 +293,37 @@ export const PATCH = withAuth<TxCtx>(
         { type: nextType, quantity: nextQuantity },
       );
 
-      // Resizing a row that moved cash resizes that cash too: growing a purchase
+      if (data.unitPrice != null && nextType === "EDIT") {
+        return failure("Adjustments have no unit price", 400);
+      }
+      if (data.unitPrice === null && holdingTx.unitPrice != null && cashMoving) {
+        return failure("The price of a transaction that moved cash cannot be cleared", 400);
+      }
+      // An adjustment has no price; one kept from the buy would still count as cost.
+      if (nextType === "EDIT" && holdingTx.type !== "EDIT") data.unitPrice = null;
+      const storedUnitPrice = holdingTx.unitPrice == null ? null : new Decimal(holdingTx.unitPrice);
+      const nextUnitPrice =
+        data.unitPrice === undefined
+          ? storedUnitPrice
+          : data.unitPrice === null
+            ? null
+            : toDbMoney(new Decimal(data.unitPrice));
+
+      // Changing quantity or price changes the cash the row moved: growing a buy
       // debits more, shrinking it credits the difference back. Resolved before the
       // write so an underivable amount leaves the ledger untouched.
       let cashDelta: Decimal | null = null;
       let nextCashDebit: Decimal | null = null;
-      if (cashMoved && data.quantity !== undefined) {
+      const amountChanged =
+        !new Decimal(holdingTx.quantity).equals(nextQuantity) ||
+        (nextUnitPrice !== null && !storedUnitPrice?.equals(nextUnitPrice));
+      if (cashMoving && amountChanged) {
         try {
-          ({ delta: cashDelta, nextCashDebit } = await generatedBuyResize(
+          ({ delta: cashDelta, nextCashDebit } = await resizeCash(
             holdingTx,
             account.currency,
             nextQuantity,
+            nextUnitPrice,
           ));
         } catch (error) {
           if (error instanceof GeneratedBuyCashError) {
@@ -291,13 +341,17 @@ export const PATCH = withAuth<TxCtx>(
               id: transactionId,
               type: holdingTx.type,
               quantity: holdingTx.quantity,
+              // The cash moved below was measured against these.
+              unitPrice: holdingTx.unitPrice,
+              cashDebit: holdingTx.cashDebit,
             },
             data: {
               ...(data.quantity !== undefined && { quantity: nextQuantity }),
+              ...(data.unitPrice !== undefined && { unitPrice: nextUnitPrice }),
               ...(data.type !== undefined && { type: data.type }),
               ...(data.note !== undefined && { note: data.note }),
               ...(data.createdAt !== undefined && { createdAt: new Date(data.createdAt) }),
-              // Keep the recorded debit in step with the cash this resize
+              // Keep the recorded debit in step with the cash this edit
               // moves, so a later delete reverses the resized amount.
               ...(nextCashDebit !== null && { cashDebit: nextCashDebit }),
             },
@@ -307,7 +361,7 @@ export const PATCH = withAuth<TxCtx>(
           }
 
           await applyHoldingQuantityDelta(tx, holdingTx.holding.id, holdingDelta);
-          if (holdingDelta !== 0 && !movedCash(holdingTx)) {
+          if (holdingDelta !== 0 && isUnpaid(holdingTx)) {
             await tx.unpaidHoldingChange.create({ data: { accountId } });
           }
 
@@ -465,7 +519,7 @@ export const DELETE = withAuth<TxCtx>(
       // untouched. `materializedAt` keeps this working after the source rule has
       // been deleted.
       let cashReversal: Decimal | null = null;
-      if (movedCash(holdingTx)) {
+      if (movesCash(holdingTx)) {
         try {
           cashReversal = await generatedBuyReversal(holdingTx, account.currency);
         } catch (error) {
@@ -483,6 +537,9 @@ export const DELETE = withAuth<TxCtx>(
               id: transactionId,
               type: holdingTx.type,
               quantity: holdingTx.quantity,
+              // The cash moved below was measured against these.
+              unitPrice: holdingTx.unitPrice,
+              cashDebit: holdingTx.cashDebit,
             },
           });
           if (result.count !== 1) {
@@ -490,7 +547,7 @@ export const DELETE = withAuth<TxCtx>(
           }
 
           await applyHoldingQuantityDelta(tx, holdingTx.holding.id, holdingDelta);
-          if (holdingDelta !== 0 && !movedCash(holdingTx)) {
+          if (holdingDelta !== 0 && isUnpaid(holdingTx)) {
             await tx.unpaidHoldingChange.create({ data: { accountId } });
           }
 

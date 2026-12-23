@@ -10,14 +10,27 @@
  * grouping commas, rejects non-numeric input by returning `null` (the caller
  * should ignore that keystroke and leave state unchanged), and otherwise regroups
  * the integer part while preserving an in-progress decimal (e.g. "1234." → "1,234.").
+ *
+ * A leading minus is rejected too, unless `allowNegative` is set. Only balances and
+ * adjustments may be negative; prices, bought quantities, goals and so on may not.
  */
-export function maskAmountInput(value: string): string | null {
+export function maskAmountInput(
+  value: string,
+  { allowNegative = false }: { allowNegative?: boolean } = {},
+): string | null {
   const raw = value.replace(/,/g, "");
-  if (raw !== "" && !/^\d*\.?\d*$/.test(raw)) return null;
-  if (!raw) return "";
-  const [intPart, decPart] = raw.split(".");
-  const formatted = (intPart || "").replace(/\B(?=(\d{3})+(?!\d))/g, ",");
-  return decPart !== undefined ? `${formatted}.${decPart}` : formatted;
+  const negative = allowNegative && /^[-−－]/.test(raw);
+  const digits = negative ? raw.slice(1) : raw;
+  if (!/^\d*\.?\d*$/.test(digits)) return null;
+  const [intPart, decPart] = digits.split(".");
+  const formatted = intPart.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+  const masked = decPart !== undefined ? `${formatted}.${decPart}` : formatted;
+  return negative ? `-${masked}` : masked;
+}
+
+/** Adds or removes the leading minus of a masked amount. */
+export function toggleAmountSign(value: string): string {
+  return value.startsWith("-") ? value.slice(1) : `-${value}`;
 }
 
 /**
@@ -44,7 +57,10 @@ export function parseAmountInput(value: string): number {
  * step that re-renders a validated number with grouping separators.
  */
 export function formatAmountInput(value: number, maxFractionDigits = 2): string {
-  return new Intl.NumberFormat("en-US", { maximumFractionDigits: maxFractionDigits }).format(value);
+  return new Intl.NumberFormat("en-US", {
+    maximumFractionDigits: maxFractionDigits,
+    signDisplay: "negative",
+  }).format(value);
 }
 
 /**

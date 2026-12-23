@@ -4,8 +4,8 @@ import { useTranslations } from "next-intl";
 import { CalendarClock, SlidersHorizontal, Sparkles, Target, WalletCards } from "lucide-react";
 import { FirstRunSurface } from "@/components/onboarding/first-run-surface";
 
-export function ProjectionOnboarding({ hasAccounts }: { hasAccounts?: boolean }) {
-  const readyForSnapshots = hasAccounts ?? true;
+export function ProjectionOnboarding({ hasAccounts }: { hasAccounts: boolean }) {
+  const readyForSnapshots = hasAccounts;
   const t = useTranslations("projections.onboarding");
   const milestones = [
     { title: t("preview.milestoneOne.title"), value: t("preview.milestoneOne.value") },

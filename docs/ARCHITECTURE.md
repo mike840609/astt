@@ -24,6 +24,10 @@ recognized legacy value is copied to the `v1` key and the legacy key is removed.
 legacy values and keys from unknown versions are ignored so the consumer's normal default applies.
 Storage access and migration failures are non-fatal; a failed copy leaves the legacy value intact.
 
+Projection amounts are the only money figures kept there. Their keys include the user ID, and
+`PurgeNavCache` removes them on `/login` and `/demo/expired`, together with cached pages. Projection
+rates contain no amounts and stay on the device.
+
 The sidebar cookie remains `asset-tracker:sidebar-collapsed` because it seeds server rendering and is
 not Web Storage. The `theme` key is owned by `next-themes` and is outside the app-owned convention.
 

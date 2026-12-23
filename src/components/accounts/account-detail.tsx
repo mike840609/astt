@@ -1,7 +1,7 @@
 "use client";
 import { useQuickAction } from "./use-quick-action";
 
-import { useState, useMemo, startTransition, useEffect, useRef } from "react";
+import { useState, useMemo, startTransition, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
@@ -40,6 +40,7 @@ const TransactionHistory = dynamic(
 );
 import { AccountStatCards } from "./account-stat-cards";
 import { RecurringSection } from "./recurring-section";
+import { dueRules, watchDueRules } from "./recurring-utils";
 import { HoldingGroupHeader, HoldingRow } from "./holding-row";
 import type { HoldingWithPrice } from "./holding-row";
 import { HoldingsTable, type HoldingSortField } from "./holdings-table";
@@ -47,7 +48,7 @@ import { toast } from "sonner";
 import { assertOk, errorText } from "@/lib/api-error";
 import { useTranslations } from "next-intl";
 import type { SerializedAccountWithHoldings, SerializedHolding } from "@/lib/types";
-import { showUndoDeleteToast } from "@/lib/undo-delete";
+import { commitPendingDeletes, showUndoDeleteToast } from "@/lib/undo-delete";
 import type { AccountPriceMap } from "@/lib/services/account-service";
 import { groupHoldingsByUnderlying, type HoldingGroupItem } from "@/lib/options";
 import { dayChange, holdingGain, type HoldingCost } from "@/lib/holding-performance";
@@ -110,29 +111,6 @@ export function AccountDetail({
   const [optimisticHiddenIds, setOptimisticHiddenIds] = useState<Set<string>>(new Set());
   const [showAllMobileHoldings, setShowAllMobileHoldings] = useState(false);
   const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(new Set());
-  const pendingHoldingDeletes = useRef<Set<string>>(new Set());
-
-  // Commit any in-flight holding deletes if the user refreshes/navigates before the toast expires.
-  useEffect(() => {
-    function flush() {
-      for (const id of pendingHoldingDeletes.current) {
-        fetch(`/api/accounts/${account.id}/holdings`, {
-          method: "DELETE",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ id }),
-          keepalive: true,
-        });
-      }
-    }
-    // pagehide too: mobile browsers kill backgrounded tabs without firing
-    // beforeunload, which silently dropped the pending delete.
-    window.addEventListener("beforeunload", flush);
-    window.addEventListener("pagehide", flush);
-    return () => {
-      window.removeEventListener("beforeunload", flush);
-      window.removeEventListener("pagehide", flush);
-    };
-  }, [account.id]);
 
   const handleSort = (field: HoldingSortField) => {
     if (sortField === field) {
@@ -250,6 +228,7 @@ export function AccountDetail({
 
   async function saveBalance(newBalance: number, note?: string, occurrenceDate?: string) {
     try {
+      await commitPendingDeletes(account.id);
       const res = await fetch(`/api/accounts/${account.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
@@ -330,44 +309,76 @@ export function AccountDetail({
   }
 
   function deleteHolding(holdingId: string) {
+    const restore = () =>
+      setOptimisticHiddenIds((prev) => {
+        const next = new Set(prev);
+        next.delete(holdingId);
+        return next;
+      });
     setOptimisticHiddenIds((prev) => new Set(prev).add(holdingId));
-    pendingHoldingDeletes.current.add(holdingId);
     showUndoDeleteToast({
       message: t("accountDetail.holdingRemoved"),
       undoLabel: t("common.undo"),
+      accountId: account.id,
+      notSaved: t("common.notSavedDeleteFailed"),
       duration: 12000, // Long enough to read what happens to the cash.
-      onUndo: () => {
-        pendingHoldingDeletes.current.delete(holdingId);
-        setOptimisticHiddenIds((prev) => {
-          const next = new Set(prev);
-          next.delete(holdingId);
-          return next;
-        });
-      },
+      onUndo: restore,
+      // Keep holdingId in optimisticHiddenIds until router.refresh() delivers
+      // fresh props — removing it early can cause a flash from stale data.
+      onDeleted: refreshAccount,
       onCommit: async () => {
-        pendingHoldingDeletes.current.delete(holdingId);
         try {
-          await fetch(`/api/accounts/${account.id}/holdings`, {
+          const res = await fetch(`/api/accounts/${account.id}/holdings`, {
             method: "DELETE",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ id: holdingId }),
+            keepalive: true,
           });
-          // Keep holdingId in optimisticHiddenIds until router.refresh() delivers
-          // fresh props — removing it early can cause a flash from stale data.
-          setRefreshTrigger((prev) => prev + 1);
-          startTransition(() => {
-            router.refresh();
-          });
-        } catch {
-          toast.error(t("accountDetail.holdingDeleteFailed"));
-          setOptimisticHiddenIds((prev) => {
-            const next = new Set(prev);
-            next.delete(holdingId);
-            return next;
-          });
+          // 404: it is already gone, for example deleted in another tab.
+          if (res.status !== 404) await assertOk(res, t("common.sessionExpired"));
+          return true;
+        } catch (error) {
+          toast.error(errorText(error, t("accountDetail.holdingDeleteFailed")));
+          restore();
+          return false;
         }
       },
     });
+  }
+
+  function refreshAccount() {
+    setRefreshTrigger((prev) => prev + 1);
+    startTransition(() => {
+      router.refresh();
+    });
+  }
+
+  /** Null when the rules could not be read. */
+  async function loadDueRules(): Promise<string[] | null> {
+    try {
+      const lists = await Promise.all(
+        ["recurring-cash-transactions", "recurring-investments"].map(async (path) => {
+          const res = await fetch(`/api/accounts/${account.id}/${path}`);
+          if (!res.ok) throw new Error(`${path} ${res.status}`);
+          const { data } = (await res.json()) as {
+            data: { rules: { id: string; isActive: boolean; nextRunDate: string }[] };
+          };
+          return data.rules;
+        }),
+      );
+      return dueRules(lists.flat());
+    } catch {
+      return null;
+    }
+  }
+
+  // The API posts a due rule only after it has answered (a new symbol first needs a
+  // price), so one refresh can still read the old balance. Check before
+  // refreshing, and refresh again once a late post has landed. Demo rules never post.
+  async function handleRecurringChange() {
+    const due = isDemo ? [] : await loadDueRules();
+    refreshAccount();
+    if (due) await watchDueRules(due, loadDueRules, refreshAccount);
   }
 
   return (
@@ -660,7 +671,7 @@ export function AccountDetail({
           accountType={account.type}
           isDemo={isDemo}
           refreshTrigger={refreshTrigger}
-          onChange={() => setRefreshTrigger((prev) => prev + 1)}
+          onChange={() => void handleRecurringChange()}
         />
       </div>
 

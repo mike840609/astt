@@ -91,3 +91,15 @@ export function buildMilestones(
     return { ...spec, year, yearsAway, reached: yearsAway === 0 };
   });
 }
+
+/** A stored slider value, or null when the slider could not have produced it. */
+export function parseRate(
+  raw: string | null,
+  { min, max, step }: { min: number; max: number; step: number },
+): number | null {
+  if (!raw?.trim()) return null;
+  const value = Number(raw);
+  if (!(value >= min && value <= max)) return null;
+  const steps = (value - min) / step;
+  return Math.abs(steps - Math.round(steps)) < 1e-6 ? value : null;
+}

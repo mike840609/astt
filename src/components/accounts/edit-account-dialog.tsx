@@ -12,6 +12,7 @@ import { Label } from "@/components/ui/label";
 import { useIsMobile } from "@/hooks/use-is-mobile";
 import { ApiError, assertOk, errorText } from "@/lib/api-error";
 import type { SerializedAccountWithHoldings } from "@/lib/types";
+import { commitPendingDeletes } from "@/lib/undo-delete";
 import { AccountTypeFields } from "./account-type-fields";
 
 export function EditAccountDialog({
@@ -45,6 +46,9 @@ export function EditAccountDialog({
     }
     setSaving(true);
     try {
+      // The server only allows some types without holdings, and still counts one
+      // whose delete is waiting. A new name does not depend on them.
+      if (changes.type || changes.category) await commitPendingDeletes(account.id);
       const res = await fetch(`/api/accounts/${account.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },

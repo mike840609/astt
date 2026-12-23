@@ -10,7 +10,9 @@ const h = vi.hoisted(() => ({
   authConfig: null as {
     providers: CredentialsProvider[];
     callbacks?: Record<string, unknown>;
+    events?: { signIn?: (message: { user: Record<string, unknown> }) => Promise<void> };
   } | null,
+  followAccountLocale: vi.fn(),
   userUpsert: vi.fn(),
   env: {
     AUTH_SELF_HOST_PASSWORD: "self-host-password",
@@ -42,6 +44,11 @@ vi.mock("@/auth.config", () => ({
 
 vi.mock("@/lib/auth-adapter", () => ({
   customPrismaAdapter: {},
+}));
+
+vi.mock("@/lib/account-locale", () => ({
+  followAccountLocale: h.followAccountLocale,
+  getRequestLocale: async () => "en-US",
 }));
 
 vi.mock("@/lib/prisma", () => ({
@@ -155,5 +162,14 @@ describe("preview credentials provider authorization", () => {
     const result = await provider?.authorize?.({}, new Request("http://localhost/"));
     expect(result).toEqual(user);
     expect(h.userUpsert).toHaveBeenCalled();
+  });
+});
+
+describe("sign-in event", () => {
+  it("follows the account language, but leaves the public demo in the visitor's", async () => {
+    await h.authConfig?.events?.signIn?.({ user: { id: "demo1", isDemo: true } });
+    expect(h.followAccountLocale).not.toHaveBeenCalled();
+    await h.authConfig?.events?.signIn?.({ user: { id: "user1" } });
+    expect(h.followAccountLocale).toHaveBeenCalledExactlyOnceWith("user1");
   });
 });

@@ -102,6 +102,7 @@
     "asset": "资产",
     "liability": "负债",
     "undo": "撤销",
+    "negativeAmount": "负数",
     "back": "返回",
     "actionsFor": "{name} 的操作",
     "discardTitle": "放弃修改？",
@@ -121,6 +122,9 @@
     "transactionActionsFor": "{name} 交易（{type}，{time}）的操作",
     "recurringActionsFor": "{name} 周期性规则的操作",
     "sessionExpired": "登录已过期，请重新登录。",
+    "notSavedDeleteFailed": "尚未保存，因为之前的删除失败。请检查列表后再保存一次。",
+    "signingOut": "正在退出登录…",
+    "signOutFailed": "无法退出登录，你仍处于登录状态。请检查网络连接后重试。",
     "cash": "现金"
   },
   "errors": {
@@ -157,11 +161,8 @@
     "syncPricesDesc": "从 Yahoo Finance 和 CoinGecko 获取最新市场价格。",
     "syncRatesTitle": "汇率",
     "syncRatesDesc": "更新法币换算汇率。",
-    "syncSnapshotTitle": "手动快照",
-    "syncSnapshotDesc": "将当前余额手动记录到历史图表中。",
     "btnRefresh": "更新",
     "btnRefreshMarketData": "更新市场数据",
-    "btnSnapshot": "生成快照",
     "baseCurrency": "基础货币",
     "baseCurrencyDescription": "用于投资组合汇总与数值换算",
     "secondaryCurrency": "次要货币",
@@ -184,7 +185,6 @@
     "refreshPrices": "刷新全部价格",
     "refreshing": "更新中...",
     "refreshExchangeRates": "刷新汇率",
-    "takeSnapshot": "生成净资产快照",
     "creating": "生成中...",
     "density": "显示密度",
     "densityDescription": "调整卡片和列表的间距",
@@ -262,8 +262,6 @@
     "marketDataUpdated": "已更新 {prices} 个价格、{rates} 条汇率",
     "marketDataFailed": "市场数据更新失败",
     "ratesRefreshFailed": "汇率更新失败 — 展示数值可能使用过期汇率",
-    "snapshotCreated": "快照已生成",
-    "snapshotFailed": "快照生成失败",
     "exchangeRatesRefreshed": "汇率已更新",
     "failed": "失败",
     "languageUpdated": "语言已更新",
@@ -334,14 +332,14 @@
         },
         "history": {
           "title": "积累历史数据",
-          "description": "录入第一笔余额后，每日快照会逐步填充图表。"
+          "description": "每天台湾时间 05:30 会自动记录一次净资产，图表从第一条记录开始积累。"
         }
       },
       "aside": {
         "title": "之后可以解锁哪些功能",
         "description": "账户创建完成后，这里会变成实时面板，跟踪资产变动、配置、敞口、目标和收益表现。",
         "progressLabel": "下一步",
-        "progressHint": "添加第一个账户，面板图表就会启用。"
+        "progressHint": "添加账户后就能看到总额与配置。走势图从第一条记录开始，系统会在台湾时间 05:30 自动生成。"
       }
     }
   },
@@ -604,9 +602,9 @@
     "onboarding": {
       "eyebrow": "预测准备",
       "titleNoAccounts": "先给预测模型一个投资组合",
-      "titleWithAccounts": "预测页面等待历史快照",
+      "titleWithAccounts": "预测需要当前净资产",
       "descriptionNoAccounts": "先添加账户，模型才有当前净资产、储蓄轨迹与真实组合作为计算起点。",
-      "descriptionWithAccounts": "账户已就绪。有快照后，这里可以估算里程碑、FIRE时间以及参数敏感度。",
+      "descriptionWithAccounts": "账户已就绪，但目前无法计算总额，请稍后再试。",
       "primaryNoAccounts": "添加账户",
       "primaryWithAccounts": "前往面板",
       "preview": {
@@ -646,7 +644,7 @@
         },
         "history": {
           "title": "积累历史",
-          "description": "快照为图表提供真实基准和储蓄参考。"
+          "description": "每日记录会把过去的净资产加进图表。"
         },
         "assumptions": {
           "title": "调整参数",
@@ -655,10 +653,10 @@
       },
       "aside": {
         "title": "预测基于真实记录",
-        "description": "预测以已记录的净资产为基础，而非凭空估算，结果才更有参考意义。",
+        "description": "预测从账户里的实际净资产开始，而非凭空估算。",
         "progressLabel": "下一步",
-        "progressHintNoAccounts": "先建立投资组合，历史和假设才有数据支撑。",
-        "progressHintWithAccounts": "账户已添加。生成快照后即可启用预测模型。"
+        "progressHintNoAccounts": "先添加账户，预测会马上从当前净资产开始计算。",
+        "progressHintWithAccounts": "也可以等第一条记录，系统会在台湾时间 05:30 自动生成。"
       }
     },
     "fireNumber": "FIRE目标金额",
@@ -669,6 +667,7 @@
     "alreadyFired": "已达成财务自由！",
     "neverLabel": "按当前参数无法达成",
     "assumptions": "预测假设",
+    "restoreDefaults": "恢复默认值",
     "annualExpenses": "年支出",
     "annualSavings": "年储蓄",
     "privateAssumption": "关闭隐私模式后即可编辑金额",
@@ -676,6 +675,7 @@
     "invalidAssumption": "整数最多 15 位，小数最多 6 位。",
     "restoreSavingsHint": "清空可恢复过去 12 个月的估算值。储蓄每年随通胀增加。",
     "chartSubtitleSingle": "历史快照（圆点）与预测净资产（虚线）。",
+    "chartSubtitleNone": "预测净资产（虚线）。有历史记录后会一并显示。",
     "annualSavingsHint": "自动填入过去12个月净存入，储蓄每年随通胀增加。",
     "savingsInflationHint": "储蓄每年随通胀增加。",
     "expectedReturn": "预期年化收益率",
@@ -686,7 +686,7 @@
     "chartHistorical": "历史",
     "chartProjected": "预测",
     "chartFIRETarget": "FIRE目标",
-    "noData": "生成净资产快照以开始预测。",
+    "noData": "添加账户后即可查看预测。",
     "enterExpenses": "请在上方填写年支出",
     "howItWorks": "使用说明",
     "step1Title": "设置目标",
@@ -751,7 +751,7 @@
     "colChange": "变动",
     "dailyChange30": "近30日每日变动",
     "dailyChangeNoData": "近期快照不足，无法展示每日变动。",
-    "noData": "暂无快照。前往面板生成快照，开始记录历史。",
+    "noData": "暂无记录。添加账户后，系统会在台湾时间 05:30 自动生成第一条。",
     "noDataForRange": "该区间无数据。",
     "noSnapshot": "无快照",
     "noPreviousSnapshot": "没有上一笔快照用于对比",
@@ -797,7 +797,6 @@
       "toastFailed": "快照详情保存失败"
     },
     "emptyTitle": "暂无历史记录",
-    "emptyDesc": "系统每日自动记录净资产快照。生成第一条快照后，趋势图、活动日历和完整台账就会在这里显示。快照每日自动执行，也可以在面板手动生成。",
     "emptyHint": "系统每日自动快照，历史数据积累后图表会逐步展示。",
     "emptyCtaAddAccount": "添加第一个账户",
     "emptyCtaDashboard": "前往面板",
@@ -807,7 +806,7 @@
       "titleNoAccounts": "先添加账户，开启这份台账",
       "titleWithAccounts": "历史页面等待快照",
       "descriptionNoAccounts": "添加你要跟踪的账户后，每一次快照都会成为净资产台账里一条带日期的记录。",
-      "descriptionWithAccounts": "账户已就绪。快照生成后，这里会展示趋势线、活动日历以及每一笔变动。",
+      "descriptionWithAccounts": "账户已就绪。有了第一条记录后，这里会展示趋势线、活动日历以及每一笔变动。",
       "primaryNoAccounts": "添加账户",
       "primaryWithAccounts": "前往面板",
       "preview": {
@@ -839,7 +838,7 @@
         "description": "在至少生成一条净资产快照前，页面不会展示数据。",
         "progressLabel": "下一步",
         "progressHintNoAccounts": "先添加账户，快照才有余额可以记录。",
-        "progressHintWithAccounts": "账户已添加，前往面板生成第一条快照。"
+        "progressHintWithAccounts": "无需其他操作，系统会在台湾时间 05:30 自动生成第一条记录。"
       }
     },
     "activityLastYear": "过去 12 个月",
@@ -1222,6 +1221,7 @@
   },
   "accountDetail": {
     "enterBalance": "输入新余额",
+    "newBalance": "新余额",
     "backdateNote": "会显示在账目与分析中；过往的净值历史不会重新计算。",
     "breadcrumb": "账户",
     "deleteAccount": "删除账户",
@@ -1261,6 +1261,7 @@
     "deleteFailed": "删除失败",
     "holdingDeleteFailed": "删除持仓失败",
     "invalidAmount": "请输入有效金额",
+    "noteNeedsBalance": "请输入新余额，才能保存备注和日期。",
     "notePlaceholderDeposit": "备注（例如：存款、薪资...）",
     "notePlaceholderPayment": "备注（例如：缴款、刷卡...）",
     "notePlaceholderSalary": "备注（例如：薪资、租金...）",
@@ -1524,7 +1525,8 @@
     "footerBefore": "你的数据受到保护。阅读我们的",
     "footerLink": "隐私政策",
     "tooManyAttempts": "登录尝试次数过多，请几分钟后再试。",
-    "signInFailed": "登录失败，请稍后再试。"
+    "signInFailed": "登录失败，请稍后再试。",
+    "deleteUnconfirmed": "你已退出登录，但最后的删除没有完成，删除的条目可能还在，请登录后确认。"
   },
   "demo": {
     "login": {
@@ -1761,6 +1763,15 @@
     "deleteTitle": "删除交易",
     "labelType": "类型",
     "labelQuantity": "数量",
+    "labelUnitPrice": "单价",
+    "amountHidden": "已隐藏，留空则不更改",
+    "quantityInvalid": "请输入数字。",
+    "unitPriceInvalid": "单价必须大于 0。",
+    "unitPriceRequired": "这笔交易动用了现金，不能没有单价。",
+    "typeLocked": "这笔交易动用了现金，无法更改类型；如有需要请删除这笔交易。",
+    "typeLockedNoCash": "这笔是股票拆分、送股或已到期的期权，无法更改类型；如有需要请删除这笔交易。",
+    "priceRemoved": "调整没有单价，保存后会移除这笔交易的单价。",
+    "cashWillChange": "保存后，这个账户的现金余额也会相应调整。",
     "labelDate": "日期",
     "labelOccurredOn": "发生日期",
     "labelNote": "备注",

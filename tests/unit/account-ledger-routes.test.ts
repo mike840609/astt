@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { Decimal } from "@/generated/prisma/internal/prismaNamespace";
 import { toDbMoneyDelta } from "@/lib/services/balance";
+import { revalidateTag } from "next/cache";
 import { getFreshExchangeRates } from "@/lib/services/exchange-rate-service";
 
 const h = vi.hoisted(() => ({
@@ -619,6 +620,139 @@ describe("account ledger routes", () => {
 
     expect(response.status).toBe(400);
     expect(h.calls).toEqual([]);
+  });
+
+  // --- Unit price added or corrected after the fact (item 18) ---
+
+  const patchTx = async (body: Record<string, unknown>) => {
+    const { PATCH } = await import("@/app/api/accounts/[id]/transactions/[transactionId]/route");
+    return PATCH(jsonRequest("PATCH", { id: "tx1", ...body }), params());
+  };
+  const rowWrite = () =>
+    h.calls.find((call) => call.op === "holdingTransaction.updateMany")?.args as {
+      where: Record<string, unknown>;
+      data: Record<string, unknown>;
+    };
+  const movedCash = () => h.calls.some((call) => call.op === "account.update");
+
+  it("sets, changes and clears the price of a buy that never moved cash", async () => {
+    for (const unitPrice of [12.5, null]) {
+      h.calls = [];
+      h.holdingTx = manualBuy();
+      expect((await patchTx({ unitPrice })).status).toBe(200);
+      const written = rowWrite().data.unitPrice;
+      expect(written === null ? null : Number(written)).toBe(unitPrice);
+      expect(movedCash()).toBe(false);
+    }
+    expect(vi.mocked(revalidateTag)).toHaveBeenCalledWith("holding-costs:user1", { expire: 0 });
+  });
+
+  it.each([0, -1, 0.000000001])("rejects a unit price of %s", async (unitPrice) => {
+    h.holdingTx = manualBuy();
+    expect((await patchTx({ unitPrice })).status).toBe(400);
+    expect(h.calls).toEqual([]);
+  });
+
+  it("rejects a unit price on an adjustment", async () => {
+    h.holdingTx = manualBuy({ type: "EDIT" });
+    expect((await patchTx({ unitPrice: 5 })).status).toBe(400);
+    expect(h.calls).toEqual([]);
+  });
+
+  it("removes the price when a buy becomes an adjustment", async () => {
+    h.holdingTx = manualBuy({ unitPrice: new Decimal("12.5") });
+    expect((await patchTx({ type: "EDIT", quantity: 3 })).status).toBe(200);
+    expect(rowWrite().data).toMatchObject({ type: "EDIT", unitPrice: null });
+    // Between a buy and a sale it stays.
+    h.calls = [];
+    h.holdingTx = manualBuy({ unitPrice: new Decimal("12.5") });
+    expect((await patchTx({ type: "SELL" })).status).toBe(200);
+    expect(rowWrite().data).not.toHaveProperty("unitPrice");
+  });
+
+  it("moves the cash by the difference when the price of a cash buy changes", async () => {
+    // 2 x 101.25 = 202.50 was debited; at 110 it should have been 220.
+    h.holdingTx = generatedBuy();
+    expect((await patchTx({ unitPrice: 110 })).status).toBe(200);
+    expect(cashIncrement()).toBe(-17.5);
+    expect(Number(rowWrite().data.cashDebit)).toBe(220);
+    expect(Number(rowWrite().data.unitPrice)).toBe(110);
+  });
+
+  it("scales by quantity and price together, in the account currency", async () => {
+    // The debit is in account currency; the price ratio needs no exchange rate.
+    h.holdingTx = generatedBuy({
+      unitPrice: new Decimal(100),
+      cashDebit: new Decimal(6000),
+      holding: { id: "holding1", accountId: "acc1", currency: "TWD", quantity: new Decimal(2) },
+    });
+    expect((await patchTx({ quantity: 3, unitPrice: 50 })).status).toBe(200);
+    expect(Number(rowWrite().data.cashDebit)).toBe(4500);
+    expect(cashIncrement()).toBe(1500);
+    expect(vi.mocked(getFreshExchangeRates)).not.toHaveBeenCalled();
+  });
+
+  it("credits more cash when the price of a sale into cash is raised", async () => {
+    h.holdingTx = manualBuy({
+      type: "SELL",
+      unitPrice: new Decimal(10),
+      cashDebit: new Decimal(-20),
+    });
+    expect((await patchTx({ unitPrice: 15 })).status).toBe(200);
+    expect(Number(rowWrite().data.cashDebit)).toBe(-30);
+    expect(cashIncrement()).toBe(10);
+  });
+
+  it("refuses to clear the price of a row that moved cash", async () => {
+    h.holdingTx = generatedBuy();
+    expect((await patchTx({ unitPrice: null })).status).toBe(400);
+    expect(h.calls).toEqual([]);
+  });
+
+  it("refuses to change the type of a manual row that moved cash", async () => {
+    h.holdingTx = manualBuy({ cashDebit: new Decimal(20) });
+    expect((await patchTx({ type: "SELL" })).status).toBe(400);
+    expect(h.calls).toEqual([]);
+  });
+
+  it("leaves the cash alone when a missing price is filled in", async () => {
+    for (const row of [
+      generatedBuy({ unitPrice: null }),
+      legacyGeneratedBuy({ unitPrice: null }),
+    ]) {
+      h.calls = [];
+      h.holdingTx = row;
+      expect((await patchTx({ unitPrice: 90 })).status).toBe(200);
+      expect(movedCash()).toBe(false);
+      expect(rowWrite().data).not.toHaveProperty("cashDebit");
+    }
+  });
+
+  it("moves no cash and asks for no price when the amount is sent unchanged", async () => {
+    // The form always sends the quantity, also for a note edit.
+    h.holdingTx = legacyGeneratedBuy({ unitPrice: null });
+    expect((await patchTx({ type: "BUY", quantity: 2, note: "x" })).status).toBe(200);
+    expect(movedCash()).toBe(false);
+  });
+
+  it("re-prices a legacy generated buy that has no stored debit", async () => {
+    h.holdingTx = legacyGeneratedBuy({ unitPrice: new Decimal(100) });
+    expect((await patchTx({ unitPrice: 90 })).status).toBe(200);
+    // 2 shares at 10 less each.
+    expect(cashIncrement()).toBe(20);
+    expect(rowWrite().data).not.toHaveProperty("cashDebit");
+  });
+
+  it("guards edits and deletes on the price and debit the cash was measured against", async () => {
+    h.holdingTx = generatedBuy();
+    await patchTx({ unitPrice: 110 });
+    const expected = { unitPrice: new Decimal("101.25"), cashDebit: new Decimal("202.50") };
+    expect(rowWrite().where).toMatchObject(expected);
+
+    await deleteTx();
+    expect(
+      h.calls.find((call) => call.op === "holdingTransaction.deleteMany")?.args?.where,
+    ).toMatchObject(expected);
   });
 
   it("edits a cash transaction with a guarded balance delta", async () => {

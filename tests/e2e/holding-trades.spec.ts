@@ -1,4 +1,5 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { openRowMenu } from "./row-menu";
 
 let accountId: string;
 
@@ -25,17 +26,8 @@ async function account(request: APIRequestContext) {
     ]),
   };
 }
-/** A click before the page is interactive does nothing, so click until the menu is open. */
-async function openRowMenu(page: Page, name: string | RegExp) {
-  const menu = page.getByRole("menu");
-  await expect(async () => {
-    if (!(await menu.isVisible())) {
-      await page.getByRole("button", { name }).filter({ visible: true }).click({ timeout: 2_000 });
-    }
-    await expect(menu).toBeVisible({ timeout: 2_000 });
-  }).toPass({ timeout: 15_000 });
-}
-const openMenu = (page: Page, symbol: string) => openRowMenu(page, `Holding actions for ${symbol}`);
+const openMenu = (page: Page, symbol: string) =>
+  openRowMenu(page.getByRole("button", { name: `Holding actions for ${symbol}` }));
 
 test.beforeEach(async ({ request }) => {
   accountId = await createAccount(request);
@@ -120,4 +112,49 @@ test("a quantity change can be marked as a split", async ({ page, request }) => 
   expect((await saved).postDataJSON()).toMatchObject({ quantity: 12, isSplit: true });
   await expect(dialog).toBeHidden();
   expect(await account(request)).toEqual({ cash: 1000, holdings: [["E2ET", 12]] });
+
+  // No cash moved, but as a buy the split would claim that the shares were free.
+  await openRowMenu(
+    page.getByRole("button", { name: /^Transaction actions for E2ET, Adjustment/ }),
+  );
+  await page.getByRole("menuitem", { name: "Edit" }).click();
+  const row = page.getByRole("dialog", { name: "Edit Transaction" });
+  await expect(row.getByLabel("Type")).toBeDisabled();
+  await expect(row.getByText(/stock split.*type can't be changed/)).toBeVisible();
+});
+
+test("the price of a purchase and a sale paid with cash can be corrected", async ({
+  page,
+  request,
+}) => {
+  const stock = { symbol: "E2ET", name: "E2E Corp", assetType: "STOCK", currency: "USD" };
+  const bought = await request.post(`/api/accounts/${accountId}/holdings`, {
+    data: { ...stock, quantity: 6, unitPrice: 100, payFromCash: true },
+  });
+  expect(bought.status()).toBe(201);
+  const { id } = (await bought.json()).data;
+  const sold = await request.post(`/api/accounts/${accountId}/holdings/sell`, {
+    data: { id, quantity: 2, unitPrice: 150 },
+  });
+  expect(sold.status()).toBe(200);
+  expect((await account(request)).cash).toBe(700);
+
+  await page.goto(`/accounts/${accountId}`);
+  for (const [type, price, cash] of [
+    ["Buy", "110", 640],
+    ["Sell", "160", 660],
+  ] as const) {
+    await openRowMenu(
+      page.getByRole("button", { name: new RegExp(`^Transaction actions for E2ET, ${type}`) }),
+    );
+    await page.getByRole("menuitem", { name: "Edit" }).click();
+    const dialog = page.getByRole("dialog", { name: "Edit Transaction" });
+    await dialog.getByLabel("Unit price").fill(price);
+    await expect(
+      dialog.getByText("Saving also changes this account's cash balance."),
+    ).toBeVisible();
+    await dialog.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(dialog).toBeHidden();
+    expect(await account(request)).toEqual({ cash, holdings: [["E2ET", 4]] });
+  }
 });

@@ -11,6 +11,8 @@ export interface ProjectionData {
   /** Last snapshot value per calendar year, sorted ascending. */
   annualSnapshots: { year: number; netWorth: number }[];
   hasData: boolean;
+  /** Whether there is an active account; says why there is no data. */
+  hasAccounts: boolean;
 }
 
 export async function getProjectionData(
@@ -47,21 +49,34 @@ export async function getProjectionData(
     }),
     prisma.account.findMany({
       where: { userId },
-      select: { id: true, currency: true, type: true },
+      select: { id: true, currency: true, type: true, isActive: true },
     }),
     getAllExchangeRates(),
   ]);
 
-  if (snapshotsRaw.length === 0) {
-    return { latestNetWorth: 0, trailing12mSavings: 0, annualSnapshots: [], hasData: false };
-  }
-
+  const hasAccounts = accountsRaw.some((account) => account.isActive);
   const normalized = normalizeSnapshots(snapshotsRaw, allRatesMap, baseCurrency, accountsRaw);
 
   // Start from the live net worth the dashboard shows ("from $X today"); the
   // stored snapshot can be a day of price moves old (#842). The snapshot stays
   // the fallback if the live summary can't be computed.
   const live = await getCachedNetWorthSummary(userId, baseCurrency).catch(() => null);
+
+  // Before the first nightly snapshot the live value is enough, but there is no
+  // fallback for it: an empty account list, or a total that leaves out a currency
+  // without a rate, must not become the start of a projection.
+  if (normalized.length === 0) {
+    const usable = live !== null && !live.unresolvedRatePairs?.length && hasAccounts;
+    if (!usable) {
+      return {
+        latestNetWorth: 0,
+        trailing12mSavings: 0,
+        annualSnapshots: [],
+        hasData: false,
+        hasAccounts,
+      };
+    }
+  }
   const latestNetWorth = live?.netWorth ?? normalized[normalized.length - 1].netWorth;
 
   // Last snapshot per calendar year
@@ -111,5 +126,5 @@ export async function getProjectionData(
     trailing12mSavings += account?.type === "LIABILITY" ? -balanceDelta : balanceDelta;
   }
 
-  return { latestNetWorth, trailing12mSavings, annualSnapshots, hasData: true };
+  return { latestNetWorth, trailing12mSavings, annualSnapshots, hasData: true, hasAccounts };
 }

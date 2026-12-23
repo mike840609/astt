@@ -84,13 +84,15 @@ test("account details align with the summary and expand when only cash and debt 
     };
     await reveal();
     await expect(concentration.getByRole("listitem")).toHaveCount(2);
-    const left = (await accounts.boundingBox())!;
-    const right = (await concentration.boundingBox())!;
-    if (isMobile) {
-      await expect(table).toHaveCount(0);
-      expect(right.y + right.height).toBeLessThan(left.y);
-      expect(left.width).toBeCloseTo(right.width);
-    } else {
+    // Content above can still load between two measurements, so measure again until it settles.
+    await expect(async () => {
+      const left = (await accounts.boundingBox())!;
+      const right = (await concentration.boundingBox())!;
+      if (isMobile) {
+        expect(right.y + right.height).toBeLessThan(left.y);
+        expect(left.width).toBeCloseTo(right.width);
+        return;
+      }
       const summary = (await main
         .getByTestId("net-worth-card")
         .filter({ visible: true })
@@ -101,6 +103,10 @@ test("account details align with the summary and expand when only cash and debt 
       expect(right.width).toBeCloseTo(highlight.width);
       expect(left.y).toBeCloseTo(right.y);
       expect(right.height).toBeLessThan(left.height);
+    }).toPass({ timeout: 5_000 });
+    if (isMobile) {
+      await expect(table).toHaveCount(0);
+    } else {
       const positions = await concentration
         .getByRole("listitem")
         .evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().toJSON()));

@@ -19,6 +19,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { toast } from "sonner";
+import { commitPendingDeletes } from "@/lib/undo-delete";
 import { useTranslations } from "next-intl";
 import { useIsMobile } from "@/hooks/use-is-mobile";
 import { useDiscardGuard } from "@/hooks/use-discard-guard";
@@ -243,6 +244,7 @@ export function QuickAddHolding({
         accountId = newAccount.id;
       }
 
+      await commitPendingDeletes(accountId);
       const res = await fetch(`/api/accounts/${accountId}/holdings`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -342,7 +344,8 @@ export function QuickAddHolding({
   const body = (
     <>
       {/* ── Form step ── */}
-      {step === "form" && (
+      {/* Stays mounted behind the account step, so going back finds the option as entered. */}
+      <div hidden={step !== "form"}>
         <div className="space-y-4">
           {/* Mode tabs */}
           <Tabs
@@ -527,7 +530,7 @@ export function QuickAddHolding({
             </>
           )}
         </div>
-      )}
+      </div>
 
       {/* ── Account step ── */}
       {step === "account" && (

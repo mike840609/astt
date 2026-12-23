@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { openRowMenu } from "./row-menu";
 
 for (const timezoneId of ["Asia/Taipei", "UTC", "America/New_York", "America/Los_Angeles"]) {
   test.describe(timezoneId, () => {
@@ -41,7 +42,7 @@ for (const timezoneId of ["Asia/Taipei", "UTC", "America/New_York", "America/Los
         const history = page
           .locator('[data-slot="card"]')
           .filter({ has: page.getByText("Transaction History", { exact: true }) });
-        await history.getByRole("button", { name: /^Transaction actions for AAPL, / }).click();
+        await openRowMenu(history.getByRole("button", { name: /^Transaction actions for AAPL, / }));
         await page.getByRole("menuitem", { name: "Edit", exact: true }).click();
         const dialog = page.getByRole("dialog", { name: "Edit Transaction" });
         await expect(dialog.getByLabel("Date", { exact: true })).toBeDisabled();
@@ -80,7 +81,7 @@ test("changing the day of a deposit moves it in the ledger, not when it was ente
     const { createdAt } = await row();
 
     await page.goto(`/accounts/${id}`);
-    await page.getByRole("button", { name: /^Transaction actions for / }).click();
+    await openRowMenu(page.getByRole("button", { name: /^Transaction actions for / }));
     await page.getByRole("menuitem", { name: "Edit", exact: true }).click();
     const dialog = page.getByRole("dialog", { name: "Edit Transaction" });
     // One date to change, and it is the day.

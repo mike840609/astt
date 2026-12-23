@@ -77,6 +77,12 @@ export type SerializedTransaction = Serialized<
     currency: string;
     assetType: string;
   };
+  // Holding transactions only: it changed the account's cash balance when it was
+  // written, so editing its amount changes the balance too.
+  movesCash?: boolean;
+  // Holding transactions only: the server refuses another type. True for every row
+  // that moved cash, and for a stock split or an option that expired worthless.
+  typeLocked?: boolean;
   // Cash transactions only: calendar day the cash flow actually happened
   // (ISO string, UTC midnight). Display falls back to createdAt when null.
   occurrenceDate?: string | null;

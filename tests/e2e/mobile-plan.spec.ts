@@ -76,7 +76,7 @@ test.describe("mobile Plan hub", () => {
     await expect(panelContent("projections").getByRole("status")).toHaveCount(0);
     await expect(
       panelContent("projections").getByText(
-        /Projection Assumptions|Projections are waiting on history|Give the projection engine a portfolio/,
+        /Projection Assumptions|Give the projection engine a portfolio/,
       ),
     ).toBeVisible();
   });
@@ -124,9 +124,7 @@ test.describe("desktop plan split", () => {
     await expect(
       page
         .locator("#mobile-plan-panel-projections")
-        .getByText(
-          /Projection Assumptions|Projections are waiting on history|Give the projection engine a portfolio/,
-        ),
+        .getByText(/Projection Assumptions|Give the projection engine a portfolio/),
     ).toBeVisible();
 
     await tablist.getByRole("tab", { name: "Goals" }).click();
@@ -158,9 +156,7 @@ test("a wide mobile browser keeps the requested panel through rotation", async (
   ]) {
     await page.setViewportSize(size);
     await expect(
-      panel.getByText(
-        /Projection Assumptions|Projections are waiting on history|Give the projection engine a portfolio/,
-      ),
+      panel.getByText(/Projection Assumptions|Give the projection engine a portfolio/),
     ).toBeVisible();
     await expect(page.locator("#mobile-plan-panel-goals")).toBeHidden();
   }

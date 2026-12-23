@@ -270,3 +270,16 @@ function compareWithinGroup(a: Groupable, b: Groupable): number {
     (pa.optionType === pb.optionType ? 0 : pa.optionType === "CALL" ? -1 : 1)
   );
 }
+
+/**
+ * The listed strike closest to `target` (the lower one on a tie), or the middle of
+ * the chain when there is no usable target. Null when the chain is empty.
+ */
+export function nearestStrike(strikes: number[], target: number | null): number | null {
+  if (strikes.length === 0) return null;
+  const sorted = [...strikes].sort((a, b) => a - b);
+  if (target === null || !(target > 0)) return sorted[Math.floor(sorted.length / 2)];
+  return sorted.reduce((best, strike) =>
+    Math.abs(strike - target) < Math.abs(best - target) ? strike : best,
+  );
+}

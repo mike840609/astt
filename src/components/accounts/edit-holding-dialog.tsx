@@ -10,6 +10,7 @@ import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { CheckboxField } from "@/components/ui/checkbox-field";
 import { toast } from "sonner";
+import { commitPendingDeletes } from "@/lib/undo-delete";
 import { useTranslations } from "next-intl";
 import { assertOk, errorText } from "@/lib/api-error";
 import { useIsMobile } from "@/hooks/use-is-mobile";
@@ -122,6 +123,7 @@ export function EditHoldingDialog({
     }
 
     try {
+      await commitPendingDeletes(accountId);
       const res = await fetch(`/api/accounts/${accountId}/holdings`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },

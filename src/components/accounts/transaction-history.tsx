@@ -1,13 +1,18 @@
 "use client";
-import { usePrivacyMode } from "@/components/layout/privacy-mode-context";
+import { getPrivacyModeSnapshot, usePrivacyMode } from "@/components/layout/privacy-mode-context";
 
 import { useRef, useState, useEffect, useCallback, startTransition } from "react";
 import { useRouter } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { formatQuantity } from "@/lib/currencies";
-import { maskAmountInput, parseAmountInput, formatHoldingAmountInput } from "@/lib/amount-input";
+import { formatPrice, formatQuantity } from "@/lib/currencies";
+import {
+  maskAmountInput,
+  parseAmountInput,
+  formatHoldingAmountInput,
+  parseQuickAddUnitPrice,
+} from "@/lib/amount-input";
 import type { SerializedTransaction } from "@/lib/types";
 import {
   compareTransactionsDesc,
@@ -29,6 +34,7 @@ import { useCommandTarget } from "@/hooks/use-command-target";
 import { useIsMobile } from "@/hooks/use-is-mobile";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { SignToggle } from "@/components/ui/sign-toggle";
 import {
   Select,
   SelectContent,
@@ -38,8 +44,8 @@ import {
 } from "@/components/ui/select";
 import { toast } from "sonner";
 import { assertOk, errorText } from "@/lib/api-error";
-import { showUndoDeleteToast } from "@/lib/undo-delete";
-import { transactionEditForm, transactionEditPatch } from "@/lib/transaction-edit";
+import { commitPendingDeletes, showUndoDeleteToast } from "@/lib/undo-delete";
+import { hasUnitPrice, transactionEditForm, transactionEditPatch } from "@/lib/transaction-edit";
 
 const TYPE_VARIANTS: Record<string, "default" | "secondary" | "destructive"> = {
   BUY: "default",
@@ -120,6 +126,11 @@ function SwipeableTxRow({
       </div>
       <div className="text-right shrink-0">
         <p className="text-sm font-medium tabular-nums">{privacyMode ? "***" : qty}</p>
+        {!privacyMode && tx.unitPrice != null && (
+          <p className="text-xs text-muted-foreground tabular-nums mt-0.5">
+            @ {formatPrice(tx.unitPrice, tx.holding?.currency ?? "USD")}
+          </p>
+        )}
       </div>
       {/* Keyboard / screen-reader path — swipe is the primary touch affordance */}
       <DropdownMenu>
@@ -194,31 +205,15 @@ export function TransactionHistory({
   // Dialog state
   const [editingTx, setEditingTx] = useState<SerializedTransaction | null>(null);
   const [pendingDeleteIds, setPendingDeleteIds] = useState<Set<string>>(new Set());
-  const pendingTxDeletes = useRef<Set<string>>(new Set());
-
-  // Commit any in-flight transaction deletes if the user refreshes/navigates before the toast expires.
-  useEffect(() => {
-    function flush() {
-      for (const id of pendingTxDeletes.current) {
-        fetch(`/api/accounts/${accountId}/transactions/${id}`, {
-          method: "DELETE",
-          keepalive: true,
-        });
-      }
-    }
-    // pagehide too: mobile browsers kill backgrounded tabs without firing
-    // beforeunload, which silently dropped the pending delete.
-    window.addEventListener("beforeunload", flush);
-    window.addEventListener("pagehide", flush);
-    return () => {
-      window.removeEventListener("beforeunload", flush);
-      window.removeEventListener("pagehide", flush);
-    };
-  }, [accountId]);
 
   // Form state
   const [editType, setEditType] = useState("BUY");
   const [editQuantity, setEditQuantity] = useState("");
+  const quantityRef = useRef<HTMLInputElement>(null);
+  const [editUnitPrice, setEditUnitPrice] = useState("");
+  const [unitPriceError, setUnitPriceError] = useState("");
+  // Opened in privacy mode: the amounts start empty, and an empty one is kept.
+  const [amountsHidden, setAmountsHidden] = useState(false);
   const [editNote, setEditNote] = useState("");
   const [editDate, setEditDate] = useState("");
   // Cash only: the calendar day the cash flow happened (YYYY-MM-DD). Cleared
@@ -227,8 +222,14 @@ export function TransactionHistory({
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   function handleEditQuantityChange(e: React.ChangeEvent<HTMLInputElement>) {
-    const next = maskAmountInput(e.target.value);
+    const next = maskAmountInput(e.target.value, { allowNegative: editType === "EDIT" });
     if (next !== null) setEditQuantity(next);
+  }
+
+  // Only an adjustment has a sign; the other types say the direction themselves.
+  function handleEditTypeChange(type: string) {
+    setEditType(type);
+    if (type !== "EDIT") setEditQuantity((prev) => prev.replace(/^-/, ""));
   }
 
   function handleEditQuantityBlur() {
@@ -238,6 +239,37 @@ export function TransactionHistory({
     if (isNaN(parsed)) return;
     setEditQuantity(formatHoldingAmountInput(parsed));
   }
+
+  const editingIsCash = Boolean(
+    (editingTx as (SerializedTransaction & { isCash?: boolean }) | null)?.isCash,
+  );
+  const pricedEdit = Boolean(editingTx) && hasUnitPrice({ type: editType, isCash: editingIsCash });
+  const keepsQuantity = amountsHidden && editQuantity === "";
+  /** What saving would send. */
+  const changes = editingTx
+    ? transactionEditPatch(
+        editingTx,
+        {
+          type: editType,
+          quantity: editQuantity,
+          unitPrice: editUnitPrice,
+          note: editNote,
+          date: editDate,
+          occurredOn: editOccurredOn,
+        },
+        { hideAmounts: amountsHidden },
+      )
+    : {};
+  const losesUnitPrice =
+    Boolean(editingTx) &&
+    !editingIsCash &&
+    editType === "EDIT" &&
+    editingTx!.type !== "EDIT" &&
+    (editingTx!.unitPrice != null || editUnitPrice !== "");
+  // Mirrors the server: filling in a price that was missing moves no cash.
+  const cashWillChange =
+    Boolean(editingTx?.movesCash) &&
+    ("quantity" in changes || (changes.unitPrice != null && editingTx!.unitPrice != null));
 
   const [transactions, setTransactions] = useState<SerializedTransaction[]>([]);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
@@ -304,11 +336,24 @@ export function TransactionHistory({
     if (refreshTrigger) void loadMore();
   }, [refreshTrigger, loadMore]);
 
+  // Hiding values while the form is open must hide the amounts in it as well.
+  const { privacyMode } = usePrivacyMode();
+  const [wasPrivate, setWasPrivate] = useState(privacyMode);
+  if (wasPrivate !== privacyMode) {
+    setWasPrivate(privacyMode);
+    if (privacyMode) setEditingTx(null);
+  }
+
   const handleEditClick = (t: SerializedTransaction) => {
     setEditingTx(t);
-    const form = transactionEditForm(t);
+    // Read the preference itself, as it is masked during hydration.
+    const hideAmounts = getPrivacyModeSnapshot();
+    const form = transactionEditForm(t, { hideAmounts });
+    setAmountsHidden(hideAmounts);
     setEditType(form.type);
     setEditQuantity(form.quantity);
+    setEditUnitPrice(form.unitPrice);
+    setUnitPriceError("");
     setEditNote(form.note);
     setEditDate(form.date);
     setEditOccurredOn(form.occurredOn);
@@ -316,19 +361,31 @@ export function TransactionHistory({
 
   const handleEditSave = async () => {
     if (!editingTx) return;
-    setIsSubmitting(true);
-    try {
-      const changes = transactionEditPatch(editingTx, {
-        type: editType,
-        quantity: editQuantity,
-        note: editNote,
-        date: editDate,
-        occurredOn: editOccurredOn,
-      });
-      if (Object.keys(changes).length === 0) {
-        setEditingTx(null);
+    if (!keepsQuantity && !Number.isFinite(parseAmountInput(editQuantity))) {
+      toast.error(t("quantityInvalid"));
+      quantityRef.current?.focus();
+      return;
+    }
+    if (pricedEdit) {
+      const clearsPrice = "unitPrice" in changes && changes.unitPrice === null;
+      const problem = parseQuickAddUnitPrice(editUnitPrice).error
+        ? t("unitPriceInvalid")
+        : clearsPrice && editingTx.movesCash
+          ? t("unitPriceRequired")
+          : "";
+      setUnitPriceError(problem);
+      if (problem) {
+        document.getElementById("unitPrice")?.focus();
         return;
       }
+    }
+    if (Object.keys(changes).length === 0) {
+      setEditingTx(null);
+      return;
+    }
+    setIsSubmitting(true);
+    try {
+      await commitPendingDeletes(accountId);
       const res = await fetch(`/api/accounts/${accountId}/transactions/${editingTx.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
@@ -355,43 +412,46 @@ export function TransactionHistory({
     const symbol = isCash ? null : (tx.holding?.symbol ?? null);
     const message = symbol ? t("deleteSuccessSymbol", { symbol }) : t("deleteSuccess");
 
+    const restore = () =>
+      setPendingDeleteIds((prev) => {
+        const next = new Set(prev);
+        next.delete(tx.id);
+        return next;
+      });
     setPendingDeleteIds((prev) => new Set(prev).add(tx.id));
-    pendingTxDeletes.current.add(tx.id);
     showUndoDeleteToast({
       message,
       undoLabel: tCommon("undo"),
-      onUndo: () => {
-        pendingTxDeletes.current.delete(tx.id);
-        setPendingDeleteIds((prev) => {
-          const next = new Set(prev);
-          next.delete(tx.id);
-          return next;
+      accountId,
+      notSaved: tCommon("notSavedDeleteFailed"),
+      onUndo: restore,
+      onDeleted: () => {
+        void loadMore();
+        startTransition(() => {
+          router.refresh();
         });
       },
       onCommit: async () => {
-        pendingTxDeletes.current.delete(tx.id);
         try {
           const res = await fetch(`/api/accounts/${accountId}/transactions/${tx.id}`, {
             method: "DELETE",
+            keepalive: true,
           });
-          await assertOk(res, tCommon("sessionExpired"));
-          void loadMore();
-          startTransition(() => {
-            router.refresh();
-          });
+          // 404: it is already gone, for example with its holding.
+          if (res.status !== 404) await assertOk(res, tCommon("sessionExpired"));
+          return true;
         } catch (error) {
           toast.error(errorText(error, t("deleteFailed")));
-          setPendingDeleteIds((prev) => {
-            const next = new Set(prev);
-            next.delete(tx.id);
-            return next;
-          });
+          restore();
+          return false;
         }
       },
     });
   };
 
-  if (isLoadingInitialData) {
+  // An open form stays: a pending delete that is carried out before the save reloads
+  // the list, and the form must not vanish meanwhile.
+  if (isLoadingInitialData && !editingTx) {
     return (
       <Card>
         <CardHeader>
@@ -425,8 +485,16 @@ export function TransactionHistory({
     <div className="space-y-4">
       <div className="space-y-2">
         <Label htmlFor="type">{t("labelType")}</Label>
-        <Select value={editType} onValueChange={(v) => v && setEditType(v)}>
-          <SelectTrigger id="type" className="w-full min-h-11 md:min-h-8">
+        <Select
+          value={editType}
+          disabled={Boolean(editingTx?.typeLocked)}
+          onValueChange={(v) => v && handleEditTypeChange(v)}
+        >
+          <SelectTrigger
+            id="type"
+            aria-describedby={editingTx?.typeLocked ? "type-locked" : undefined}
+            className="w-full min-h-11 md:min-h-8"
+          >
             <SelectValue>
               {(() => {
                 const editIsCash = Boolean(
@@ -453,19 +521,70 @@ export function TransactionHistory({
             )}
           </SelectContent>
         </Select>
+        {editingTx?.typeLocked && (
+          <p id="type-locked" className="text-xs text-muted-foreground">
+            {t(editingTx.movesCash ? "typeLocked" : "typeLockedNoCash")}
+          </p>
+        )}
       </div>
       <div className="space-y-2">
         <Label htmlFor="quantity">{t("labelQuantity")}</Label>
-        <Input
-          id="quantity"
-          type="text"
-          inputMode="decimal"
-          value={editQuantity}
-          onChange={handleEditQuantityChange}
-          onBlur={handleEditQuantityBlur}
-          className="min-h-11 md:min-h-8"
-        />
+        <div className="flex gap-2">
+          <Input
+            id="quantity"
+            ref={quantityRef}
+            type="text"
+            inputMode="decimal"
+            value={editQuantity}
+            onChange={handleEditQuantityChange}
+            onBlur={handleEditQuantityBlur}
+            placeholder={amountsHidden ? t("amountHidden") : undefined}
+            className="min-h-11 md:min-h-8"
+          />
+          {editType === "EDIT" && (
+            <SignToggle value={editQuantity} onChange={setEditQuantity} inputRef={quantityRef} />
+          )}
+        </div>
       </div>
+      {pricedEdit && (
+        <div className="space-y-2">
+          <Label htmlFor="unitPrice">{t("labelUnitPrice")}</Label>
+          <div className="flex items-center gap-2">
+            <Input
+              id="unitPrice"
+              type="text"
+              inputMode="decimal"
+              autoComplete="off"
+              value={editUnitPrice}
+              onChange={(e) => {
+                const next = maskAmountInput(e.target.value);
+                if (next === null) return;
+                setUnitPriceError("");
+                setEditUnitPrice(next);
+              }}
+              onBlur={() => {
+                const { value } = parseQuickAddUnitPrice(editUnitPrice);
+                if (value) setEditUnitPrice(formatHoldingAmountInput(value));
+              }}
+              placeholder={amountsHidden ? t("amountHidden") : undefined}
+              aria-invalid={unitPriceError ? true : undefined}
+              aria-describedby={unitPriceError ? "unitPrice-error" : undefined}
+              className="min-w-0 flex-1 min-h-11 md:min-h-8"
+            />
+            <span className="text-xs text-muted-foreground shrink-0">
+              {editingTx?.holding?.currency}
+            </span>
+          </div>
+          {unitPriceError && (
+            <p id="unitPrice-error" role="alert" className="text-xs text-destructive">
+              {unitPriceError}
+            </p>
+          )}
+        </div>
+      )}
+      <p role="status" className="text-xs text-muted-foreground empty:my-0">
+        {cashWillChange ? t("cashWillChange") : losesUnitPrice ? t("priceRemoved") : null}
+      </p>
       {(editingTx as SerializedTransaction & { isCash?: boolean })?.isCash ? (
         <div className="space-y-2">
           <Label htmlFor="occurredOn">{t("labelOccurredOn")}</Label>

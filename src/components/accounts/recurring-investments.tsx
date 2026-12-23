@@ -28,6 +28,7 @@ import { Drawer, DrawerContent, DrawerHeader, DrawerTitle } from "@/components/u
 import { useIsMobile } from "@/hooks/use-is-mobile";
 import { Plus, X } from "lucide-react";
 import { toast } from "sonner";
+import { commitPendingDeletes } from "@/lib/undo-delete";
 import { assertOk, errorText } from "@/lib/api-error";
 import { formatCurrency } from "@/lib/currencies";
 import { maskAmountInput, parseAmountInput, formatAmountInput } from "@/lib/amount-input";
@@ -165,6 +166,7 @@ export function RecurringInvestments({
     }
     setSubmitting(true);
     try {
+      await commitPendingDeletes(accountId);
       let res: Response;
       if (editing) {
         // Symbol/asset are immutable on edit — only schedule + amount change.
@@ -211,6 +213,7 @@ export function RecurringInvestments({
 
   async function toggleActive(rule: Rule) {
     try {
+      await commitPendingDeletes(accountId);
       const res = await fetch(`/api/accounts/${accountId}/recurring-investments/${rule.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
@@ -218,6 +221,7 @@ export function RecurringInvestments({
       });
       await assertOk(res, tCommon("sessionExpired"));
       await load();
+      onChange?.();
     } catch (error) {
       toast.error(errorText(error, t("updateFailed")));
     }

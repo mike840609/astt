@@ -1,5 +1,6 @@
 import "server-only";
 import { PrismaAdapter } from "@auth/prisma-adapter";
+import { getRequestLocale } from "./account-locale";
 import { prisma } from "./prisma";
 
 type ProviderAccountId = { provider: string; providerAccountId: string };
@@ -11,13 +12,14 @@ export const customPrismaAdapter = {
   ...PrismaAdapter(prisma),
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   createUser: async (data: any) => {
+    const locale = await getRequestLocale();
     return prisma.$transaction(async (tx) => {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const user = await tx.user.create({ data: data as any });
       await tx.setting.create({
         data: {
           userId: user.id,
-          locale: "en-US",
+          locale,
           baseCurrency: "USD",
         },
       });

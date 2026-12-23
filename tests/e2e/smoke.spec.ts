@@ -187,7 +187,8 @@ test("3. dashboard renders the net-worth card and trend chart section", async ({
   try {
     await page.goto("/");
 
-    const netWorthCard = page.getByTestId("net-worth-card");
+    // While the page streams in, a hidden copy of the card can still be there.
+    const netWorthCard = page.getByTestId("net-worth-card").filter({ visible: true });
     await expect(netWorthCard).toBeVisible({ timeout: 15_000 });
     await expect(netWorthCard.getByText(/net worth/i).first()).toBeVisible();
 

@@ -11,6 +11,7 @@ import { wakeDatabase } from "@/lib/db-wake";
 import { getClientIp } from "@/lib/client-ip";
 import { getMobileHubRedirectUrl } from "@/lib/mobile-hub-route";
 import { detectLocaleFromAcceptLanguage } from "./i18n/config";
+import { LOCALE_AUTO_COOKIE, LOCALE_COOKIE, LOCALE_COOKIE_OPTIONS } from "./i18n/locale-cookie";
 import { NextResponse } from "next/server";
 import type { NextFetchEvent, NextRequest } from "next/server";
 
@@ -179,16 +180,13 @@ async function _authRateLimit(request: Request): Promise<Response | null> {
 
 // On first visit (no locale cookie), detect from Accept-Language and set cookie.
 function setLocaleCookie(req: NextRequest, response: NextResponse): void {
-  const localeCookie = req.cookies.get("NEXT_LOCALE")?.value;
+  const localeCookie = req.cookies.get(LOCALE_COOKIE)?.value;
   if (localeCookie) return;
 
   const acceptLanguage = req.headers.get("accept-language") ?? "";
   const locale = detectLocaleFromAcceptLanguage(acceptLanguage);
-  response.cookies.set("NEXT_LOCALE", locale, {
-    path: "/",
-    maxAge: 60 * 60 * 24 * 365,
-    sameSite: "lax",
-  });
+  response.cookies.set(LOCALE_COOKIE, locale, LOCALE_COOKIE_OPTIONS);
+  response.cookies.set(LOCALE_AUTO_COOKIE, "1", LOCALE_COOKIE_OPTIONS);
 }
 
 // Slow path: a session cookie is present, so pay the JWT decode to validate it.

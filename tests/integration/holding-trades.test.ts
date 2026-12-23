@@ -36,11 +36,13 @@ vi.doMock("@/lib/api-handler", () => ({
 let holdings: typeof import("@/app/api/accounts/[id]/holdings/route");
 let sellRoute: typeof import("@/app/api/accounts/[id]/holdings/sell/route");
 let transaction: typeof import("@/app/api/accounts/[id]/transactions/[transactionId]/route");
+let transactionList: typeof import("@/app/api/accounts/[id]/transactions/route");
 
 beforeAll(async () => {
   holdings = await import("@/app/api/accounts/[id]/holdings/route");
   sellRoute = await import("@/app/api/accounts/[id]/holdings/sell/route");
   transaction = await import("@/app/api/accounts/[id]/transactions/[transactionId]/route");
+  transactionList = await import("@/app/api/accounts/[id]/transactions/route");
   await prisma.exchangeRate.createMany({ data: RATES, skipDuplicates: true });
 });
 beforeEach(async () => {
@@ -90,17 +92,22 @@ const deleteRow = (id: string) => transaction.DELETE(request("DELETE"), ctx({ tr
 async function state() {
   const account = await prisma.account.findUniqueOrThrow({
     where: { id: accountId },
-    include: { holdings: { include: { transactions: { orderBy: { createdAt: "asc" } } } } },
+    include: {
+      unpaidHoldingChanges: true,
+      holdings: { include: { transactions: { orderBy: { createdAt: "asc" } } } },
+    },
   });
   const holding = account.holdings[0];
   return {
     cash: Number(account.cashBalance),
+    unpaid: account.unpaidHoldingChanges.length,
     quantity: holding ? Number(holding.quantity) : null,
     holdingId: holding?.id,
     rows: (holding?.transactions ?? []).map((t) => ({
       id: t.id,
       type: t.type,
       quantity: Number(t.quantity),
+      unitPrice: t.unitPrice === null ? null : Number(t.unitPrice),
       cashDebit: t.cashDebit === null ? null : Number(t.cashDebit),
     })),
   };
@@ -295,6 +302,103 @@ describe("changing a transaction that moved cash", () => {
     await editRow(rows[0].id, { quantity: 3 });
     await deleteRow(rows[0].id);
     expect(await state()).toMatchObject({ cash: 1000, quantity: 0 });
+  });
+});
+
+describe("correcting a price", () => {
+  it("moves the difference for a purchase paid from cash, and a delete returns it all", async () => {
+    await buy();
+    const [{ id }] = (await state()).rows;
+    expect((await editRow(id, { unitPrice: 125 })).status).toBe(200);
+    expect(await state()).toMatchObject({
+      cash: 500,
+      quantity: 4,
+      unpaid: 0,
+      rows: [{ unitPrice: 125, cashDebit: 500 }],
+    });
+
+    expect((await editRow(id, { unitPrice: 50, quantity: 2 })).status).toBe(200);
+    expect(await state()).toMatchObject({ cash: 900, quantity: 2, rows: [{ cashDebit: 100 }] });
+
+    expect((await deleteRow(id)).status).toBe(200);
+    expect(await state()).toMatchObject({ cash: 1000, quantity: 0, unpaid: 0 });
+  });
+
+  it("keeps the exchange rate of the purchase", async () => {
+    accountId = await newAccount("THB", 20_000);
+    await buy({ quantity: 1 });
+    const { cash, rows } = await state();
+    await editRow(rows[0].id, { unitPrice: 200 });
+    expect((await state()).cash).toBe(20_000 - 2 * (20_000 - cash));
+  });
+
+  it("moves the difference for a sale, the other way round", async () => {
+    await buy();
+    await sell({ id: (await state()).holdingId, quantity: 2, unitPrice: 150 });
+    const { id } = (await state()).rows[1];
+    expect((await editRow(id, { unitPrice: 160 })).status).toBe(200);
+    expect(await state()).toMatchObject({
+      cash: 920,
+      quantity: 2,
+      unpaid: 0,
+      rows: [{}, { unitPrice: 160, cashDebit: -320 }],
+    });
+  });
+
+  it("only changes the price of a purchase and a sale without cash", async () => {
+    await buy({ payFromCash: false });
+    await sell({ id: (await state()).holdingId, quantity: 2, unitPrice: 150, toCash: false });
+    const { rows, unpaid } = await state();
+    expect(unpaid).toBe(2);
+    for (const { id } of rows) {
+      expect((await editRow(id, { unitPrice: 90 })).status).toBe(200);
+    }
+    // The account is worth what it was, so there is no money in or out to record.
+    expect(await state()).toMatchObject({
+      cash: 1000,
+      quantity: 2,
+      unpaid: 2,
+      rows: [
+        { unitPrice: 90, cashDebit: null },
+        { unitPrice: 90, cashDebit: null },
+      ],
+    });
+    expect((await editRow(rows[0].id, { unitPrice: 95, quantity: 5 })).status).toBe(200);
+    expect(await state()).toMatchObject({ cash: 1000, quantity: 3, unpaid: 3 });
+  });
+});
+
+describe("a stock split", () => {
+  const split = async () => {
+    await buy();
+    const { holdingId: id } = await state();
+    await holdings.PATCH(request("PATCH", { id, quantity: 8, isSplit: true }), ctx());
+    return (await state()).rows[1].id;
+  };
+
+  it("can be corrected and deleted without moving cash or counting as money", async () => {
+    const id = await split();
+    expect((await editRow(id, { quantity: 2 })).status).toBe(200);
+    expect(await state()).toMatchObject({ cash: 600, quantity: 6, unpaid: 0 });
+    expect((await deleteRow(id)).status).toBe(200);
+    expect(await state()).toMatchObject({ cash: 600, quantity: 4, unpaid: 0 });
+  });
+
+  it("keeps its type, and the list says so", async () => {
+    const id = await split();
+    expect((await editRow(id, { type: "BUY" })).status).toBe(400);
+
+    const response = await transactionList.GET(new Request("http://test"), ctx());
+    const { transactions } = (await response.json()).data;
+    const rows = transactions.map(({ type, movesCash, typeLocked }: Record<string, unknown>) => ({
+      type,
+      movesCash,
+      typeLocked,
+    }));
+    expect(rows).toEqual([
+      { type: "EDIT", movesCash: false, typeLocked: true },
+      { type: "BUY", movesCash: true, typeLocked: true },
+    ]);
   });
 });
 

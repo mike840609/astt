@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { openRowMenu } from "./row-menu";
 
 async function createAccountWithHolding(page: Page) {
   const created = await page.request.post("/api/accounts", {
@@ -28,7 +29,7 @@ async function createAccountWithHolding(page: Page) {
 
 async function openEdit(page: Page) {
   const trigger = page.getByRole("button", { name: "Holding actions for AAPL" });
-  await trigger.click();
+  await openRowMenu(trigger);
   await page.getByRole("menuitem", { name: "Edit" }).click();
   return trigger;
 }

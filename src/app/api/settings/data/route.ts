@@ -20,6 +20,7 @@ import { serializeCalendarEntry } from "@/lib/types";
 import { ok, failure, validationError } from "@/lib/api-responses";
 import { withAuth } from "@/lib/api-handler";
 import { log } from "@/lib/logger";
+import { setChosenLocale } from "@/i18n/locale-cookie";
 import { rateLimitCheckWithPrune, rateLimitKeyForSubject } from "@/lib/rate-limit";
 
 const MISSING_ACCOUNT_GOAL_MESSAGE =
@@ -719,11 +720,7 @@ export const POST = withAuth(
 
       const response = ok({ ok: true });
       if (importData.settings?.locale) {
-        response.cookies.set("NEXT_LOCALE", importData.settings.locale, {
-          path: "/",
-          maxAge: 60 * 60 * 24 * 365,
-          sameSite: "lax",
-        });
+        setChosenLocale(response, importData.settings.locale);
       }
 
       return response;

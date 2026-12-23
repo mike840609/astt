@@ -18,6 +18,7 @@ import { assertOk, errorText } from "@/lib/api-error";
 import { formatCurrency } from "@/lib/currencies";
 import { getOptionDisplay } from "@/lib/options";
 import { previewTradeCash } from "@/lib/trade-cash";
+import { commitPendingDeletes } from "@/lib/undo-delete";
 import type { SerializedAccountWithHoldings } from "@/lib/types";
 import type { HoldingWithPrice } from "./holding-row";
 
@@ -102,6 +103,7 @@ export function SellHoldingDialog({
     if (!parsedQuantity || !parsedPrice || quantityError || noRate) return;
     setSaving(true);
     try {
+      await commitPendingDeletes(account.id);
       const res = await fetch(`/api/accounts/${account.id}/holdings/sell`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },

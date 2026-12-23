@@ -21,9 +21,14 @@ export function useSignOut() {
     setSigningOut(true);
     const id = toast.loading(t("signingOut"));
     try {
-      await signOutAfterDeletes((deleteUnconfirmed) =>
-        signOut({ callbackUrl: signedOutPath(deleteUnconfirmed) }),
-      );
+      await signOutAfterDeletes(async (deleteUnconfirmed) => {
+        const callbackUrl = signedOutPath(deleteUnconfirmed);
+        // Auth.js itself does not check the answer: when the request was refused (too
+        // many requests), it would go to /login, which leads back to the app.
+        const result = await signOut({ redirect: false, callbackUrl });
+        if (!result?.url) throw new Error("sign-out refused");
+        window.location.href = result.url;
+      });
       // The browser is loading /login now; keep showing it until then.
     } catch {
       toast.error(t("signOutFailed"), { id });

@@ -1,5 +1,12 @@
 import { loadEnvConfig } from "@next/env";
-import { expect, test, type APIRequestContext, type Browser, type Page } from "@playwright/test";
+import {
+  expect,
+  test,
+  type APIRequestContext,
+  type Browser,
+  type Page,
+  type Route,
+} from "@playwright/test";
 import pg from "pg";
 
 loadEnvConfig(process.cwd());
@@ -73,6 +80,9 @@ async function setBalance(page: Page, from: string, to: string) {
   await page.getByLabel("New balance").fill(to);
   await page.keyboard.press("Enter");
 }
+
+// Signing out this often would use up the sign-in limit per address of other specs.
+test.use({ extraHTTPHeaders: { "x-forwarded-for": "198.51.100.102" } });
 
 test.beforeEach(({}, testInfo) => {
   // On a phone the settings page is the only way to sign out.
@@ -310,22 +320,28 @@ test("a delete answered after signing out does not sign the user in again", asyn
   }
 });
 
-test("signing out offline says so and shows the finished delete", async ({ page }) => {
-  const id = await createBrokerage(page.request, 500);
-  try {
-    await deposit500(page.request, id);
-    await page.goto(`/accounts/${id}`);
-    await deleteDeposit(page);
-    await page.route("**/api/auth/signout", (route) => route.abort());
-    await signOut["profile menu"](page);
-    await expect(page.getByText(/Couldn't sign out/)).toBeVisible();
-    await expect(
-      page.getByRole("main").getByRole("button", { name: "Cash Balance $500. Edit" }),
-    ).toBeVisible();
-  } finally {
-    await page.request.delete(`/api/accounts/${id}`);
-  }
-});
+for (const [problem, answer] of Object.entries({
+  offline: (route: Route) => route.abort(),
+  "with too many requests": (route: Route) =>
+    route.fulfill({ status: 429, json: { error: { message: "Too many requests" } } }),
+})) {
+  test(`signing out ${problem} says so and shows the finished delete`, async ({ page }) => {
+    const id = await createBrokerage(page.request, 500);
+    try {
+      await deposit500(page.request, id);
+      await page.goto(`/accounts/${id}`);
+      await deleteDeposit(page);
+      await page.route("**/api/auth/signout", answer);
+      await signOut["profile menu"](page);
+      await expect(page.getByText(/Couldn't sign out/)).toBeVisible();
+      await expect(
+        page.getByRole("main").getByRole("button", { name: "Cash Balance $500. Edit" }),
+      ).toBeVisible();
+    } finally {
+      await page.request.delete(`/api/accounts/${id}`);
+    }
+  });
+}
 
 test("the edit form stays open while a pending delete is carried out first", async ({ page }) => {
   const id = await createBrokerage(page.request, 500);

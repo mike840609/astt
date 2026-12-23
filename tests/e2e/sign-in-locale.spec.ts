@@ -38,6 +38,8 @@ async function newDevice(browser: Browser) {
   const context = await browser.newContext({
     locale: "en-US",
     storageState: { cookies: [], origins: [] },
+    // Its own address, so that other specs do not use up the limit on sign-ins.
+    extraHTTPHeaders: { "x-forwarded-for": "198.51.100.103" },
   });
   return { context, page: await context.newPage() };
 }

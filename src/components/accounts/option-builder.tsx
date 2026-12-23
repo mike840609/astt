@@ -18,6 +18,7 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { formatAmountInput } from "@/lib/amount-input";
 import { HoldingSearch } from "./holding-search";
 import type { SearchResult } from "./holding-search";
+import { useOptionLabels } from "./use-option-labels";
 import {
   buildOccSymbol,
   formatOptionLabel,
@@ -26,17 +27,24 @@ import {
   nearestStrike,
   parseOccSymbol,
   tryParseOccSymbol,
+  OptionError,
   type OptionSide,
 } from "@/lib/options";
 
-function fmtExp(iso: string) {
+function fmtExp(iso: string, locale: string) {
   const [y, m, d] = iso.split("-").map(Number);
-  return new Date(y, m - 1, d).toLocaleDateString("en-US", {
+  return new Date(y, m - 1, d).toLocaleDateString(locale, {
     month: "short",
     day: "numeric",
     year: "numeric",
   });
 }
+
+const PASTE_ERRORS: Record<string, "miniNotSupported" | "expiryTooFar" | "expiryTooOld"> = {
+  MINI_NOT_SUPPORTED: "miniNotSupported",
+  EXPIRY_TOO_FAR: "expiryTooFar",
+  EXPIRY_TOO_OLD: "expiryTooOld",
+};
 
 type ChainContract = {
   contractSymbol: string;
@@ -80,6 +88,7 @@ export function OptionBuilder({
   payment,
 }: OptionBuilderProps) {
   const t = useTranslations("optionBuilder");
+  const optionLabels = useOptionLabels();
   const quickAddT = useTranslations("quickAddHolding");
   // Links each <Label> to its control so the visible text is the accessible name.
   const fieldId = useId();
@@ -308,7 +317,8 @@ export function OptionBuilder({
       setPasteMode(false);
       setPasteValue("");
     } catch (err) {
-      setPasteError(err instanceof Error ? err.message : t("invalidOccSymbol"));
+      const code = err instanceof OptionError ? err.code : "";
+      setPasteError(t(PASTE_ERRORS[code] ?? "invalidOccSymbol"));
     }
   }
 
@@ -466,12 +476,14 @@ export function OptionBuilder({
           <Label htmlFor={`${fieldId}-expiration`}>{t("expiration")}</Label>
           <Select value={expiration} onValueChange={(v) => v && setExpiration(v)}>
             <SelectTrigger id={`${fieldId}-expiration`} className="w-full">
-              <SelectValue>{expiration ? fmtExp(expiration) : t("selectExpiration")}</SelectValue>
+              <SelectValue>
+                {expiration ? fmtExp(expiration, optionLabels.locale) : t("selectExpiration")}
+              </SelectValue>
             </SelectTrigger>
             <SelectContent>
               {chain.expirations.map((exp) => (
                 <SelectItem key={exp} value={exp}>
-                  {fmtExp(exp)}
+                  {fmtExp(exp, optionLabels.locale)}
                 </SelectItem>
               ))}
             </SelectContent>
@@ -579,7 +591,9 @@ export function OptionBuilder({
               {t("optionBadge")}
             </Badge>
           </div>
-          <p className="text-xs text-muted-foreground">{formatOptionLabel(previewParsed)}</p>
+          <p className="text-xs text-muted-foreground">
+            {formatOptionLabel(previewParsed, optionLabels)}
+          </p>
           <p className="text-[11px] font-mono text-muted-foreground">{previewOcc}</p>
           {previewCost !== null && (
             <p className="text-xs text-muted-foreground">

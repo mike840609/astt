@@ -6,6 +6,7 @@ import { useFormatter, useTranslations } from "next-intl";
 import { ChevronLeft, ChevronRight, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { taiwanCalendarDay } from "@/lib/app-day";
+import { activityWindow } from "@/components/history/activity-window";
 import { useActiveDayStore } from "@/components/history/active-day-context";
 import { usePrivacyMode } from "@/components/layout/privacy-mode-context";
 import { SnapshotLabelDialog } from "@/components/history/snapshot-label-dialog";
@@ -67,7 +68,7 @@ type GridDay = {
   note?: string | null;
   change: number | null;
   isFuture: boolean;
-  isOutsideYear: boolean;
+  isOutsideWindow: boolean;
 };
 
 type Props = {
@@ -91,6 +92,8 @@ export function HistoryHeatmap({
   const { privacyMode } = usePrivacyMode();
   const [tooltip, setTooltip] = useState<{ day: GridDay; x: number; y: number } | null>(null);
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
+  // Twelve-month window on screen: 0 ends today, higher pages go back in time.
+  const [page, setPage] = useState(0);
   const tooltipLabels = labels ?? { netWorth: t("netWorth"), change: t("change") };
   const activePointerType = useRef<string | null>(null);
   const activeDayStore = useActiveDayStore();
@@ -110,8 +113,8 @@ export function HistoryHeatmap({
     maxPos,
     maxNeg,
     weeksToShow,
-    currentYear,
-    todayColIndex,
+    rangeLabel,
+    hasEarlierData,
     todayString,
   } = useMemo(() => {
     // "Today" is the Taiwan business day the snapshots are stamped with, not the
@@ -122,37 +125,30 @@ export function HistoryHeatmap({
     // "today with no data yet", which is what the empty past cell means.
     const today = taiwanCalendarDay(new Date());
     const todayString = utcDateString(today);
-    const currentYear = today.getUTCFullYear();
+    const { start, end } = activityWindow(today, page);
+    const windowStart = utcDateString(start);
+    const windowEnd = utcDateString(end);
 
     // Both callers supply normalized, ascending history. Include the last
-    // earlier reading for the first daily delta, even across a gap at New Year.
+    // earlier reading for the first daily delta, even across a gap.
     const snapshotMap = new Map<string, SnapshotRow & { change: number | null }>();
-    const yearStart = `${currentYear}-01-01`;
     for (let i = snapshots.length - 1; i >= 0; i--) {
       const snap = snapshots[i];
-      if (snap.date < yearStart) break;
+      if (snap.date < windowStart) break;
       const previous = snapshots[i - 1];
       const change = previous ? snap.netWorth - previous.netWorth : null;
-      snapshotMap.set(snap.date, { ...snap, change });
+      if (snap.date <= windowEnd) snapshotMap.set(snap.date, { ...snap, change });
     }
 
-    // 3. Determine end date (Saturday on or after Dec 31st of current year)
-    const dec31 = calendarDate(currentYear, 11, 31);
-    const dayOfWeekEnd = dec31.getUTCDay(); // 0 = Sunday, 6 = Saturday
-    const daysToAddToReachSaturday = 6 - dayOfWeekEnd;
-    const endDate = addUtcDays(dec31, daysToAddToReachSaturday);
-
-    // 4. Determine start date (Sunday on or before Jan 1st of current year)
-    const jan1 = calendarDate(currentYear, 0, 1);
-    const dayOfWeekStart = jan1.getUTCDay();
-    const startDate = addUtcDays(jan1, -dayOfWeekStart);
-
-    // 5. Calculate total days to show
+    // Whole weeks: from the Sunday on or before the first day to the Saturday
+    // on or after the last one.
+    const startDate = addUtcDays(start, -start.getUTCDay());
+    const endDate = addUtcDays(end, 6 - end.getUTCDay());
     const daysToShow = Math.round((endDate.getTime() - startDate.getTime()) / DAY_MS) + 1;
     const weeksToShow = daysToShow / 7;
 
     const days: GridDay[] = [];
-    const mLabels: { col: number; label: string }[] = [];
+    let mLabels: { col: number; label: string }[] = [];
     let currentMonth = -1;
     let maxPositiveChange = 0;
     let maxNegativeChange = 0;
@@ -160,28 +156,28 @@ export function HistoryHeatmap({
     for (let i = 0; i < daysToShow; i++) {
       const current = addUtcDays(startDate, i);
 
-      const year = current.getUTCFullYear();
       const monthIndex = current.getUTCMonth();
       const dateString = utcDateString(current);
 
       const snapData = snapshotMap.get(dateString);
       const isFuture = current.getTime() > today.getTime();
-      const isOutsideYear = year !== currentYear;
+      // On the current page the rest of this week stays visible as future days.
+      const isOutsideWindow = dateString < windowStart || (page > 0 && dateString > windowEnd);
       const change = snapData?.change ?? null;
 
-      // Track month boundaries for labels (only if we are still in the current year)
-      if (year === currentYear && monthIndex !== currentMonth && current.getUTCDate() < 15) {
+      // Label each month once, where it begins. January shows its year instead.
+      if (!isOutsideWindow && !isFuture && monthIndex !== currentMonth) {
         currentMonth = monthIndex;
         mLabels.push({
           col: Math.floor(i / 7),
-          label: format.dateTime(calendarDate(year, monthIndex, 1), {
-            month: "short",
+          label: format.dateTime(current, {
+            ...(monthIndex === 0 ? { year: "numeric" } : { month: "short" }),
             timeZone: CALENDAR_TIME_ZONE,
           }),
         });
       }
 
-      if (!isFuture && !isOutsideYear && change !== null) {
+      if (!isFuture && !isOutsideWindow && change !== null) {
         if (change > maxPositiveChange) maxPositiveChange = change;
         if (change < maxNegativeChange) maxNegativeChange = change;
       }
@@ -196,13 +192,19 @@ export function HistoryHeatmap({
         note: snapData?.note ?? null,
         change,
         isFuture,
-        isOutsideYear,
+        isOutsideWindow,
       });
     }
 
-    // Column index of the current week, used to seed the initial scroll position
-    const todayDayOffset = Math.round((today.getTime() - startDate.getTime()) / DAY_MS);
-    const todayColIndex = Math.floor(todayDayOffset / 7);
+    // The window starts and ends mid-month: drop a label that has no room there.
+    mLabels = mLabels.filter(({ col }, i) => (mLabels[i + 1]?.col ?? weeksToShow + 1) - col >= 3);
+
+    const monthOf = (date: Date) =>
+      format.dateTime(date, {
+        year: "numeric",
+        month: "short",
+        timeZone: CALENDAR_TIME_ZONE,
+      });
 
     return {
       gridDays: days,
@@ -210,11 +212,11 @@ export function HistoryHeatmap({
       maxPos: maxPositiveChange,
       maxNeg: Math.abs(maxNegativeChange),
       weeksToShow,
-      currentYear,
-      todayColIndex,
+      rangeLabel: t("activityRange", { start: monthOf(start), end: monthOf(end) }),
+      hasEarlierData: snapshots.length > 0 && snapshots[0].date < windowStart,
       todayString,
     };
-  }, [snapshots, format]);
+  }, [snapshots, format, page, t]);
 
   // Transpose the flat array into 7 rows (Sunday–Saturday)
   const rows = useMemo(() => {
@@ -233,7 +235,7 @@ export function HistoryHeatmap({
   // the last focus while the user moves between the chart and the ledger.
   const [focusDate, setFocusDate] = useState<string | null>(null);
   const readings = useMemo(
-    () => gridDays.filter((d) => d.hasSnapshot && !d.isFuture && !d.isOutsideYear),
+    () => gridDays.filter((d) => d.hasSnapshot && !d.isFuture && !d.isOutsideWindow),
     [gridDays],
   );
   const entryDate =
@@ -260,7 +262,7 @@ export function HistoryHeatmap({
       // The grid is column-major. Skip gaps, preserving weekday for horizontal moves.
       for (let i = index + step; i >= 0 && i < gridDays.length; i += step) {
         const candidate = gridDays[i];
-        if (candidate.hasSnapshot && !candidate.isFuture && !candidate.isOutsideYear) {
+        if (candidate.hasSnapshot && !candidate.isFuture && !candidate.isOutsideWindow) {
           next = candidate;
           break;
         }
@@ -291,12 +293,15 @@ export function HistoryHeatmap({
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const dismissTooltip = useCallback(() => setTooltip(null), []);
 
+  // Which end of the window to show: the newest weeks, unless the user is moving forward.
+  const landAtStart = useRef(false);
+
   const [scrollEdges, setScrollEdges] = useState({
     left: false,
     right: false,
   });
 
-  // Anchor recent weeks when the card changes width, including sidebar toggles.
+  // Anchor the weeks when the card changes width, including sidebar toggles.
   // Ordinary scrolling stays under the user's control.
   useEffect(() => {
     const el = scrollContainerRef.current;
@@ -314,9 +319,10 @@ export function HistoryHeatmap({
       if (focused) {
         focused.scrollIntoView({ block: "nearest", inline: "nearest" });
       } else {
-        const offset = showWeekControls ? el.clientWidth * 0.75 - 24 : 8 * COL_WIDTH;
-        el.scrollLeft = Math.max(0, todayColIndex * COL_WIDTH - offset);
+        el.scrollLeft = landAtStart.current ? 0 : el.scrollWidth;
       }
+      // Only the first placement: a later resize brings the newest weeks back.
+      landAtStart.current = false;
       measure();
     });
     observer.observe(el);
@@ -325,11 +331,29 @@ export function HistoryHeatmap({
       observer.disconnect();
       el.removeEventListener("scroll", measure);
     };
-  }, [todayColIndex, showWeekControls]);
+  }, [page]);
 
-  function scrollWeeks(direction: number) {
+  const canMove = {
+    left: scrollEdges.left || hasEarlierData,
+    right: scrollEdges.right || page > 0,
+  };
+  const canPage = hasEarlierData || page > 0;
+
+  // One pair of buttons: first scroll through the weeks on screen, then turn the page.
+  function moveWeeks(side: "left" | "right") {
     const el = scrollContainerRef.current;
     if (!el) return;
+    const direction = side === "left" ? -1 : 1;
+    if (!scrollEdges[side]) {
+      landAtStart.current = side === "right";
+      setTooltip(null);
+      setSelectedDate(null);
+      // The new window opens at its opposite end; without this the button would be
+      // disabled, and lose the focus, until the next measurement.
+      setScrollEdges({ left: scrollEdges.right, right: scrollEdges.left });
+      setPage(page - direction);
+      return;
+    }
     const weeks = Math.max(1, Math.floor((el.clientWidth / COL_WIDTH) * 0.8));
     el.scrollBy({ left: direction * weeks * COL_WIDTH });
   }
@@ -388,34 +412,35 @@ export function HistoryHeatmap({
       // inert, not aria-hidden: the grid keeps a roving tab stop that must leave too.
       inert={privacyMode || undefined}
     >
-      {/* Header: year label on the left, intensity legend on the right. Sits
+      {/* Header: period on the left, intensity legend on the right. Sits
           above the grid (not overlaid) so it never collides with the month
           labels, and gives the heatmap a visible title. */}
-      <div className="mb-2 flex items-center justify-between gap-3">
-        <div className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
-          <span>{t("activityYear", { year: currentYear })}</span>
-          {showWeekControls && !privacyMode && (scrollEdges.left || scrollEdges.right) && (
-            <div className="-my-2 hidden md:flex">
-              {(["left", "right"] as const).map((side) => {
-                const earlier = side === "left";
-                const Icon = earlier ? ChevronLeft : ChevronRight;
-                const label = t(earlier ? "earlierWeeks" : "laterWeeks");
-                return (
-                  <button
-                    key={side}
-                    type="button"
-                    aria-label={label}
-                    title={label}
-                    disabled={!scrollEdges[side]}
-                    onClick={() => scrollWeeks(earlier ? -1 : 1)}
-                    className="grid size-8 cursor-pointer place-items-center rounded-md enabled:hover:bg-muted enabled:hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring disabled:cursor-default disabled:opacity-35"
-                  >
-                    <Icon className="size-4" aria-hidden />
-                  </button>
-                );
-              })}
-            </div>
-          )}
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+        <div className="flex items-center gap-2 text-xs font-medium whitespace-nowrap text-muted-foreground max-md:gap-0">
+          <span aria-live="polite">{page === 0 ? t("activityLastYear") : rangeLabel}</span>
+          {!privacyMode &&
+            (canPage || (showWeekControls && (scrollEdges.left || scrollEdges.right))) && (
+              <div className={cn("-my-2 flex max-md:-mr-3", !canPage && "max-md:hidden")}>
+                {(["left", "right"] as const).map((side) => {
+                  const earlier = side === "left";
+                  const Icon = earlier ? ChevronLeft : ChevronRight;
+                  const label = t(earlier ? "earlierWeeks" : "laterWeeks");
+                  return (
+                    <button
+                      key={side}
+                      type="button"
+                      aria-label={label}
+                      title={label}
+                      disabled={!canMove[side]}
+                      onClick={() => moveWeeks(side)}
+                      className="grid size-8 pointer-coarse:size-11 cursor-pointer place-items-center rounded-md enabled:hover:bg-muted enabled:hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring disabled:cursor-default disabled:opacity-35"
+                    >
+                      <Icon className="size-4" aria-hidden />
+                    </button>
+                  );
+                })}
+              </div>
+            )}
         </div>
         <div
           role="img"
@@ -458,7 +483,7 @@ export function HistoryHeatmap({
         })()}
         className="overflow-x-auto scrollbar-none pb-1"
       >
-        <div className="inline-flex flex-col min-w-max">
+        <div className="inline-flex flex-col min-w-max pr-0.5">
           {/* Month Labels */}
           <div className="flex text-xs text-muted-foreground mb-1 ml-6 relative h-4">
             {monthLabels.map((m, i) => (
@@ -485,7 +510,7 @@ export function HistoryHeatmap({
             {/* Grid */}
             <div
               role="grid"
-              aria-label={t("activityGridLabel", { year: currentYear })}
+              aria-label={t("activityGridLabel", { range: rangeLabel })}
               aria-rowcount={7}
               aria-colcount={weeksToShow}
               className="flex flex-col gap-1"
@@ -493,8 +518,8 @@ export function HistoryHeatmap({
               {rows.map((row, rIdx) => (
                 <div key={rIdx} role="row" aria-rowindex={rIdx + 1} className="flex gap-1">
                   {row.map((day, cIdx) => {
-                    // Padding cells outside the current year — hide from AT
-                    if (!day || day.isOutsideYear) {
+                    // Padding cells outside the window — hide from AT
+                    if (!day || day.isOutsideWindow) {
                       return (
                         <div
                           key={cIdx}
@@ -646,7 +671,7 @@ export function HistoryHeatmap({
                         style={{ "--col": cIdx } as CSSProperties}
                         className={cn(
                           "w-[10px] h-[10px] rounded-[2px]",
-                          // Only the year-to-date fills in; the blank future months stay put.
+                          // Only past days fill in; the rest of this week stays put.
                           !day.isFuture && "history-cell-in",
                           canShowDetails &&
                             "relative after:absolute after:-inset-[2px] cursor-pointer transition-[transform,box-shadow] duration-150 ease-[var(--ease-out-expo)] hover:scale-125 focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-1 motion-reduce:transition-none",

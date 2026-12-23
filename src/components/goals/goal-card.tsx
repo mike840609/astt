@@ -49,9 +49,11 @@ export function GoalCard({ data, baseCurrency, accounts, defaultCurrency }: Goal
     progressPercent,
     projectedDateLinear,
     projectedDateCAGR,
+    projectionBlocker,
     isCompleted,
   } = data;
   const t = useTranslations("goals");
+  const tCategories = useTranslations("categories");
   const locale = useLocale();
   const router = useRouter();
   const { privacyMode } = usePrivacyMode();
@@ -64,10 +66,9 @@ export function GoalCard({ data, baseCurrency, accounts, defaultCurrency }: Goal
   const scopeLabel = t(`scope.${goal.scope}`);
   const scopeDetail =
     goal.scope === "CATEGORY"
-      ? (goal.scopeRefId
-          ?.replace(/_/g, " ")
-          .toLowerCase()
-          .replace(/^\w/, (c) => c.toUpperCase()) ?? "")
+      ? goal.scopeRefId
+        ? tCategories(goal.scopeRefId as Parameters<typeof tCategories>[0])
+        : ""
       : goal.scope === "ACCOUNT"
         ? (accounts.find((a) => a.id === goal.scopeRefId)?.name ?? "")
         : "";
@@ -209,6 +210,15 @@ export function GoalCard({ data, baseCurrency, accounts, defaultCurrency }: Goal
             )}
             {!isCompleted && cagrLabel && cagrLabel !== linearLabel && (
               <span>{t("projectedCAGR", { date: cagrLabel })}</span>
+            )}
+            {projectionBlocker && (
+              <span>
+                {t(
+                  projectionBlocker === "SHORT_HISTORY"
+                    ? "projectionNeedsHistory"
+                    : "projectionNoPace",
+                )}
+              </span>
             )}
           </div>
         </CardContent>

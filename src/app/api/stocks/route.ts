@@ -38,7 +38,7 @@ export const POST = withAuth(
     if (limitedRefresh) return limitedRefresh;
 
     const quote = await fetchEquityQuote(symbol, marketLogOptions);
-    if (!quote) return failure("Only stock symbols can be tracked.", 400);
+    if (!quote) return failure("Only stocks and ETFs can be tracked.", 400);
 
     // Yahoo may canonicalize the symbol (e.g. BRK.B → BRK-B); the row is created
     // with quote.symbol, so the dedupe check must cover that form too.

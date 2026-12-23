@@ -787,6 +787,8 @@ interface ConcentrationPosition {
   /** Identity of the position; labels can repeat. */
   key: string;
   label: string;
+  /** OCC symbol of an option contract, so the view can name it in the app language. */
+  optionSymbol?: string;
   /** 0..100 — this holding's percent of total assets. */
   pct: number;
 }
@@ -851,7 +853,13 @@ export function computeConcentration(summary: NetWorthSummary): ConcentrationRes
   for (const [key, { value, name }] of byKey) {
     const weight = value / totalAssets;
     hhi += weight * weight;
-    positions.push({ key, label: name || key.slice(key.indexOf(":") + 1), pct: weight * 100 });
+    const symbol = key.slice(key.indexOf(":") + 1);
+    positions.push({
+      key,
+      label: name || symbol,
+      pct: weight * 100,
+      ...(key.startsWith("OPTION:") ? { optionSymbol: symbol } : {}),
+    });
   }
 
   positions.sort((a, b) => b.pct - a.pct);

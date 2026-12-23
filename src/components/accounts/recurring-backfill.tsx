@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, type ReactNode } from "react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { usePrivacyMode } from "@/components/layout/privacy-mode-context";
 import { taiwanCalendarDay } from "@/lib/app-day";
 import { parseAmountInput } from "@/lib/amount-input";
@@ -42,6 +42,7 @@ export function RecurringBackfill({
   onChange: (value: boolean) => void;
 }) {
   const t = useTranslations("recurring");
+  const locale = useLocale();
   const { privacyMode } = usePrivacyMode();
   const name = useId();
   const total = parseAmountInput(amount) * plan.count;
@@ -78,7 +79,9 @@ export function RecurringBackfill({
       {option(
         false,
         t("backfillNext"),
-        plan.next ? t("backfillNextDate", { date: formatRunDate(plan.next) }) : t("backfillEnded"),
+        plan.next
+          ? t("backfillNextDate", { date: formatRunDate(plan.next, locale) })
+          : t("backfillEnded"),
       )}
     </fieldset>
   );

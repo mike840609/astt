@@ -3,7 +3,7 @@ import { getPrivacyModeSnapshot, usePrivacyMode } from "@/components/layout/priv
 
 import { useRef, useState, useEffect, useCallback, startTransition } from "react";
 import { useRouter } from "next/navigation";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { formatPrice, formatQuantity } from "@/lib/currencies";
@@ -174,6 +174,7 @@ export function TransactionHistory({
   useCommandTarget("transactions");
   const t = useTranslations("transactionHistory");
   const tCommon = useTranslations("common");
+  const locale = useLocale();
   const isMobile = useIsMobile();
 
   // For a liability the balance is debt owed, so a cash DEPOSIT reads as a
@@ -696,7 +697,7 @@ export function TransactionHistory({
                   // the entry clock time would be misleading — omit it.
                   const time = tx.occurrenceDate
                     ? ""
-                    : new Date(tx.createdAt).toLocaleTimeString(undefined, {
+                    : new Date(tx.createdAt).toLocaleTimeString(locale, {
                         hour: "2-digit",
                         minute: "2-digit",
                       });

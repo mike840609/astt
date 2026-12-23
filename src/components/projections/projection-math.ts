@@ -40,7 +40,9 @@ export function computeProjection(
       fireYear = startYear + t;
       yearsToFire = t;
     }
-    nw = nw * (1 + returnFraction) + annualSavings;
+    // Savings are entered in today's money like the target they are compared with,
+    // so the amount paid in at the end of each year has grown with inflation too.
+    nw = nw * (1 + returnFraction) + annualSavings * Math.pow(1 + inflationFraction, t + 1);
   }
 
   const progressPct = fireNumber > 0 ? Math.min((currentNetWorth / fireNumber) * 100, 100) : 0;

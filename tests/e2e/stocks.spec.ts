@@ -195,6 +195,36 @@ test.describe("stock tracker", () => {
     }
   });
 
+  // No mocks: search, quote and save all run through the server.
+  test("an ETF can be added to the watchlist", async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== "chromium", "Desktop-only data mutation flow");
+
+    await ensureSignedIn(page);
+    const removeVoo = async () => {
+      const body = (await (await page.request.get("/api/stocks")).json()) as {
+        data: Array<{ id: string; symbol: string }>;
+      };
+      for (const stock of body.data.filter((item) => item.symbol === "VOO"))
+        await page.request.delete(`/api/stocks/${stock.id}`);
+    };
+    await removeVoo();
+    try {
+      await page.goto("/stocks");
+      await page.getByRole("button", { name: "Add stock" }).first().click();
+      await page.getByRole("combobox", { name: "Search stock" }).fill("VOO");
+      const result = page.getByRole("option", { name: /VOO/ });
+      await expect(result).toContainText("ETF");
+      await result.click();
+      await page.getByRole("button", { name: "Save stock" }).click();
+      await expect(page.getByRole("dialog")).toHaveCount(0);
+      await expect(
+        page.getByRole("main").getByText("VOO", { exact: true }).filter({ visible: true }).first(),
+      ).toBeVisible();
+    } finally {
+      await removeVoo();
+    }
+  });
+
   test("mobile layout keeps stock actions above the bottom navigation", async ({
     page,
   }, testInfo) => {

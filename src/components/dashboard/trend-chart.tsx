@@ -412,7 +412,10 @@ export function TrendChart({
             <SegmentedControl
               variant="pill"
               size="xs"
-              options={TREND_RANGES.map((r) => ({ value: r.label, label: r.label }))}
+              options={TREND_RANGES.map((r) => ({
+                value: r.label,
+                label: t(`range${r.label}` as "rangeAll"),
+              }))}
               value={range}
               onValueChange={setRange}
               aria-label={t("title")}

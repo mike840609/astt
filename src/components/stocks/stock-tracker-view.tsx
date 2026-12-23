@@ -57,6 +57,7 @@ import { usePrivacyMode } from "@/components/layout/privacy-mode-context";
 import { hapticTick } from "@/lib/haptics";
 import { formatAmountInput } from "@/lib/amount-input";
 import { CLIENT_REFRESH_COOLDOWN_MS } from "@/lib/refresh-policy";
+import { formatPrice } from "@/lib/currencies";
 import { stockManualRefreshFeedback, type PriceRefreshPayload } from "@/lib/price-refresh-contract";
 import { cn, daysBetweenDates, localToday } from "@/lib/utils";
 import type { SerializedTrackedStock } from "@/lib/services/stock-watch-service";
@@ -72,6 +73,7 @@ type QuoteResponse = {
 };
 
 const HIDDEN = "***";
+const TRACKABLE_TYPES = ["STOCK", "ETF"];
 
 function parseMoney(value: string) {
   const normalized = value.replace(/,/g, "").trim();
@@ -94,11 +96,7 @@ function useFormatters() {
       money(value: number | null, currency: string) {
         if (privacyMode) return HIDDEN;
         if (value === null) return null;
-        return new Intl.NumberFormat(locale, {
-          style: "currency",
-          currency,
-          maximumFractionDigits: Math.abs(value) >= 100 ? 2 : 4,
-        }).format(value);
+        return formatPrice(value, currency);
       },
       percent(value: number | null) {
         if (privacyMode) return HIDDEN;
@@ -168,7 +166,7 @@ function StockForm({
   );
 
   async function selectStock(result: SearchResult) {
-    if (result.type !== "STOCK") {
+    if (!TRACKABLE_TYPES.includes(result.type)) {
       toast.error(t("stockOnly"));
       return;
     }
@@ -292,7 +290,7 @@ function StockForm({
           label={t("searchLabel")}
           placeholder={t("searchPlaceholder")}
           autoFocus={!isMobile}
-          allowedTypes={["STOCK"]}
+          allowedTypes={TRACKABLE_TYPES}
         />
       )}
 

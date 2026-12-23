@@ -79,7 +79,9 @@ export function RecurringBackfill({
       {option(
         false,
         t("backfillNext"),
-        plan.next ? t("backfillNextDate", { date: formatRunDate(plan.next, locale) }) : t("backfillEnded"),
+        plan.next
+          ? t("backfillNextDate", { date: formatRunDate(plan.next, locale) })
+          : t("backfillEnded"),
       )}
     </fieldset>
   );

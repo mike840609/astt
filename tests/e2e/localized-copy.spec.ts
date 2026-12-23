@@ -46,7 +46,7 @@ test("an option holding and a category goal have no English labels", async ({ pa
       targetAmount: 1000,
       targetCurrency: "USD",
       scope: "CATEGORY",
-      scopeRefId: "CREDIT_CARD",
+      scopeRefId: "BROKERAGE",
     },
   });
   expect(goalRes.ok()).toBeTruthy();
@@ -83,8 +83,8 @@ test("an option holding and a category goal have no English labels", async ({ pa
 
     await page.goto("/goals");
     const card = page.locator(`#goal-${goal.id}`);
-    await expect(card).toContainText("信用卡");
-    await expect(card).not.toContainText(/credit card/i);
+    await expect(card).toContainText("券商");
+    await expect(card).not.toContainText(/brokerage/i);
   } finally {
     await page.request.delete(`/api/goals/${goal.id}`);
     await page.request.delete(`/api/accounts/${account.id}`);

@@ -158,6 +158,38 @@ test("selling a holding right after deleting another one does both", async ({ pa
   }
 });
 
+test("a delete made before the messages have loaded still offers Undo", async ({ page }) => {
+  const id = await createBrokerage(page.request, 1000);
+  try {
+    await addHolding(page.request, id);
+    let load = () => {};
+    const loading = new Promise<void>((resolve) => (load = resolve));
+    await page.route("**/_next/static/chunks/**", async (route) => {
+      const response = await route.fetch();
+      const body = await response.text();
+      if (body.includes("toaster group")) await loading;
+      await route.fulfill({ response, body });
+    });
+    // The page's load event would wait for the file that is held back.
+    await page.goto(`/accounts/${id}`, { waitUntil: "domcontentloaded" });
+    const row = page.getByRole("row").filter({ hasText: "Again" });
+    const remove = page.getByRole("menuitem", { name: "Delete" });
+    await expect(async () => {
+      if (!(await remove.isVisible())) {
+        await row.getByRole("button", { name: "Holding actions for E2EPEND" }).click();
+      }
+      await expect(remove).toBeVisible({ timeout: 1_000 });
+    }).toPass({ timeout: 10_000 });
+    await remove.click();
+    await expect(row).toHaveCount(0);
+    load();
+    await page.getByRole("button", { name: "Undo" }).click({ timeout: 5_000 });
+    await expect(row).toHaveCount(1);
+  } finally {
+    await page.request.delete(`/api/accounts/${id}`);
+  }
+});
+
 test("an account can become a debt right after its last holding was deleted", async ({ page }) => {
   const id = await createBrokerage(page.request, 1000);
   try {

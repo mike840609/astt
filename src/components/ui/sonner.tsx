@@ -1,7 +1,8 @@
 "use client";
 
+import { useEffect } from "react";
 import { useTheme } from "next-themes";
-import { Toaster as Sonner, type ToasterProps } from "sonner";
+import { Toaster as Sonner, toast, type ToasterProps } from "sonner";
 import {
   CircleCheckIcon,
   InfoIcon,
@@ -12,6 +13,17 @@ import {
 
 const Toaster = ({ ...props }: ToasterProps) => {
   const { theme = "system" } = useTheme();
+
+  // This component loads after the page, and Sonner drops what was sent before it
+  // subscribed: a delete then had no Undo and was not carried out when it should
+  // be. Child effects run first, so Sonner listens by now; the id stays the same.
+  useEffect(() => {
+    for (const missed of toast.getToasts()) {
+      if ("title" in missed && typeof missed.title !== "function") {
+        toast.message(missed.title, missed);
+      }
+    }
+  }, []);
 
   return (
     <Sonner

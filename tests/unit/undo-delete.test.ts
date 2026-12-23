@@ -20,10 +20,7 @@ vi.mock("sonner", () => ({
 
 import { commitPendingDeletes, showUndoDeleteToast, signOutAfterDeletes } from "@/lib/undo-delete";
 
-function show({
-  accountId = "a",
-  onCommit = vi.fn<(signal?: AbortSignal) => Promise<boolean>>(async () => true),
-} = {}) {
+function show({ accountId = "a", onCommit = vi.fn(async () => true) } = {}) {
   const onUndo = vi.fn();
   const onDeleted = vi.fn();
   showUndoDeleteToast({
@@ -161,21 +158,12 @@ describe("signOutAfterDeletes", () => {
     expect(signOut).toHaveBeenCalledExactlyOnceWith(true);
   });
 
-  it("stops waiting for a delete without an answer and drops its late answer", async () => {
+  it("stops waiting for a delete without an answer and does not refresh for a late one", async () => {
     vi.useFakeTimers();
-    let signal!: AbortSignal;
-    // As fetch does: pending until it is aborted.
-    const stalled = show({
-      onCommit: vi.fn(
-        (s?: AbortSignal) =>
-          new Promise<boolean>((resolve) => {
-            signal = s!;
-            signal.addEventListener("abort", () => resolve(false));
-          }),
-      ),
-    });
+    let answer!: (deleted: boolean) => void;
+    const stalled = show({ onCommit: vi.fn(() => new Promise((resolve) => (answer = resolve))) });
     const quick = show({ accountId: "b" });
-    const signOut = vi.fn(async () => expect(signal.aborted).toBe(true));
+    const signOut = vi.fn(async () => {});
     const done = signOutAfterDeletes(signOut);
     await vi.advanceTimersByTimeAsync(2_900);
     expect(signOut).not.toHaveBeenCalled();
@@ -184,6 +172,8 @@ describe("signOutAfterDeletes", () => {
     await vi.advanceTimersByTimeAsync(200);
     await done;
     expect(signOut).toHaveBeenCalledExactlyOnceWith(true);
+    answer(true);
+    await vi.advanceTimersByTimeAsync(0);
     expect(stalled.onDeleted).not.toHaveBeenCalled();
   });
 

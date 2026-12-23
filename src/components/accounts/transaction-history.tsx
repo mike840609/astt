@@ -448,12 +448,11 @@ export function TransactionHistory({
           router.refresh();
         });
       },
-      onCommit: async (signal) => {
+      onCommit: async () => {
         try {
           const res = await fetch(`/api/accounts/${accountId}/transactions/${tx.id}`, {
             method: "DELETE",
             keepalive: true,
-            signal,
           });
           // 404: it is already gone, for example with its holding.
           if (res.status !== 404) await assertOk(res, tCommon("sessionExpired"));

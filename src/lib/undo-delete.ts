@@ -7,8 +7,6 @@ interface PendingDelete {
   notSaved: string;
   /** Sends the delete now, or waits for one already sent. True once it is deleted. */
   commit: () => Promise<boolean>;
-  /** Gives up on an answer that has not come; the browser then ignores it. */
-  abort: () => void;
   /** Puts off refreshing the page after the delete, until `releaseRefresh`. */
   holdRefresh: () => void;
   releaseRefresh: () => void;
@@ -43,8 +41,9 @@ export async function signOutAfterDeletes(
   signOut: (deleteUnconfirmed: boolean) => Promise<unknown>,
 ): Promise<void> {
   const deletes = [...pendingDeletes];
-  // Every response renews the session cookie. One that arrives after the sign-out
-  // would sign the user in again: a refresh, or the answer to a late delete.
+  // The answer to a page request renews the session cookie, so a refresh that ends
+  // after the sign-out would sign the user in again, also one started by a late
+  // delete. The API's own answers never set that cookie.
   for (const pending of deletes) pending.holdRefresh();
   const results = Promise.all(deletes.map((pending) => pending.commit()));
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -53,7 +52,6 @@ export async function signOutAfterDeletes(
   });
   const deleted = await Promise.race([results, timeout]);
   clearTimeout(timer);
-  for (const pending of deletes) pending.abort();
   try {
     await signOut(!deleted.every(Boolean));
   } catch (error) {
@@ -90,10 +88,9 @@ export function showUndoDeleteToast({
   notSaved: string;
   /**
    * Resolves to whether the record is deleted; shows its own error if not. Needs a
-   * `keepalive` request, or the browser cancels it when the page goes away, and has
-   * to pass on the signal.
+   * `keepalive` request, or the browser cancels it when the page goes away.
    */
-  onCommit: (signal: AbortSignal) => Promise<boolean>;
+  onCommit: () => Promise<boolean>;
   /** Refreshes what the page shows. Not called while the user is signing out. */
   onDeleted: () => void;
   onUndo: () => void;
@@ -106,7 +103,6 @@ export function showUndoDeleteToast({
     result = run().finally(() => pendingDeletes.delete(pending));
     return result;
   };
-  const controller = new AbortController();
   let held = false;
   let refreshDue = false;
   const refresh = () => {
@@ -115,7 +111,7 @@ export function showUndoDeleteToast({
     onDeleted();
   };
   const run = async () => {
-    const deleted = await onCommit(controller.signal);
+    const deleted = await onCommit();
     refreshDue = deleted;
     refresh();
     return deleted;
@@ -136,7 +132,6 @@ export function showUndoDeleteToast({
     accountId,
     notSaved,
     commit: commitNow,
-    abort: () => controller.abort(),
     holdRefresh: () => {
       held = true;
     },

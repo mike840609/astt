@@ -297,7 +297,7 @@ test("a delete answered after signing out does not sign the user in again", asyn
     await signOut["profile menu"](page);
     await expect(page).toHaveURL(/\/login/, { timeout: 10_000 });
     await db.query("ROLLBACK");
-    // Now it answers, with a renewed session cookie.
+    // Now it answers.
     await expect.poll(() => cash(other.request, id), { timeout: 5_000 }).toBe(500);
     await page.waitForTimeout(500);
     expect(await hasSession(page)).toBe(false);

@@ -47,8 +47,8 @@ test("signing in on a new device switches to the account's language", async ({ b
   try {
     await page.goto("/login");
     await expect(page.locator("html")).toHaveAttribute("lang", "en-US");
-    const password = page.locator('form:has(button:has-text("Internal Test Login")) input');
-    if (await password.count()) await password.first().fill(PASSWORD);
+    const password = page.getByLabel("Internal test password");
+    if (await password.count()) await password.fill(PASSWORD);
     await page.getByRole("button", { name: "Internal Test Login" }).click();
     await expect(page).toHaveURL(/\/$/);
     await expect(page.getByRole("link", { name: "帳戶" }).first()).toBeVisible();

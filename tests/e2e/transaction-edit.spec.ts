@@ -45,9 +45,9 @@ async function openEdit(page: Page, name: RegExp) {
 }
 
 test("a negative adjustment can be edited", async ({ page, isMobile }) => {
-  const id = await createBrokerage(page.request, 1000);
+  const id = await createBrokerage(page.request, 0);
   try {
-    await page.request.patch(`/api/accounts/${id}`, { data: { cashBalance: 500, note: "fix" } });
+    await page.request.patch(`/api/accounts/${id}`, { data: { cashBalance: -500, note: "fix" } });
     await page.goto(`/accounts/${id}`);
     const dialog = await openEdit(page, /^Transaction actions for Cash, Adjustment/);
     const quantity = dialog.getByLabel("Quantity");
@@ -61,7 +61,7 @@ test("a negative adjustment can be edited", async ({ page, isMobile }) => {
     await (isMobile ? sign.tap() : sign.click());
     await dialog.getByRole("button", { name: "Save", exact: true }).click();
     await expect(dialog).not.toBeVisible();
-    await expect.poll(() => cash(page.request, id)).toBe(349.75);
+    await expect.poll(() => cash(page.request, id)).toBe(-650.25);
 
     // A withdrawal is a positive amount: the sign does not survive the switch.
     const again = await openEdit(page, /^Transaction actions for Cash, Adjustment/);
@@ -119,7 +119,6 @@ test("correcting the price of a buy that used cash corrects the cash", async ({
   test.skip(testInfo.project.name !== "chromium", "Same form on phones");
   const id = await createBrokerage(page.request, 1000);
   try {
-    // The offline stub prices AAPL at USD 200, so 400 buys 2 shares.
     await page.request.post(`/api/accounts/${id}/recurring-investments`, {
       data: {
         symbol: "AAPL",
@@ -135,18 +134,20 @@ test("correcting the price of a buy that used cash corrects the cash", async ({
     await page.goto(`/accounts/${id}`);
     const dialog = await openEdit(page, /^Transaction actions for AAPL/);
     const price = dialog.getByLabel("Unit price");
-    await expect(price).toHaveValue("200");
+    const { unitPrice } = (await ledger(page.request, id)).find((tx) => !tx.isCash)!;
+    await expect(price).toHaveValue(String(unitPrice));
 
     await price.fill("");
     await dialog.getByRole("button", { name: "Save", exact: true }).click();
     await expect(price).toHaveAttribute("aria-invalid", "true");
     expect(await cash(page.request, id)).toBe(600);
 
-    await price.fill("210");
+    // 5% more for the same shares: 400 becomes 420.
+    await price.fill((unitPrice! * 1.05).toFixed(6));
     await expect(dialog.getByText(/cash balance/i)).toBeVisible();
     await dialog.getByRole("button", { name: "Save", exact: true }).click();
     await expect(dialog).not.toBeVisible();
-    await expect.poll(() => cash(page.request, id)).toBe(580);
+    await expect.poll(() => cash(page.request, id)).toBeCloseTo(580, 3);
     await expect(
       page.getByRole("main").getByRole("button", { name: "Cash Balance $580. Edit" }),
     ).toBeVisible();

@@ -84,7 +84,7 @@ test("going back from the account step keeps the option", async ({ page }) => {
   await dialog.getByRole("button", { name: "Next" }).click();
 
   const account = page.getByRole("dialog", { name: "Select Account" });
-  await expect(account.getByText("AAPL270319P00301000")).toBeVisible();
+  await expect(account.getByText("AAPL270319P00301000").filter({ visible: true })).toBeVisible();
   await expect(account.getByLabel("Number of Contracts")).not.toBeVisible();
   await account.getByRole("button", { name: "Back" }).click();
 

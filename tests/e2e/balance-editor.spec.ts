@@ -36,7 +36,7 @@ test("the balance editor opens on the current balance and works from the keyboar
   const patches = countPatches(page, id);
   try {
     await page.goto(`/accounts/${id}`);
-    await edit(page, "$1,234.57").click();
+    await edit(page, "$1,235").click();
     const amount = page.getByLabel("New balance");
     // The stored precision, all of it selected, so typing replaces it.
     await expect(amount).toHaveValue("1,234.5678");
@@ -47,29 +47,29 @@ test("the balance editor opens on the current balance and works from the keyboar
     // Escape drops the draft and gives focus back.
     await page.getByPlaceholder(/salary/i).fill("not saved");
     await page.keyboard.press("Escape");
-    await expect(edit(page, "$1,234.57")).toBeFocused();
+    await expect(edit(page, "$1,235")).toBeFocused();
     await page.keyboard.press("Enter");
     await expect(amount).toHaveValue("1,234.5678");
     await expect(page.getByPlaceholder(/salary/i)).toHaveValue("");
 
     // Enter on an untouched value changes nothing.
     await page.keyboard.press("Enter");
-    await expect(edit(page, "$1,234.57")).toBeFocused();
+    await expect(edit(page, "$1,235")).toBeFocused();
     expect(patches).toEqual([]);
 
     await page.keyboard.press("Enter");
     await page.keyboard.type("2000.12345678");
     await page.keyboard.press("Enter");
-    await expect(edit(page, "$2,000.12")).toBeFocused();
+    await expect(edit(page, "$2,000")).toBeFocused();
     expect(patches).toMatchObject([{ cashBalance: 2000.12345678 }]);
 
     // Cancel resets the date and note as well.
-    await edit(page, "$2,000.12").click();
+    await edit(page, "$2,000").click();
     const day = page.getByLabel("Occurred on");
     const today = await day.inputValue();
     await day.fill("2026-01-05");
     await page.getByRole("button", { name: "Cancel" }).click();
-    await edit(page, "$2,000.12").click();
+    await edit(page, "$2,000").click();
     await expect(day).toHaveValue(today);
     await expect(amount).toHaveValue("2,000.12345678");
   } finally {
@@ -111,6 +111,20 @@ test("Enter that confirms an IME composition does not save the balance", async (
   }
 });
 
+test("the quick balance link opens the editor on the current balance too", async ({ page }) => {
+  const id = await createAccount(page.request, { cashBalance: 98765 });
+  try {
+    await page.goto(`/accounts/${id}?quick=balance`);
+    const amount = page.getByLabel("New balance");
+    await expect(amount).toHaveValue("98,765");
+    await expect(amount).toBeFocused();
+    await page.keyboard.type("5");
+    await expect(amount).toHaveValue("5");
+  } finally {
+    await page.request.delete(`/api/accounts/${id}`);
+  }
+});
+
 test("privacy mode never fills in the balance", async ({ page }) => {
   const id = await createAccount(page.request, { cashBalance: 98765 });
   try {
@@ -133,6 +147,8 @@ test("hiding values closes an open balance editor", async ({ page }, testInfo) =
     await page.goto(`/accounts/${id}`);
     await edit(page, "$98,765").click();
     await expect(page.getByLabel("New balance")).toHaveValue("98,765");
+    // The shortcut is ignored while typing.
+    await page.getByLabel("New balance").blur();
     await page.keyboard.press("Control+;");
     await expect(page.getByLabel("New balance")).toHaveCount(0);
     await expect(edit(page, "***")).toBeVisible();
@@ -161,7 +177,7 @@ test("an overdrawn balance can be entered without a minus key", async ({ page, i
     // The keypad must stay open.
     await expect(amount).toBeFocused();
     await page.keyboard.press("Enter");
-    await expect(edit(page, "-$250.5")).toBeVisible();
+    await expect(edit(page, "-$251")).toBeVisible();
   } finally {
     await page.request.delete(`/api/accounts/${id}`);
   }

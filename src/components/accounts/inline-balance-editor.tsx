@@ -9,7 +9,7 @@ import { Input } from "@/components/ui/input";
 import { SignToggle } from "@/components/ui/sign-toggle";
 import { formatCurrency } from "@/lib/currencies";
 import { maskAmountInput, parseAmountInput, formatAmountInput } from "@/lib/amount-input";
-import { usePrivacyMode } from "@/components/layout/privacy-mode-context";
+import { getPrivacyModeSnapshot, usePrivacyMode } from "@/components/layout/privacy-mode-context";
 
 // The scale balances are stored with. Showing fewer would save a rounded balance.
 const BALANCE_FRACTION_DIGITS = 8;
@@ -70,8 +70,12 @@ export function InlineBalanceEditor({
   }, [editing]);
 
   function open() {
-    // Hidden values stay hidden: with privacy mode on the field starts empty.
-    setBalance(privacyMode ? "" : formatAmountInput(currentBalance, BALANCE_FRACTION_DIGITS));
+    // Hidden values stay hidden: with privacy mode on the field starts empty. Read
+    // the preference itself: a quick action opens the editor during hydration, when
+    // `privacyMode` still has its masked start value.
+    setBalance(
+      getPrivacyModeSnapshot() ? "" : formatAmountInput(currentBalance, BALANCE_FRACTION_DIGITS),
+    );
     setTouched(false);
     setError("");
     setNote("");

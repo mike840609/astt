@@ -2,6 +2,7 @@ import { revalidateTag } from "next/cache";
 import type { TransactionType } from "@/generated/prisma/client";
 import { Decimal } from "@/generated/prisma/internal/prismaNamespace";
 import { prisma } from "@/lib/prisma";
+import { taiwanCalendarDay } from "@/lib/app-day";
 import { updateTransactionSchema, updateCashTransactionSchema } from "@/lib/validators";
 import {
   calculateBalanceDelta,
@@ -33,9 +34,8 @@ const GENERATED_BUY_CASH_ERROR =
 
 /**
  * A holding transaction is "generated" when the DCA materializer
- * (recurring-investment-service.ts) posted it — the only writer that posts a BUY
- * *and* debits the account's cash for it. Manual holding rows never move cash,
- * so only generated buys owe a reversal when they are deleted or resized.
+ * (recurring-investment-service.ts) posted it. Its date is the rule's, so it
+ * cannot be moved.
  *
  * `materializedAt` is the durable half of the provenance: `recurringId` is
  * `onDelete: SetNull` and disappears with its rule, while `materializedAt`
@@ -50,7 +50,17 @@ function isGeneratedBuy(tx: {
   return tx.type === "BUY" && (tx.materializedAt != null || tx.recurringId != null);
 }
 
-/** The stored fields a generated buy's cash reversal is derived from. */
+/**
+ * Rows that moved the account's cash together with the shares: a purchase paid
+ * from cash, a sale credited to it (negative `cashDebit`), a settled option, and
+ * every generated buy, including those from before `cashDebit` existed. They owe
+ * a reversal when they are deleted or resized; other manual rows never do.
+ */
+function movedCash(tx: Parameters<typeof isGeneratedBuy>[0] & { cashDebit: Decimal | null }) {
+  return tx.cashDebit != null || isGeneratedBuy(tx);
+}
+
+/** The stored fields a row's cash reversal is derived from. */
 type GeneratedBuyRow = {
   quantity: Decimal;
   unitPrice: Decimal | null;
@@ -90,9 +100,10 @@ async function legacyCashPerShare(
 }
 
 /**
- * Cash to credit back when a generated buy is deleted, in the account's
- * currency. `cashDebit` is what materialization actually removed from the
- * balance, so replaying it is exact — no FX read, no re-derivation from price.
+ * Cash to credit back when a row that moved cash is deleted, in the account's
+ * currency; negative takes a sale's proceeds out again. `cashDebit` is what
+ * actually left the balance, so replaying it is exact — no FX read, no
+ * re-derivation from price.
  */
 async function generatedBuyReversal(
   tx: GeneratedBuyRow,
@@ -104,9 +115,10 @@ async function generatedBuyReversal(
 }
 
 /**
- * Resizing a generated buy to `nextQuantity`: the cash balance delta (growing
+ * Resizing a row that moved cash to `nextQuantity`: the cash balance delta (growing
  * it spends more — negative; shrinking it gives the difference back — positive)
  * and the `cashDebit` the row must carry afterwards.
+ * A sale's `cashDebit` is negative, so its deltas are the other way round.
  *
  * With `cashDebit` stored, the original amount is scaled by the quantity ratio
  * rather than re-priced, so the row's own cost stays the only input. The scaled
@@ -216,6 +228,7 @@ export const PATCH = withAuth<TxCtx>(
       const { id: _txId, ...data } = parsed.data;
 
       const generated = isGeneratedBuy(holdingTx);
+      const cashMoved = movedCash(holdingTx);
       if (
         generated &&
         holdingTx.occurrenceDate != null &&
@@ -224,10 +237,13 @@ export const PATCH = withAuth<TxCtx>(
       ) {
         return failure("Generated buy dates cannot be changed", 400);
       }
-      // A generated buy's cash debit is tied to it being a BUY; turning it into
-      // a SELL or EDIT has no meaningful cash reversal, so refuse it outright.
-      if (generated && data.type !== undefined && data.type !== holdingTx.type) {
-        return failure("Generated buys cannot change type; delete the row instead", 400);
+      // The cash a row moved is tied to its type; turning a paid BUY into a SELL
+      // or EDIT has no meaningful cash reversal, so refuse it outright.
+      if (cashMoved && data.type !== undefined && data.type !== holdingTx.type) {
+        return failure(
+          "Transactions that moved cash cannot change type; delete the row instead",
+          400,
+        );
       }
 
       const nextType = data.type ?? holdingTx.type;
@@ -247,12 +263,12 @@ export const PATCH = withAuth<TxCtx>(
         { type: nextType, quantity: nextQuantity },
       );
 
-      // Resizing a generated buy resizes the cash it consumed: growing it debits
-      // more, shrinking it credits the difference back. Resolved before the
+      // Resizing a row that moved cash resizes that cash too: growing a purchase
+      // debits more, shrinking it credits the difference back. Resolved before the
       // write so an underivable amount leaves the ledger untouched.
       let cashDelta: Decimal | null = null;
       let nextCashDebit: Decimal | null = null;
-      if (generated && data.quantity !== undefined) {
+      if (cashMoved && data.quantity !== undefined) {
         try {
           ({ delta: cashDelta, nextCashDebit } = await generatedBuyResize(
             holdingTx,
@@ -291,6 +307,9 @@ export const PATCH = withAuth<TxCtx>(
           }
 
           await applyHoldingQuantityDelta(tx, holdingTx.holding.id, holdingDelta);
+          if (holdingDelta !== 0 && !movedCash(holdingTx)) {
+            await tx.unpaidHoldingChange.create({ data: { accountId } });
+          }
 
           if (cashDelta !== null && !cashDelta.isZero()) {
             await tx.account.update({
@@ -332,6 +351,12 @@ export const PATCH = withAuth<TxCtx>(
       if (body.quantity !== undefined && body.amount === undefined) {
         body.amount = body.quantity;
       }
+      // A page opened before the form changed sends the chosen day as createdAt.
+      if (body.occurrenceDate === undefined && !Number.isNaN(Date.parse(body.createdAt))) {
+        body.occurrenceDate = taiwanCalendarDay(new Date(body.createdAt))
+          .toISOString()
+          .slice(0, 10);
+      }
 
       const parsed = updateCashTransactionSchema.safeParse(body);
       if (!parsed.success) return validationError(parsed.error);
@@ -363,7 +388,6 @@ export const PATCH = withAuth<TxCtx>(
               ...(data.amount !== undefined && { amount: data.amount }),
               ...(data.type !== undefined && { type: data.type }),
               ...(data.note !== undefined && { note: data.note }),
-              ...(data.createdAt !== undefined && { createdAt: new Date(data.createdAt) }),
               // `null` clears the backdate so analysis falls back to createdAt.
               ...(data.occurrenceDate !== undefined && {
                 occurrenceDate:
@@ -435,13 +459,13 @@ export const DELETE = withAuth<TxCtx>(
         null,
       );
 
-      // Deleting a generated buy must give back the cash its materialization
-      // debited, otherwise the balance stays short and the ledger no longer
-      // explains it. Resolved before the write so an underivable amount leaves
-      // both the shares and the balance untouched. `materializedAt` keeps this
-      // working after the source rule has been deleted.
+      // Deleting a row that moved cash must move it back, otherwise the balance
+      // stays short and the ledger no longer explains it. Resolved before the
+      // write so an underivable amount leaves both the shares and the balance
+      // untouched. `materializedAt` keeps this working after the source rule has
+      // been deleted.
       let cashReversal: Decimal | null = null;
-      if (isGeneratedBuy(holdingTx)) {
+      if (movedCash(holdingTx)) {
         try {
           cashReversal = await generatedBuyReversal(holdingTx, account.currency);
         } catch (error) {
@@ -466,6 +490,9 @@ export const DELETE = withAuth<TxCtx>(
           }
 
           await applyHoldingQuantityDelta(tx, holdingTx.holding.id, holdingDelta);
+          if (holdingDelta !== 0 && !movedCash(holdingTx)) {
+            await tx.unpaidHoldingChange.create({ data: { accountId } });
+          }
 
           if (cashReversal !== null && !cashReversal.isZero()) {
             await tx.account.update({

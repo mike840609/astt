@@ -16,7 +16,7 @@ interface SnapshotRowFixture {
 }
 interface CashTransactionFixture {
   amount: number;
-  type: "DEPOSIT" | "WITHDRAWAL";
+  type: "DEPOSIT" | "WITHDRAWAL" | "EDIT";
   createdAt: Date;
   occurrenceDate: Date | null;
   recurringId: string | null;
@@ -138,8 +138,10 @@ vi.mock("@/lib/services/exchange-rate-service", async (importActual) => {
 });
 
 const {
+  getAccountCashFlowRows,
   getAccountMonthlyCashFlow,
   getMonthlyCashFlow,
+  unpaidChangesOfHolding,
   getFullNormalizedHistory,
   getNormalizedHistory,
   getRawHistoryWithBreakdown,
@@ -475,6 +477,53 @@ describe("getAccountMonthlyCashFlow (occurrence-date bucketing — locks #498)",
     ]);
   });
 
+  it("counts balance edits on cash and debt accounts, not revaluations", async () => {
+    h.accounts = [
+      account({ id: "bank", category: "BANK" }),
+      account({ id: "broker", category: "BROKERAGE" }),
+      account({ id: "wallet", category: "CRYPTO_WALLET" }),
+      account({ id: "home", category: "PROPERTY" }),
+      account({ id: "car", category: "VEHICLE" }),
+      account({ id: "other", category: "OTHER" }),
+      account({ id: "card", type: "LIABILITY", category: "CREDIT_CARD" }),
+      account({ id: "owed", type: "LIABILITY", category: "OTHER" }),
+    ];
+    h.cashTransactions = (h.accounts as { id: string }[]).map((a) =>
+      cashTx({ accountId: a.id, type: "EDIT", amount: a.id === "wallet" ? -30 : 100 }),
+    );
+
+    const result = await getAccountMonthlyCashFlow("u1", "USD");
+
+    expect(result.map((r) => [r.accountId, r.contributions])).toEqual([
+      ["bank", 100],
+      ["broker", 100],
+      ["card", -100],
+      ["owed", -100],
+      ["wallet", -30],
+    ]);
+  });
+
+  it("dates each row at the instant the balance changed", async () => {
+    h.accounts = [account()];
+    const day = new Date("2026-06-10T00:00:00.000Z");
+    h.cashTransactions = [
+      cashTx({ occurrenceDate: day }), // backdated by hand: entered at createdAt
+      cashTx({ occurrenceDate: day, materializedAt: new Date("2026-06-11T21:30:00.000Z") }),
+      // Legacy rule row without an exact instant: that day's cron, before its snapshot.
+      cashTx({ occurrenceDate: day, materializedAt: day, materializedAtEstimated: true }),
+      cashTx({ occurrenceDate: day, createdAt: day, recurringId: "rule" }),
+    ];
+
+    const result = await getAccountCashFlowRows("u1", "USD");
+
+    expect(result.map((r) => r.changedAt)).toEqual([
+      "2026-07-01T10:00:00.000Z",
+      "2026-06-11T21:30:00.000Z",
+      "2026-06-09T16:00:00.000Z",
+      "2026-06-09T16:00:00.000Z",
+    ]);
+  });
+
   it("floors the effective date to the first snapshot instant, exclusive (#509)", async () => {
     h.accounts = [account()];
     h.latestSnapshot = row({
@@ -506,7 +555,7 @@ describe("getAccountMonthlyCashFlow (occurrence-date bucketing — locks #498)",
     ]);
     // The accountId/type conditions stay ANDed alongside the floor OR.
     expect(args.where.accountId).toEqual({ in: ["acc"] });
-    expect(args.where.type).toEqual({ in: ["DEPOSIT", "WITHDRAWAL"] });
+    expect(args.where.type).toEqual({ in: ["DEPOSIT", "WITHDRAWAL", "EDIT"] });
   });
 
   it("excludes flows between snapshot date midnight and the snapshot creation instant (#551)", async () => {
@@ -896,6 +945,83 @@ describe("getRawHistoryWithBreakdown (deleted-account disclosure)", () => {
     const raw = await getRawHistoryWithBreakdown("u1", "USD");
 
     expect(raw.unattributedDates).toEqual([]);
+  });
+});
+
+describe("deleted accounts keep the type stamped on their snapshot entries", () => {
+  const stamped = (over: object = {}) =>
+    row({
+      id: "s1",
+      date: new Date("2026-01-01T00:00:00.000Z"),
+      createdAt: new Date("2025-12-31T21:30:00.000Z"),
+      netWorth: 1,
+      totalAssets: 1,
+      breakdown: {
+        acc: { value: 100, currency: "USD", type: "LIABILITY" }, // live type wins: ASSET
+        gone: { value: 40, currency: "EUR", type: "LIABILITY", ...over },
+      },
+    });
+
+  it("revalues the whole breakdown instead of falling back to stored totals", async () => {
+    h.accounts = [account()];
+    h.rows = [stamped()];
+    h.rates = new Map([["USD_EUR", 0.5]]);
+
+    const [snapshot] = await getFullNormalizedHistory("u1", "USD");
+
+    expect(snapshot).toMatchObject({ netWorth: 20, totalAssets: 100, totalLiabilities: 80 });
+  });
+
+  it.each([undefined, "HOUSE", 1])("behaves as before without a usable type (%s)", async (type) => {
+    h.accounts = [account()];
+    h.rows = [stamped({ type })];
+
+    expect((await getFullNormalizedHistory("u1", "USD"))[0].netWorth).toBe(1);
+    expect((await getRawHistoryWithBreakdown("u1", "USD")).deletedAccounts).toEqual([]);
+  });
+
+  it("hands the type and the snapshot instant to the analysis", async () => {
+    h.accounts = [account()];
+    h.rows = [stamped(), row({ id: "s0", date: new Date("2025-12-31T00:00:00.000Z") })];
+
+    const raw = await getRawHistoryWithBreakdown("u1", "USD");
+
+    expect(raw.deletedAccounts).toEqual([{ id: "gone", type: "LIABILITY" }]);
+    expect(raw.snapshots.map((s) => s.hasBreakdown)).toEqual([false, true]);
+    expect(raw.snapshots[1].takenAt).toBe("2025-12-31T21:30:00.000Z");
+  });
+});
+
+describe("unpaidChangesOfHolding", () => {
+  const entered = "2026-07-10T04:00:00.000Z";
+  const changes = (tx: object, assetType = "STOCK") =>
+    unpaidChangesOfHolding({
+      assetType,
+      createdAt: entered,
+      transactions: [{ type: "BUY", note: null, createdAt: entered, ...tx }],
+    }).map((date) => date.toISOString());
+
+  it("reads only rows without a recorded cash movement", () => {
+    expect(changes({})).toEqual([entered]);
+    for (const tx of [
+      { cashDebit: "5" },
+      { cashDebit: 0 },
+      { materializedAt: entered },
+      { recurringId: "rule" },
+    ]) {
+      expect(changes(tx)).toEqual([]);
+    }
+  });
+
+  it("also covers the day a holding was added when its purchase was dated back", () => {
+    const createdAt = "2026-05-02T04:00:00.000Z";
+    expect(changes({ createdAt })).toEqual([createdAt, entered]);
+  });
+
+  it("leaves out options the expiry sweep settled before it recorded the cash", () => {
+    const expired = { type: "SELL", note: "Expired" };
+    expect(changes(expired, "OPTION")).toEqual([]);
+    expect(changes(expired)).toEqual([entered]);
   });
 });
 

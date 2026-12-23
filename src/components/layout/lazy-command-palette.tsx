@@ -176,9 +176,18 @@ export function LazyCommandPalette({ accounts, userId }: PaletteData) {
         event instanceof CustomEvent && event.detail === "shortcuts" ? "shortcuts" : "search",
       );
 
+    // The sidebar streams in and becomes interactive after this component. React
+    // drops a click on it before that, so take the click in the capture phase.
+    const onClick = (event: MouseEvent) => {
+      if (event.target instanceof Element && event.target.closest("[data-open-command-palette]"))
+        setView("search");
+    };
+
+    window.addEventListener("click", onClick, true);
     window.addEventListener("keydown", onKeyDown);
     window.addEventListener("command-palette:open", onOpen);
     return () => {
+      window.removeEventListener("click", onClick, true);
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("command-palette:open", onOpen);
       clearGoTo();

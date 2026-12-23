@@ -25,6 +25,30 @@ describe("currencies formatting", () => {
       expect(formatCurrency(500, "USD", true)).toBe("$500");
     });
 
+    it.each([
+      [1_500_000, "NT$1.5M", "NT$150萬", "NT$150万"],
+      [1_499_999, "NT$1.5M", "NT$150萬", "NT$150万"],
+      [2_071_992, "NT$2.07M", "NT$207萬", "NT$207万"],
+      [12_345, "NT$12.3K", "NT$1.23萬", "NT$1.23万"],
+      [123_456, "NT$123K", "NT$12.3萬", "NT$12.3万"],
+      [123_000_000, "NT$123M", "NT$1.23億", "NT$1.23亿"],
+      // Four digits before the unit take no more room than three and a zero.
+      [12_345_678, "NT$12.3M", "NT$1235萬", "NT$1235万"],
+      [-1_500_000, "-NT$1.5M", "-NT$150萬", "-NT$150万"],
+      [9_876, "NT$9,876", "NT$9,876", "NT$9,876"],
+    ])("shortens %d to three digits in each language", (amount, en, tw, cn) => {
+      expect(formatCurrency(amount, "TWD", { compact: true, locale: "en-US" })).toBe(en);
+      expect(formatCurrency(amount, "TWD", { compact: true, locale: "zh-TW" })).toBe(tw);
+      expect(formatCurrency(amount, "TWD", { compact: true, locale: "zh-CN" })).toBe(cn);
+    });
+
+    it("keeps the symbol the rest of the app shows", () => {
+      const options = { compact: true, locale: "zh-TW" };
+      expect(formatCurrency(1_500_000, "USD", options)).toBe("$150萬");
+      expect(formatCurrency(500, "USD", options)).toBe("$500");
+      expect(formatCurrency(1_500_000, "CHF", options)).toBe("CHF\u00a0150萬");
+    });
+
     it("supports explicit decimals option", () => {
       expect(formatCurrency(182.45, "USD", { decimals: 2 })).toBe("$182.45");
       expect(formatCurrency(182, "USD", { decimals: 2 })).toBe("$182.00");

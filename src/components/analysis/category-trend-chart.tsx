@@ -222,7 +222,7 @@ export const CategoryTrendChart = memo(function CategoryTrendChart({ data, baseC
                 <YAxis
                   width={50}
                   tick={{ fontSize: 12 }}
-                  tickFormatter={(v) => (privacyMode ? "" : formatChartTick(v))}
+                  tickFormatter={(v) => (privacyMode ? "" : formatChartTick(v, locale))}
                 />
                 <Tooltip
                   content={

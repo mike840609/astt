@@ -42,6 +42,29 @@ describe("demo-data.json", () => {
     }
   });
 
+  it("records the cash each purchase and sale moved", () => {
+    for (const account of demo.accounts) {
+      for (const holding of account.holdings ?? []) {
+        for (const t of holding.transactions ?? []) {
+          const cost = Number(t.quantity) * Number(t.unitPrice);
+          expect(Number(t.cashDebit)).toBeCloseTo(t.type === "SELL" ? -cost : cost, 2);
+        }
+      }
+    }
+  });
+
+  it("enters every row before the 05:30 Taipei snapshot that includes it", () => {
+    // A row stamped after the last snapshot is not part of the analysis yet.
+    const last = Date.parse(demo.snapshots!.at(-1)!.date) - 150 * 60_000;
+    for (const account of demo.accounts) {
+      const rows = [
+        ...(account.cashTransactions ?? []),
+        ...(account.holdings ?? []).flatMap((h) => h.transactions ?? []),
+      ];
+      for (const row of rows) expect(Date.parse(row.createdAt!)).toBeLessThan(last);
+    }
+  });
+
   it("has strictly increasing snapshots whose latest lands near the ~$60k (NT$2M) target", () => {
     const dates = (demo.snapshots ?? []).map((s) => Date.parse(s.date));
     for (let i = 1; i < dates.length; i++) expect(dates[i]).toBeGreaterThan(dates[i - 1]);

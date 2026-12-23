@@ -2,7 +2,7 @@
 
 import { memo, useEffect, useState, startTransition } from "react";
 import { Bar, BarChart, CartesianGrid, Cell, XAxis, YAxis } from "recharts";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ChartEmptyState } from "./chart-empty-state";
 import { ChartContainer, ChartTooltip, type ChartConfig } from "@/components/ui/chart";
@@ -97,6 +97,7 @@ export const InvestmentCostBasisChart = memo(function InvestmentCostBasisChart({
   baseCurrency,
 }: Props) {
   const t = useTranslations("analysis");
+  const locale = useLocale();
   const { density } = useDensity();
   const { privacyMode } = usePrivacyMode();
   const { isAnimationActive, onAnimationEnd } = useChartAnimation();
@@ -169,7 +170,7 @@ export const InvestmentCostBasisChart = memo(function InvestmentCostBasisChart({
                   <YAxis
                     width={50}
                     tick={{ fontSize: 12 }}
-                    tickFormatter={(v) => (privacyMode ? "" : formatChartTick(v))}
+                    tickFormatter={(v) => (privacyMode ? "" : formatChartTick(v, locale))}
                   />
                   <ChartTooltip
                     cursor={{ fill: "var(--muted)", opacity: 0.3 }}

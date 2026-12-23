@@ -61,3 +61,37 @@ for (const timezoneId of ["Asia/Taipei", "UTC", "America/New_York", "America/Los
     });
   });
 }
+
+test("changing the day of a deposit moves it in the ledger, not when it was entered", async ({
+  page,
+  request,
+}) => {
+  const response = await request.post("/api/accounts", {
+    data: { name: `E2E deposit ${Date.now()}`, type: "ASSET", category: "BANK", currency: "USD" },
+  });
+  const { id } = (await response.json()).data;
+  const row = async () =>
+    (await (await request.get(`/api/accounts/${id}/transactions`)).json()).data.transactions[0];
+  try {
+    const deposit = await request.post(`/api/accounts/${id}/cash-transactions`, {
+      data: { type: "DEPOSIT", amount: 100 },
+    });
+    expect(deposit.status()).toBe(201);
+    const { createdAt } = await row();
+
+    await page.goto(`/accounts/${id}`);
+    await page.getByRole("button", { name: /^Transaction actions for / }).click();
+    await page.getByRole("menuitem", { name: "Edit", exact: true }).click();
+    const dialog = page.getByRole("dialog", { name: "Edit Transaction" });
+    // One date to change, and it is the day.
+    await expect(dialog.getByLabel("Date", { exact: true })).toHaveCount(0);
+    await dialog.getByLabel("Occurred on").fill("2026-02-03");
+    await dialog.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(dialog).not.toBeVisible();
+
+    expect(await row()).toMatchObject({ createdAt, occurrenceDate: "2026-02-03T00:00:00.000Z" });
+    await expect(page.getByText(/^(Tue.*)?(Feb 3|February 3)/)).toBeVisible();
+  } finally {
+    await request.delete(`/api/accounts/${id}`);
+  }
+});

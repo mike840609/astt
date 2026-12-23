@@ -3,7 +3,7 @@
 import { useId, useMemo, useRef, useState, type CSSProperties } from "react";
 import { ChevronLeft, TriangleAlert } from "lucide-react";
 import { useReducedMotion } from "framer-motion";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { Treemap, type TreemapNode } from "recharts";
 import { useDensity } from "@/components/layout/density-context";
 import { usePrivacyMode } from "@/components/layout/privacy-mode-context";
@@ -181,6 +181,7 @@ export function PortfolioHeatmap({
   fillHeight?: boolean;
 }) {
   const t = useTranslations("analysis");
+  const locale = useLocale();
   const { privacyMode } = usePrivacyMode();
   const { density } = useDensity();
   const isCompact = density === "compact";
@@ -333,7 +334,10 @@ export function PortfolioHeatmap({
             <p className="tabular-nums font-medium">
               {privacyMode
                 ? HIDDEN
-                : formatCurrency(currentDetail.value, summary.baseCurrency, true)}
+                : formatCurrency(currentDetail.value, summary.baseCurrency, {
+                    compact: true,
+                    locale,
+                  })}
             </p>
           </div>
         </div>
@@ -382,7 +386,9 @@ export function PortfolioHeatmap({
           </span>
         </span>
         <span className="max-w-24 truncate text-right text-xs font-medium tabular-nums">
-          {privacyMode ? HIDDEN : formatCurrency(currentDetail.value, summary.baseCurrency, true)}
+          {privacyMode
+            ? HIDDEN
+            : formatCurrency(currentDetail.value, summary.baseCurrency, { compact: true, locale })}
         </span>
       </div>
     ) : null;
@@ -403,7 +409,10 @@ export function PortfolioHeatmap({
               <span className="tabular-nums text-foreground">
                 {privacyMode
                   ? HIDDEN
-                  : formatCurrency(summary.totalAssets, summary.baseCurrency, true)}
+                  : formatCurrency(summary.totalAssets, summary.baseCurrency, {
+                      compact: true,
+                      locale,
+                    })}
               </span>
             </div>
             {unpricedCount > 0 && !privacyMode && (
@@ -562,7 +571,11 @@ export function PortfolioHeatmap({
                             <span className="min-w-0 truncate font-medium tabular-nums">
                               {privacyMode
                                 ? HIDDEN
-                                : formatCurrency(child.value, summary.baseCurrency, !stacked)}
+                                : formatCurrency(
+                                    child.value,
+                                    summary.baseCurrency,
+                                    !stacked && { compact: true, locale },
+                                  )}
                             </span>
                           </span>
                         </span>
@@ -647,7 +660,11 @@ export function PortfolioHeatmap({
                             >
                               {privacyMode
                                 ? HIDDEN
-                                : formatCurrency(account.value, summary.baseCurrency, !stacked)}
+                                : formatCurrency(
+                                    account.value,
+                                    summary.baseCurrency,
+                                    !stacked && { compact: true, locale },
+                                  )}
                             </span>
                             <span
                               className={cn(

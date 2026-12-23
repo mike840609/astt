@@ -1,6 +1,6 @@
 "use client";
 
-import { useFormatter, useTranslations } from "next-intl";
+import { useFormatter, useLocale, useTranslations } from "next-intl";
 import { AlertTriangle } from "lucide-react";
 import { TrendChart } from "@/components/dashboard/trend-chart";
 import { usePrivacyMode } from "@/components/layout/privacy-mode-context";
@@ -42,6 +42,7 @@ export function HistoryView({
   hasConvertedSnapshots = false,
 }: Props) {
   const t = useTranslations("history");
+  const locale = useLocale();
   const format = useFormatter();
   const { privacyMode } = usePrivacyMode();
 
@@ -55,7 +56,7 @@ export function HistoryView({
       ? formatCurrency(
           Math.abs(reconciliationWarning.difference),
           reconciliationWarning.baseCurrency,
-          true,
+          { compact: true, locale },
         )
       : null;
 

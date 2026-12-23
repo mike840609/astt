@@ -2,7 +2,9 @@ import "server-only";
 import { cacheLife, cacheTag } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import type { HoldingCost } from "@/lib/holding-performance";
+import type { Prisma } from "@/generated/prisma/client";
 import { getAllExchangeRates, resolveRate } from "./exchange-rate-service";
+import { isSplitTransaction } from "./balance";
 import {
   computeRemainingCostBasis,
   type InvestmentCostBasisSummary,
@@ -13,6 +15,7 @@ interface PositionTransaction {
   type: "BUY" | "SELL" | "EDIT";
   quantity: unknown;
   unitPrice: unknown;
+  cashDebit: Prisma.Decimal | null;
   createdAt: Date;
   occurrenceDate: Date | null;
 }
@@ -34,6 +37,7 @@ function remainingPosition(transactions: PositionTransaction[], multiplier: numb
         type: tx.type,
         quantity: Number(tx.quantity),
         unitPrice: tx.unitPrice == null ? null : Number(tx.unitPrice) * multiplier,
+        isSplit: isSplitTransaction(tx),
       })),
   );
 }
@@ -62,6 +66,7 @@ export async function getHoldingCosts(
           type: true,
           quantity: true,
           unitPrice: true,
+          cashDebit: true,
           createdAt: true,
           occurrenceDate: true,
         },
@@ -111,6 +116,7 @@ export async function getInvestmentCostBasisSummary(
                 type: true,
                 quantity: true,
                 unitPrice: true,
+                cashDebit: true,
                 createdAt: true,
                 occurrenceDate: true,
               },

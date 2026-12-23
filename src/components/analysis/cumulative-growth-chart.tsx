@@ -191,7 +191,7 @@ export const CumulativeGrowthChart = memo(function CumulativeGrowthChart({
                   <YAxis
                     width={50}
                     tick={{ fontSize: 12 }}
-                    tickFormatter={(v) => (privacyMode ? "" : formatChartTick(v))}
+                    tickFormatter={(v) => (privacyMode ? "" : formatChartTick(v, locale))}
                   />
                   <ChartTooltip
                     cursor={{ stroke: "var(--muted-foreground)", strokeOpacity: 0.5 }}

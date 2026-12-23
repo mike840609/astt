@@ -2,7 +2,7 @@
 
 import { memo, useEffect, useMemo, useState, startTransition } from "react";
 import { Bar, BarChart, CartesianGrid, Cell, ReferenceLine, XAxis, YAxis } from "recharts";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ChartEmptyState } from "./chart-empty-state";
 import { ChartContainer, ChartTooltip, type ChartConfig } from "@/components/ui/chart";
@@ -99,6 +99,7 @@ const cashBar = stackEndBar("cashContribution", "marketPerformance", [0, 4, 4, 0
 
 export const AttributionChart = memo(function AttributionChart({ items, baseCurrency }: Props) {
   const t = useTranslations("analysis");
+  const locale = useLocale();
   const tCat = useTranslations("categories");
   const { privacyMode } = usePrivacyMode();
   const { density } = useDensity();
@@ -187,7 +188,7 @@ export const AttributionChart = memo(function AttributionChart({ items, baseCurr
                   <XAxis
                     type="number"
                     tick={{ fontSize: 11 }}
-                    tickFormatter={(v) => (privacyMode ? "" : formatChartTick(v))}
+                    tickFormatter={(v) => (privacyMode ? "" : formatChartTick(v, locale))}
                   />
                   <YAxis
                     type="category"

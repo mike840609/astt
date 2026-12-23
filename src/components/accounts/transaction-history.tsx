@@ -7,7 +7,7 @@ import { useTranslations } from "next-intl";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { formatQuantity } from "@/lib/currencies";
-import { maskAmountInput, parseAmountInput, formatAmountInput } from "@/lib/amount-input";
+import { maskAmountInput, parseAmountInput, formatHoldingAmountInput } from "@/lib/amount-input";
 import type { SerializedTransaction } from "@/lib/types";
 import {
   compareTransactionsDesc,
@@ -39,6 +39,7 @@ import {
 import { toast } from "sonner";
 import { assertOk, errorText } from "@/lib/api-error";
 import { showUndoDeleteToast } from "@/lib/undo-delete";
+import { transactionEditForm, transactionEditPatch } from "@/lib/transaction-edit";
 
 const TYPE_VARIANTS: Record<string, "default" | "secondary" | "destructive"> = {
   BUY: "default",
@@ -234,7 +235,7 @@ export function TransactionHistory({
     if (!val) return;
     const parsed = parseAmountInput(val);
     if (isNaN(parsed)) return;
-    setEditQuantity(formatAmountInput(parsed, 6));
+    setEditQuantity(formatHoldingAmountInput(parsed));
   }
 
   const [transactions, setTransactions] = useState<SerializedTransaction[]>([]);
@@ -304,46 +305,33 @@ export function TransactionHistory({
 
   const handleEditClick = (t: SerializedTransaction) => {
     setEditingTx(t);
-    setEditType(t.type);
-    setEditQuantity(formatAmountInput(t.quantity, 6));
-    setEditNote(t.note || "");
-
-    // Format date for datetime-local input
-    const isCash = Boolean((t as SerializedTransaction & { isCash?: boolean }).isCash);
-    // An occurrence is a calendar day, not an instant to shift across zones.
-    const date = new Date(
-      !isCash && t.occurrenceDate ? `${t.occurrenceDate.slice(0, 10)}T00:00` : t.createdAt,
-    );
-    // Convert to local datetime string format YYYY-MM-DDThh:mm
-    const tzOffset = date.getTimezoneOffset() * 60000;
-    const localISOTime = new Date(date.getTime() - tzOffset).toISOString().slice(0, 16);
-    setEditDate(localISOTime);
-
-    // Cash only: prefill with the stored occurrence day (already UTC
-    // midnight, so slice the ISO string directly) or the local entry day.
-    setEditOccurredOn(isCash ? (t.occurrenceDate?.slice(0, 10) ?? localISOTime.slice(0, 10)) : "");
+    const form = transactionEditForm(t);
+    setEditType(form.type);
+    setEditQuantity(form.quantity);
+    setEditNote(form.note);
+    setEditDate(form.date);
+    setEditOccurredOn(form.occurredOn);
   };
 
   const handleEditSave = async () => {
     if (!editingTx) return;
-    const editingIsCash = Boolean(
-      (editingTx as SerializedTransaction & { isCash?: boolean }).isCash,
-    );
     setIsSubmitting(true);
     try {
+      const changes = transactionEditPatch(editingTx, {
+        type: editType,
+        quantity: editQuantity,
+        note: editNote,
+        date: editDate,
+        occurredOn: editOccurredOn,
+      });
+      if (Object.keys(changes).length === 0) {
+        setEditingTx(null);
+        return;
+      }
       const res = await fetch(`/api/accounts/${accountId}/transactions/${editingTx.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          id: editingTx.id,
-          type: editType,
-          quantity: Number(editQuantity.replace(/,/g, "")),
-          note: editNote,
-          ...((editingIsCash || !editingTx.occurrenceDate) && {
-            createdAt: new Date(editDate).toISOString(),
-          }),
-          ...(editingIsCash && { occurrenceDate: editOccurredOn || null }),
-        }),
+        body: JSON.stringify({ id: editingTx.id, ...changes }),
       });
 
       await assertOk(res, tCommon("sessionExpired"));
@@ -477,21 +465,7 @@ export function TransactionHistory({
           className="min-h-11 md:min-h-8"
         />
       </div>
-      <div className="space-y-2">
-        <Label htmlFor="date">{t("labelDate")}</Label>
-        <Input
-          id="date"
-          type="datetime-local"
-          disabled={Boolean(
-            editingTx?.occurrenceDate &&
-            !(editingTx as SerializedTransaction & { isCash?: boolean }).isCash,
-          )}
-          value={editDate}
-          onChange={(e) => setEditDate(e.target.value)}
-          className="min-h-11 md:min-h-8"
-        />
-      </div>
-      {Boolean((editingTx as SerializedTransaction & { isCash?: boolean })?.isCash) && (
+      {(editingTx as SerializedTransaction & { isCash?: boolean })?.isCash ? (
         <div className="space-y-2">
           <Label htmlFor="occurredOn">{t("labelOccurredOn")}</Label>
           <Input
@@ -506,6 +480,18 @@ export function TransactionHistory({
           {isBackdated(editOccurredOn) && (
             <p className="text-xs text-muted-foreground">{t("backdateNote")}</p>
           )}
+        </div>
+      ) : (
+        <div className="space-y-2">
+          <Label htmlFor="date">{t("labelDate")}</Label>
+          <Input
+            id="date"
+            type="datetime-local"
+            disabled={Boolean(editingTx?.occurrenceDate)}
+            value={editDate}
+            onChange={(e) => setEditDate(e.target.value)}
+            className="min-h-11 md:min-h-8"
+          />
         </div>
       )}
       <div className="space-y-2">

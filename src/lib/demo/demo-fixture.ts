@@ -179,6 +179,7 @@ export function instantiateDemoFixture(
             recurringInvestmentIds,
             "holding transaction",
           ),
+          cashDebit: transaction.cashDebit ?? null,
         });
       }
     }

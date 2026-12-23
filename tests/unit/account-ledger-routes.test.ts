@@ -94,6 +94,11 @@ vi.mock("@/lib/prisma", () => {
         return { count: h.holdingTransactionDeleteManyCount };
       }),
     },
+    unpaidHoldingChange: {
+      create: vi.fn(async (args: Record<string, unknown>) => {
+        h.calls.push({ op: "unpaidHoldingChange.create", args });
+      }),
+    },
     $transaction: vi.fn(async (work: unknown) => {
       h.calls.push({ op: "$transaction" });
       if (Array.isArray(work)) return Promise.all(work);
@@ -268,7 +273,7 @@ describe("account ledger routes", () => {
     expect(h.calls).toEqual([]);
   });
 
-  it("rejects account type changes without writing", async () => {
+  it("rejects a type that does not match the stored category without writing", async () => {
     const { PATCH } = await import("@/app/api/accounts/[id]/route");
 
     const response = await PATCH(jsonRequest("PATCH", { type: "LIABILITY" }), {

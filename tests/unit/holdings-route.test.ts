@@ -191,6 +191,7 @@ describe("holdings route", () => {
             currency: "USD",
             quotedAt: new Date("2026-12-17T21:00:00Z"),
             delayMinutes: 0,
+            previousClose: 41,
           },
         ],
       ]),
@@ -222,6 +223,7 @@ describe("holdings route", () => {
         currency: "USD",
         quotedAt: new Date("2026-12-17T21:00:00Z"),
         delayMinutes: 0,
+        previousClose: 41,
         updatedAt: expect.any(Date),
       },
       create: {
@@ -230,6 +232,7 @@ describe("holdings route", () => {
         currency: "USD",
         quotedAt: new Date("2026-12-17T21:00:00Z"),
         delayMinutes: 0,
+        previousClose: 41,
       },
     });
   });
@@ -245,7 +248,12 @@ describe("holdings route", () => {
     };
     const { fetchStockPrices } = await import("@/lib/services/price-service");
     vi.mocked(fetchStockPrices).mockResolvedValueOnce(
-      new Map([["NEW", { price: 42, currency: "USD", quotedAt: null, delayMinutes: null }]]),
+      new Map([
+        [
+          "NEW",
+          { price: 42, currency: "USD", quotedAt: null, delayMinutes: null, previousClose: null },
+        ],
+      ]),
     );
     const { PATCH } = await import("@/app/api/accounts/[id]/holdings/route");
 

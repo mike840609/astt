@@ -20,6 +20,7 @@ function stubQuote(symbol: string) {
     symbol: upper,
     quoteType: "EQUITY",
     regularMarketPrice: 200,
+    regularMarketPreviousClose: 196,
     currency: "USD",
     longName: `${upper} Test Co.`,
     shortName: upper,

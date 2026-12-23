@@ -104,10 +104,24 @@ describe("currencies formatting", () => {
   });
 
   describe("formatQuantity", () => {
-    it("formats crypto quantities with up to 7 decimals and options with 0", () => {
-      expect(formatQuantity(1.2345678, "CRYPTO")).toBe("1.2345678");
+    it("shows the stored quantity, up to 8 decimals, without padding", () => {
+      expect(formatQuantity(0.0044, "STOCK")).toBe("0.0044");
+      expect(formatQuantity(100.5, "STOCK")).toBe("100.5");
+      expect(formatQuantity(1000, "ETF")).toBe("1,000");
+      expect(formatQuantity(1, "CRYPTO")).toBe("1");
+      expect(formatQuantity(0.12345678, "CRYPTO")).toBe("0.12345678");
+      expect(formatQuantity(-0.00000001, "CRYPTO")).toBe("-0.00000001");
+    });
+
+    it("shows options as whole contracts", () => {
       expect(formatQuantity(5, "OPTION")).toBe("5");
-      expect(formatQuantity(100.5, "STOCK")).toBe("100.50");
+      expect(formatQuantity(1200, "OPTION")).toBe("1,200");
+    });
+
+    // The transaction list prints cash rows through the same helper.
+    it("keeps two decimals for cash amounts, which have no asset type", () => {
+      expect(formatQuantity(10.5, "")).toBe("10.50");
+      expect(formatQuantity(-50000, "")).toBe("-50,000.00");
     });
   });
 });

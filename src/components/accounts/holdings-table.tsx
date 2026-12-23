@@ -15,6 +15,7 @@ import { getOptionDisplay, type HoldingGroupItem } from "@/lib/options";
 import { useTranslations } from "next-intl";
 import { usePrivacyMode } from "@/components/layout/privacy-mode-context";
 import { useDensity } from "@/components/layout/density-context";
+import { AverageCost, DayChange, HoldingGain } from "./holding-performance";
 import type { HoldingWithPrice } from "./holding-row";
 
 const HIDDEN = "***";
@@ -27,6 +28,7 @@ export type HoldingSortField =
   | "quantity"
   | "currentPrice"
   | "marketValue"
+  | "gain"
   | "percentage";
 
 interface HoldingsTableProps {
@@ -54,10 +56,16 @@ interface Column {
 const COLUMNS: Column[] = [
   { field: "symbol", labelKey: "colSymbol", align: "left" },
   { field: "name", labelKey: "colName", align: "left" },
-  { field: "assetType", labelKey: "colType", align: "left", className: "hidden lg:table-cell" },
+  {
+    field: "assetType",
+    labelKey: "colType",
+    align: "left",
+    className: "hidden @min-[52rem]/account:table-cell",
+  },
   { field: "quantity", labelKey: "colQty", align: "right", className: "hidden lg:table-cell" },
   { field: "currentPrice", labelKey: "colPrice", align: "right" },
   { field: "marketValue", labelKey: "colValue", align: "right" },
+  { field: "gain", labelKey: "colGain", align: "right" },
   { field: "percentage", labelKey: "colPercentage", align: "right" },
   { field: null, labelKey: null, align: "right" },
 ];
@@ -136,10 +144,13 @@ export function HoldingsTable({
         >
           {symbolLabel}
         </td>
-        <td className={`px-3 ${tdPy} text-muted-foreground max-w-[200px] xl:max-w-[280px]`}>
-          <span className="truncate block">{nameLabel}</span>
+        <td className={`px-3 ${tdPy} text-muted-foreground w-full`}>
+          {/* 5rem sets the column's minimum; the name then fills what the numbers leave. */}
+          <span className="block w-20 min-w-full truncate" title={nameLabel}>
+            {nameLabel}
+          </span>
         </td>
-        <td className={`px-3 ${tdPy} hidden lg:table-cell`}>
+        <td className={`px-3 ${tdPy} hidden @min-[52rem]/account:table-cell`}>
           <Badge variant="secondary" className="text-[10px] px-1.5 py-0 h-4 rounded-sm">
             {t(`holdingSearch.assetType.${h.assetType}`)}
           </Badge>
@@ -148,6 +159,11 @@ export function HoldingsTable({
           className={`px-3 ${tdPy} text-right tabular-nums text-muted-foreground hidden lg:table-cell`}
         >
           {privacyMode ? HIDDEN : formatQuantity(h.quantity, h.assetType)}
+          {!privacyMode && (
+            <span className="block whitespace-nowrap text-xs">
+              <AverageCost holding={h} />
+            </span>
+          )}
         </td>
         <td className={`px-3 ${tdPy} text-right tabular-nums text-muted-foreground`}>
           {privacyMode
@@ -155,16 +171,32 @@ export function HoldingsTable({
             : h.currentPrice !== null
               ? formatPrice(h.currentPrice, h.currentPriceCurrency || h.currency || "USD")
               : "—"}
+          {!privacyMode && (
+            <span
+              className="block text-xs"
+              title={t(
+                h.assetType === "CRYPTO"
+                  ? "accountDetail.dayChangeHintCrypto"
+                  : "accountDetail.dayChangeHint",
+              )}
+            >
+              <span className="sr-only">{t("accountDetail.dayChange")} </span>
+              <DayChange holding={h} />
+            </span>
+          )}
         </td>
         <td className={`px-3 ${tdPy} text-right tabular-nums font-medium`}>
           {renderValue(h.marketValue)}
+        </td>
+        <td className={`px-3 ${tdPy} text-right tabular-nums text-muted-foreground`}>
+          {privacyMode ? HIDDEN : <HoldingGain holding={h} />}
         </td>
         <td className={`px-3 ${tdPy} text-right`}>{renderWeight(h.marketValue)}</td>
         <td className={`px-2 ${tdPy} text-right`}>
           <DropdownMenu>
             <DropdownMenuTrigger
               aria-label={t("common.holdingActionsFor", { name: symbolLabel })}
-              className="inline-flex items-center justify-center rounded-md h-7 w-7 text-muted-foreground hover:bg-accent hover:text-accent-foreground opacity-100 pointer-fine:opacity-0 pointer-fine:group-hover:opacity-100 transition-opacity focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:opacity-100"
+              className="touch-target inline-flex items-center justify-center rounded-md h-7 w-7 text-muted-foreground hover:bg-accent hover:text-accent-foreground opacity-100 pointer-fine:opacity-0 pointer-fine:group-hover:opacity-100 transition-opacity focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:opacity-100"
             >
               <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
             </DropdownMenuTrigger>
@@ -183,7 +215,8 @@ export function HoldingsTable({
 
   return (
     <div className="rounded-xl border border-border/40 overflow-x-auto bg-card">
-      <table className="w-full text-sm">
+      {/* Tighter cells below 52rem, so that everyday amounts fit without scrolling. */}
+      <table className="w-full text-sm @max-[52rem]/account:[&_:is(td,th):not(:first-child)]:px-2">
         <thead className="sticky top-0 bg-muted/70 backdrop-blur-sm border-b border-border/40">
           <tr>
             {COLUMNS.map((col, i) => {
@@ -205,7 +238,7 @@ export function HoldingsTable({
                     <button
                       type="button"
                       onClick={() => onSort(col.field!)}
-                      className={`inline-flex items-center gap-1 select-none rounded-sm transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
+                      className={`touch-target inline-flex items-center gap-1 select-none rounded-sm transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
                         col.align === "right" ? "flex-row-reverse" : ""
                       } ${isSorted ? "text-foreground" : ""}`}
                     >
@@ -234,7 +267,7 @@ export function HoldingsTable({
                       type="button"
                       aria-expanded={expanded}
                       onClick={() => onToggleGroup(item.underlying)}
-                      className="inline-flex items-center gap-1 -ml-1 rounded-sm hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                      className="touch-target inline-flex items-center gap-1 -ml-1 rounded-sm hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                     >
                       <ChevronRight
                         className={`h-4 w-4 text-muted-foreground transition-transform ${expanded ? "rotate-90" : ""}`}
@@ -246,12 +279,13 @@ export function HoldingsTable({
                   <td className={`px-3 ${tdPy} text-muted-foreground`}>
                     {t("accountDetail.groupPositions", { count: item.holdings.length })}
                   </td>
-                  <td className="hidden lg:table-cell" />
+                  <td className="hidden @min-[52rem]/account:table-cell" />
                   <td className="hidden lg:table-cell" />
                   <td />
                   <td className={`px-3 ${tdPy} text-right tabular-nums font-semibold`}>
                     {renderValue(item.marketValue)}
                   </td>
+                  <td />
                   <td className={`px-3 ${tdPy} text-right`}>{renderWeight(item.marketValue)}</td>
                   <td />
                 </tr>

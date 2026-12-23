@@ -71,6 +71,14 @@ describe("chart-formatters", () => {
       for (const label of labels) expect(label.length, label).toBeLessThanOrEqual(6);
     });
 
+    it("moves up a unit when rounding reaches it, like the amounts do", () => {
+      expect(formatChartTick(999_999, "en-US")).toBe("1M");
+      expect(formatChartTick(-999_999, "en-US")).toBe("-1M");
+      expect(formatChartTick(999_400, "en-US")).toBe("999K");
+      expect(formatChartTick(99_999_999, "zh-TW")).toBe("1億");
+      expect(formatChartTick(99_960_000, "zh-TW")).toBe("9996萬");
+    });
+
     it("uses the units of the language", () => {
       expect(formatChartTick(1_500_000_000, "en-US")).toBe("1.5B");
       expect(formatChartTick(1_500_000, "zh-TW")).toBe("150萬");

@@ -1227,7 +1227,7 @@
     "deleteDescription": "{name} 及其所有持仓将被永久删除。该操作无法恢复。",
     "balanceUpdated": "余额已更新",
     "accountDeleted": "账户已删除",
-    "holdingRemoved": "持仓已删除，交易记录也会一并删除。想保留记录，请撤销后改用“卖出”。",
+    "holdingRemoved": "持仓与交易记录已删除，现金不会退回。如果是卖掉了，请撤销后改用“卖出”。想退回买入时扣的现金，请撤销后改删那笔买入记录。",
     "deleteFailed": "删除失败",
     "holdingDeleteFailed": "删除持仓失败",
     "invalidAmount": "请输入有效金额",

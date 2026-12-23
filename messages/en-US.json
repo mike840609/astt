@@ -1227,7 +1227,7 @@
     "deleteDescription": "{name} and all of its holdings will be permanently deleted. This cannot be undone.",
     "balanceUpdated": "Balance updated",
     "accountDeleted": "Account deleted",
-    "holdingRemoved": "Holding deleted, and its transactions with it. To keep them, undo and use Sell.",
+    "holdingRemoved": "Holding and transactions deleted. The cash is not returned. If you sold it, undo and use Sell. To get back cash you paid from this account, undo and delete the purchase transaction instead.",
     "deleteFailed": "Failed to delete",
     "holdingDeleteFailed": "Failed to delete holding",
     "invalidAmount": "Invalid amount",

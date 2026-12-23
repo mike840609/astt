@@ -309,7 +309,7 @@ export function AccountDetail({
     showUndoDeleteToast({
       message: t("accountDetail.holdingRemoved"),
       undoLabel: t("common.undo"),
-      duration: 8000, // Long enough to read what else is deleted.
+      duration: 12000, // Long enough to read what happens to the cash.
       onUndo: () => {
         pendingHoldingDeletes.current.delete(holdingId);
         setOptimisticHiddenIds((prev) => {

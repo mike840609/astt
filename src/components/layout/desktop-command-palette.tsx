@@ -32,6 +32,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { signOut } from "next-auth/react";
+import { signOutAfterDeletes } from "@/lib/undo-delete";
 import {
   Command,
   CommandGroup,
@@ -354,7 +355,7 @@ export function DesktopCommandPaletteDialog({
       id: "logout",
       label: t("commandPalette.signOut"),
       icon: LogOut,
-      run: () => void signOut({ callbackUrl: "/login" }),
+      run: () => void signOutAfterDeletes(() => signOut({ callbackUrl: "/login" })),
     };
     const kinds = {
       account: { icon: Wallet, category: t("commandPalette.account") },

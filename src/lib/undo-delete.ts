@@ -1,7 +1,46 @@
 import { toast } from "sonner";
+import { ApiError } from "@/lib/api-error";
+
+interface PendingDelete {
+  accountId: string;
+  notSaved: string;
+  /** Sends the delete now, or waits for one already sent. True once it is deleted. */
+  commit: () => Promise<boolean>;
+}
+
+/** Deletes that wait for their toast to close, or for the server. Oldest first. */
+const pendingDeletes = new Set<PendingDelete>();
 
 /**
- * Shows a "deleted" toast with Undo and runs `onCommit` when it closes.
+ * Carries out the account's pending deletes (every account's without an id) and
+ * waits for them. Call it before anything else that is saved on the account: the
+ * server still counts the deleted record, and a delete that arrives after the
+ * save would change what was just saved. Throws when a delete failed, which has
+ * shown its own error by then, so that the save does not go on top of it.
+ */
+export async function commitPendingDeletes(accountId?: string): Promise<void> {
+  for (const pending of [...pendingDeletes]) {
+    if (accountId !== undefined && pending.accountId !== accountId) continue;
+    if (!(await pending.commit())) throw new ApiError(pending.notSaved);
+  }
+}
+
+/**
+ * Signs out once every pending delete is done: afterwards the server refuses them.
+ * Stays signed in when one failed, or its message would be gone with the page.
+ */
+export async function signOutAfterDeletes(signOut: () => Promise<unknown>): Promise<void> {
+  try {
+    await commitPendingDeletes();
+  } catch {
+    return;
+  }
+  await signOut();
+}
+
+/**
+ * Shows a "deleted" toast with Undo and runs `onCommit` when it closes, when the
+ * document goes away, or when `commitPendingDeletes` asks for it.
  *
  * Exactly one of `onUndo` and `onCommit` runs, once: Sonner can report a close
  * after the action was clicked, and Undo stays clickable while a closed toast
@@ -10,44 +49,59 @@ import { toast } from "sonner";
 export function showUndoDeleteToast({
   message,
   undoLabel,
+  accountId,
+  notSaved,
   onCommit,
   onUndo,
   duration = 5000,
-  commitOnLeave = false,
 }: {
   message: string;
   undoLabel: string;
-  onCommit: () => void | Promise<void>;
+  accountId: string;
+  /** Why a save that had to wait for this delete was not carried out. */
+  notSaved: string;
+  /**
+   * Resolves to whether the record is deleted; shows its own error if not. Needs a
+   * `keepalive` request, or the browser cancels it when the page goes away.
+   */
+  onCommit: () => Promise<boolean>;
   onUndo: () => void;
   duration?: number;
-  /**
-   * Commit when the document goes away while the toast is open. `onCommit` must
-   * then use a `keepalive` request, or the browser cancels it with the page.
-   */
-  commitOnLeave?: boolean;
 }): void {
-  let settled = false;
-  const settle = (run: () => void | Promise<void>) => {
-    if (settled) return;
-    settled = true;
+  let result: Promise<boolean> | null = null;
+  const settle = (run: () => Promise<boolean>) => {
+    if (result) return result;
     window.removeEventListener("pagehide", leave);
-    void run();
+    result = run().finally(() => pendingDeletes.delete(pending));
+    return result;
   };
-  const commit = () => settle(onCommit);
+  const commit = () => void settle(onCommit);
+  // A delete that no longer waits for the toast must not still offer Undo, also
+  // not on a page restored from the back/forward cache.
+  const commitNow = () => {
+    const deleted = settle(onCommit);
+    toast.dismiss(id);
+    return deleted;
+  };
   // The listener lives as long as the toast, not the page that opened it: the
   // toast outlives an in-app navigation. pagehide and not beforeunload, which
   // can fire without the page leaving and is skipped by mobile browsers.
-  const leave = () => {
-    commit();
-    // A page restored from the back/forward cache must not still offer Undo.
-    toast.dismiss(id);
-  };
+  const leave = () => void commitNow();
+  const pending: PendingDelete = { accountId, notSaved, commit: commitNow };
 
   const id = toast(message, {
     duration,
-    action: { label: undoLabel, onClick: () => settle(onUndo) },
+    action: {
+      label: undoLabel,
+      onClick: () =>
+        void settle(async () => {
+          onUndo();
+          return true;
+        }),
+    },
     onAutoClose: commit,
     onDismiss: commit,
   });
-  if (commitOnLeave) window.addEventListener("pagehide", leave);
+  pendingDeletes.add(pending);
+  window.addEventListener("pagehide", leave);
 }

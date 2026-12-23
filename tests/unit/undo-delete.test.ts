@@ -18,12 +18,18 @@ vi.mock("sonner", () => ({
   ),
 }));
 
-import { showUndoDeleteToast } from "@/lib/undo-delete";
+import { commitPendingDeletes, showUndoDeleteToast } from "@/lib/undo-delete";
 
-function show(commitOnLeave?: boolean) {
-  const onCommit = vi.fn();
+function show({ accountId = "a", onCommit = vi.fn(async () => true) } = {}) {
   const onUndo = vi.fn();
-  showUndoDeleteToast({ message: "Removed", undoLabel: "Undo", onCommit, onUndo, commitOnLeave });
+  showUndoDeleteToast({
+    message: "Removed",
+    undoLabel: "Undo",
+    accountId,
+    notSaved: "Not saved",
+    onCommit,
+    onUndo,
+  });
   return { onCommit, onUndo, toast: h.options as ToastOptions };
 }
 const leavePage = () => window.dispatchEvent(new Event("pagehide"));
@@ -40,7 +46,7 @@ describe("showUndoDeleteToast", () => {
   });
 
   it("never commits after Undo", () => {
-    const { onCommit, onUndo, toast } = show(true);
+    const { onCommit, onUndo, toast } = show();
     toast.action.onClick();
     toast.onDismiss();
     leavePage();
@@ -57,17 +63,63 @@ describe("showUndoDeleteToast", () => {
   });
 
   it("commits exactly once when the page goes away first", () => {
-    const { onCommit, toast } = show(true);
+    const { onCommit, toast } = show();
     leavePage();
     expect(onCommit).toHaveBeenCalledTimes(1);
     toast.onAutoClose();
     leavePage();
     expect(onCommit).toHaveBeenCalledTimes(1);
   });
+});
 
-  it("leaves page changes to callers that flush their own deletes", () => {
-    const { onCommit } = show();
-    leavePage();
-    expect(onCommit).not.toHaveBeenCalled();
+describe("commitPendingDeletes", () => {
+  beforeEach(() => vi.stubGlobal("window", new EventTarget()));
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("waits for the delete before the next save", async () => {
+    let finish!: (deleted: boolean) => void;
+    const onCommit = vi.fn(() => new Promise<boolean>((resolve) => (finish = resolve)));
+    const { onUndo, toast } = show({ onCommit });
+    const order: string[] = [];
+    const save = commitPendingDeletes("a").then(() => order.push("save"));
+    await vi.waitFor(() => expect(onCommit).toHaveBeenCalledTimes(1));
+    order.push("deleted");
+    finish(true);
+    await save;
+    expect(order).toEqual(["deleted", "save"]);
+    // The toast was closed with it; a late click must not bring the row back.
+    toast.action.onClick();
+    expect(onUndo).not.toHaveBeenCalled();
+  });
+
+  it("waits for a delete whose toast has already closed", async () => {
+    let finish!: (deleted: boolean) => void;
+    const { toast } = show({ onCommit: vi.fn(() => new Promise((r) => (finish = r))) });
+    toast.onAutoClose();
+    const saved = vi.fn();
+    const save = commitPendingDeletes("a").then(saved);
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    expect(saved).not.toHaveBeenCalled();
+    finish(true);
+    await save;
+    expect(saved).toHaveBeenCalled();
+  });
+
+  it("stops the save when the delete fails, once", async () => {
+    show({ onCommit: vi.fn(async () => false) });
+    await expect(commitPendingDeletes("a")).rejects.toThrow("Not saved");
+    await expect(commitPendingDeletes("a")).resolves.toBeUndefined();
+  });
+
+  it("leaves other accounts and undone deletes alone", async () => {
+    const other = show({ accountId: "b" });
+    const undone = show();
+    undone.toast.action.onClick();
+    await commitPendingDeletes("a");
+    expect(other.onCommit).not.toHaveBeenCalled();
+    expect(undone.onCommit).not.toHaveBeenCalled();
+    // Without an account: every one of them, before signing out.
+    await commitPendingDeletes();
+    expect(other.onCommit).toHaveBeenCalledTimes(1);
   });
 });

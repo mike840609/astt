@@ -121,6 +121,7 @@
     "transactionActionsFor": "{name} 交易（{type}，{time}）的操作",
     "recurringActionsFor": "{name} 定期规则的操作",
     "sessionExpired": "登录已过期，请重新登录。",
+    "notSavedDeleteFailed": "尚未保存，因为之前的删除失败。请检查列表后再保存一次。",
     "cash": "现金"
   },
   "errors": {

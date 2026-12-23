@@ -45,7 +45,7 @@ import {
 } from "@/components/ui/select";
 import { toast } from "sonner";
 import { assertOk, errorText } from "@/lib/api-error";
-import { showUndoDeleteToast } from "@/lib/undo-delete";
+import { commitPendingDeletes, showUndoDeleteToast } from "@/lib/undo-delete";
 
 const TYPE_VARIANTS: Record<string, "default" | "secondary" | "destructive"> = {
   BUY: "default",
@@ -204,27 +204,6 @@ export function TransactionHistory({
   // Dialog state
   const [editingTx, setEditingTx] = useState<SerializedTransaction | null>(null);
   const [pendingDeleteIds, setPendingDeleteIds] = useState<Set<string>>(new Set());
-  const pendingTxDeletes = useRef<Set<string>>(new Set());
-
-  // Commit any in-flight transaction deletes if the user refreshes/navigates before the toast expires.
-  useEffect(() => {
-    function flush() {
-      for (const id of pendingTxDeletes.current) {
-        fetch(`/api/accounts/${accountId}/transactions/${id}`, {
-          method: "DELETE",
-          keepalive: true,
-        });
-      }
-    }
-    // pagehide too: mobile browsers kill backgrounded tabs without firing
-    // beforeunload, which silently dropped the pending delete.
-    window.addEventListener("beforeunload", flush);
-    window.addEventListener("pagehide", flush);
-    return () => {
-      window.removeEventListener("beforeunload", flush);
-      window.removeEventListener("pagehide", flush);
-    };
-  }, [accountId]);
 
   // Form state
   const [editType, setEditType] = useState("BUY");
@@ -385,6 +364,7 @@ export function TransactionHistory({
     }
     setIsSubmitting(true);
     try {
+      await commitPendingDeletes(accountId);
       const res = await fetch(`/api/accounts/${accountId}/transactions/${editingTx.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
@@ -421,37 +401,36 @@ export function TransactionHistory({
     const symbol = isCash ? null : (tx.holding?.symbol ?? null);
     const message = symbol ? t("deleteSuccessSymbol", { symbol }) : t("deleteSuccess");
 
+    const restore = () =>
+      setPendingDeleteIds((prev) => {
+        const next = new Set(prev);
+        next.delete(tx.id);
+        return next;
+      });
     setPendingDeleteIds((prev) => new Set(prev).add(tx.id));
-    pendingTxDeletes.current.add(tx.id);
     showUndoDeleteToast({
       message,
       undoLabel: tCommon("undo"),
-      onUndo: () => {
-        pendingTxDeletes.current.delete(tx.id);
-        setPendingDeleteIds((prev) => {
-          const next = new Set(prev);
-          next.delete(tx.id);
-          return next;
-        });
-      },
+      accountId,
+      notSaved: tCommon("notSavedDeleteFailed"),
+      onUndo: restore,
       onCommit: async () => {
-        pendingTxDeletes.current.delete(tx.id);
         try {
           const res = await fetch(`/api/accounts/${accountId}/transactions/${tx.id}`, {
             method: "DELETE",
+            keepalive: true,
           });
-          await assertOk(res, tCommon("sessionExpired"));
+          // 404: it is already gone, for example with its holding.
+          if (res.status !== 404) await assertOk(res, tCommon("sessionExpired"));
           void loadMore();
           startTransition(() => {
             router.refresh();
           });
+          return true;
         } catch (error) {
           toast.error(errorText(error, t("deleteFailed")));
-          setPendingDeleteIds((prev) => {
-            const next = new Set(prev);
-            next.delete(tx.id);
-            return next;
-          });
+          restore();
+          return false;
         }
       },
     });

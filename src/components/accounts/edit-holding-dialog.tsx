@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
+import { commitPendingDeletes } from "@/lib/undo-delete";
 import { useTranslations } from "next-intl";
 import { assertOk, errorText } from "@/lib/api-error";
 import type { SerializedHolding } from "@/lib/types";
@@ -107,6 +108,7 @@ export function EditHoldingDialog({
     }
 
     try {
+      await commitPendingDeletes(accountId);
       const res = await fetch(`/api/accounts/${accountId}/holdings`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },

@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 import { signOut } from "next-auth/react";
 import { exitPublicDemoAction } from "@/app/demo/actions";
+import { signOutAfterDeletes } from "@/lib/undo-delete";
 import { cn } from "@/lib/utils";
 import {
   DropdownMenu,
@@ -141,7 +142,11 @@ export function ProfileMenu({
         </DropdownMenuItem>
         <DropdownMenuSeparator className="my-1.5" />
         <DropdownMenuItem
-          onClick={() => (isDemo ? exitPublicDemoAction() : signOut({ callbackUrl: "/login" }))}
+          onClick={() =>
+            isDemo
+              ? exitPublicDemoAction()
+              : signOutAfterDeletes(() => signOut({ callbackUrl: "/login" }))
+          }
         >
           <LogOut />
           {t(isDemo ? "demo.banner.actions.exit" : "commandPalette.signOut")}

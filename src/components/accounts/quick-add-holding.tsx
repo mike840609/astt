@@ -18,6 +18,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { toast } from "sonner";
+import { commitPendingDeletes } from "@/lib/undo-delete";
 import { useTranslations } from "next-intl";
 import { useIsMobile } from "@/hooks/use-is-mobile";
 import { useDiscardGuard } from "@/hooks/use-discard-guard";
@@ -224,6 +225,7 @@ export function QuickAddHolding({
         accountId = newAccount.id;
       }
 
+      await commitPendingDeletes(accountId);
       const res = await fetch(`/api/accounts/${accountId}/holdings`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },

@@ -28,6 +28,7 @@ import { Drawer, DrawerContent, DrawerHeader, DrawerTitle } from "@/components/u
 import { useIsMobile } from "@/hooks/use-is-mobile";
 import { Plus } from "lucide-react";
 import { toast } from "sonner";
+import { commitPendingDeletes } from "@/lib/undo-delete";
 import { assertOk, errorText } from "@/lib/api-error";
 import { formatCurrency } from "@/lib/currencies";
 import { maskAmountInput, parseAmountInput, formatAmountInput } from "@/lib/amount-input";
@@ -154,6 +155,7 @@ export function RecurringCashTransactions({
       note: note || null,
     };
     try {
+      await commitPendingDeletes(accountId);
       const res = editing
         ? await fetch(`/api/accounts/${accountId}/recurring-cash-transactions/${editing.id}`, {
             method: "PATCH",
@@ -179,6 +181,7 @@ export function RecurringCashTransactions({
 
   async function toggleActive(rule: Rule) {
     try {
+      await commitPendingDeletes(accountId);
       const res = await fetch(`/api/accounts/${accountId}/recurring-cash-transactions/${rule.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },

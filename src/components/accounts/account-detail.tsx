@@ -46,7 +46,7 @@ import { toast } from "sonner";
 import { assertOk, errorText } from "@/lib/api-error";
 import { useTranslations } from "next-intl";
 import type { SerializedAccountWithHoldings, SerializedHolding } from "@/lib/types";
-import { showUndoDeleteToast } from "@/lib/undo-delete";
+import { commitPendingDeletes, showUndoDeleteToast } from "@/lib/undo-delete";
 import type { AccountPriceMap } from "@/lib/services/account-service";
 import { groupHoldingsByUnderlying, type HoldingGroupItem } from "@/lib/options";
 
@@ -195,6 +195,7 @@ export function AccountDetail({
 
   async function saveBalance(newBalance: number, note?: string, occurrenceDate?: string) {
     try {
+      await commitPendingDeletes(account.id);
       const res = await fetch(`/api/accounts/${account.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
@@ -285,8 +286,9 @@ export function AccountDetail({
     showUndoDeleteToast({
       message: t("accountDetail.holdingRemoved"),
       undoLabel: t("common.undo"),
+      accountId: account.id,
+      notSaved: t("common.notSavedDeleteFailed"),
       onUndo: restore,
-      commitOnLeave: true,
       onCommit: async () => {
         try {
           const res = await fetch(`/api/accounts/${account.id}/holdings`, {
@@ -300,9 +302,11 @@ export function AccountDetail({
           // Keep holdingId in optimisticHiddenIds until router.refresh() delivers
           // fresh props — removing it early can cause a flash from stale data.
           refreshAccount();
+          return true;
         } catch (error) {
           toast.error(errorText(error, t("accountDetail.holdingDeleteFailed")));
           restore();
+          return false;
         }
       },
     });

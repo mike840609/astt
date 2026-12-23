@@ -25,6 +25,7 @@ import { maskAmountInput, parseBoundedAmount, formatAmountInput } from "@/lib/am
 import { isBackdated } from "@/lib/transaction-dates";
 import { Plus } from "lucide-react";
 import { toast } from "sonner";
+import { commitPendingDeletes } from "@/lib/undo-delete";
 
 const HIDDEN = "***";
 type OneOffCashType = "DEPOSIT" | "WITHDRAWAL";
@@ -164,6 +165,7 @@ export function AccountStatCards({
     }
     setSubmittingCash(true);
     try {
+      await commitPendingDeletes(account.id);
       await submitOneOffCashTransaction({
         accountId: account.id,
         type: cashType,

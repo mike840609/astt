@@ -7,6 +7,7 @@ import { EyeIcon, EyeOffIcon, LogOutIcon, ShieldCheckIcon } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { signOutAfterDeletes } from "@/lib/undo-delete";
 import { Card, CardContent } from "@/components/ui/card";
 import { usePrivacyMode } from "@/components/layout/privacy-mode-context";
 import { ProfileAvatar, profileName, type AvatarProfile } from "@/components/layout/profile-avatar";
@@ -160,7 +161,7 @@ export function SessionActions({
       ) : (
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <p className="text-sm text-muted-foreground">{t("signOutDesc")}</p>
-          <form action={signOutAction} className="w-full sm:w-auto">
+          <form action={() => signOutAfterDeletes(signOutAction)} className="w-full sm:w-auto">
             <Button type="submit" variant="outline" className="h-11 md:h-8 w-full sm:min-w-[150px]">
               <LogOutIcon className="mr-2 size-4" aria-hidden="true" />
               {t("signOut")}

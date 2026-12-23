@@ -121,6 +121,7 @@
     "transactionActionsFor": "Transaction actions for {name}, {type}, {time}",
     "recurringActionsFor": "Recurring rule actions for {name}",
     "sessionExpired": "Your session has expired. Sign in again.",
+    "notSavedDeleteFailed": "Not saved, because the delete before it failed. Check the list, then save again.",
     "cash": "Cash"
   },
   "errors": {

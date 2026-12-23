@@ -122,7 +122,7 @@ test("a quantity change can be marked as a split", async ({ page, request }) => 
   expect(await account(request)).toEqual({ cash: 1000, holdings: [["E2ET", 12]] });
 
   // No cash moved, but as a buy the split would claim that the shares were free.
-  await page.getByRole("button", { name: /^Transaction actions for E2ET, Adjustment/ }).click();
+  await openRowMenu(page, /^Transaction actions for E2ET, Adjustment/);
   await page.getByRole("menuitem", { name: "Edit" }).click();
   const row = page.getByRole("dialog", { name: "Edit Transaction" });
   await expect(row.getByLabel("Type")).toBeDisabled();
@@ -137,10 +137,12 @@ test("the price of a purchase and a sale paid with cash can be corrected", async
   const bought = await request.post(`/api/accounts/${accountId}/holdings`, {
     data: { ...stock, quantity: 6, unitPrice: 100, payFromCash: true },
   });
+  expect(bought.status()).toBe(201);
   const { id } = (await bought.json()).data;
-  await request.post(`/api/accounts/${accountId}/holdings/sell`, {
+  const sold = await request.post(`/api/accounts/${accountId}/holdings/sell`, {
     data: { id, quantity: 2, unitPrice: 150 },
   });
+  expect(sold.status()).toBe(200);
   expect((await account(request)).cash).toBe(700);
 
   await page.goto(`/accounts/${accountId}`);
@@ -148,9 +150,7 @@ test("the price of a purchase and a sale paid with cash can be corrected", async
     ["Buy", "110", 640],
     ["Sell", "160", 660],
   ] as const) {
-    await page
-      .getByRole("button", { name: new RegExp(`^Transaction actions for E2ET, ${type}`, "i") })
-      .click();
+    await openRowMenu(page, new RegExp(`^Transaction actions for E2ET, ${type}`));
     await page.getByRole("menuitem", { name: "Edit" }).click();
     const dialog = page.getByRole("dialog", { name: "Edit Transaction" });
     await dialog.getByLabel("Unit price").fill(price);

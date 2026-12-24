@@ -18,7 +18,7 @@ test("with an account but no snapshot, projections work and history says when it
     await authenticateAnalysisFixture(page.context(), fixture);
     await page.goto("/projections");
     // 671,200 in assets minus 47,200 in debts, straight from the seeded accounts.
-    await expect(page.getByText("from $624K today")).toBeVisible();
+    await expect(page.getByText("from $624K today").filter({ visible: true })).toBeVisible();
     await expect(page.locator(".recharts-area-curve")).toBeVisible();
 
     await page.goto("/history");

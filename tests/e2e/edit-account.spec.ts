@@ -35,7 +35,10 @@ test("a card entered as an asset can be corrected to a liability", async ({ page
 
     // From the account page.
     await page.goto(`/accounts/${id}`);
-    await expect(page.getByText("Liability", { exact: true })).toBeVisible();
+    // While the page streams in, a hidden copy of its content can still be there.
+    await expect(
+      page.getByText("Liability", { exact: true }).filter({ visible: true }),
+    ).toBeVisible();
     await page.getByRole("button", { name: "Edit account", exact: true }).click();
     dialog = page.getByRole("dialog", { name: "Edit account" });
     await dialog.getByLabel("Name").fill(`${name} gold`);

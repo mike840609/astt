@@ -85,7 +85,9 @@ test("the hero, the period changes and both trend charts agree on the change", a
     // The same baseline: the account opened today is no gain in either card.
     const sinceSunday = usd(tracked - rows.at(-1)!.total);
     await expect(row("This week")).toHaveAttribute("title", sinceSunday);
-    await expect(page.getByTestId("net-worth-card")).toContainText(sinceSunday);
+    await expect(page.getByTestId("net-worth-card").filter({ visible: true })).toContainText(
+      sinceSunday,
+    );
 
     // An older baseline: the plain difference, in the row and in the chart.
     const now = day(0);
@@ -109,7 +111,9 @@ test("the hero, the period changes and both trend charts agree on the change", a
     await expect(trend.getByLabel(change(tracked + 50_000))).toBeVisible();
     await page.goto("/history");
     await page.getByRole("button", { name: "All", exact: true }).first().click();
-    await expect(page.getByLabel(change(rows.at(-1)!.total))).toBeVisible();
+    await expect(
+      page.getByLabel(change(rows.at(-1)!.total)).filter({ visible: true }),
+    ).toBeVisible();
   } finally {
     await pool.end();
     await cleanupAnalysisFixture(fixture);

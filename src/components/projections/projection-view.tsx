@@ -1,8 +1,9 @@
 "use client";
 
-import { startTransition, useEffect, useId, useMemo, useState } from "react";
-import { useTranslations } from "next-intl";
+import { startTransition, useEffect, useId, useMemo, useState, type CSSProperties } from "react";
+import { useLocale, useTranslations } from "next-intl";
 import { Check, ChevronDown, Flag, Sparkles } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -13,14 +14,17 @@ import { usePrivacyMode } from "@/components/layout/privacy-mode-context";
 import { CLIENT_STORAGE_KEYS, readClientStorage, writeClientStorage } from "@/lib/client-storage";
 import { useDensity } from "@/components/layout/density-context";
 import { useCountUp } from "@/hooks/use-count-up";
+import { useIsViewportReady } from "@/hooks/use-is-mobile";
 import type { ProjectionData } from "@/lib/services/projection-service";
 import type { ChartPoint } from "./projection-chart";
 import { LazyProjectionChart } from "./lazy-projection-chart";
 import { ProjectionOnboarding } from "./projection-onboarding";
+import { ProjectionSkeleton } from "./projection-skeleton";
 import {
   buildMilestones,
   computeProjection,
   MAX_YEARS,
+  parseRate,
   type MilestoneSpec,
 } from "./projection-math";
 
@@ -66,40 +70,65 @@ function SliderField({
         value={value}
         onChange={(e) => onChange(Number(e.target.value))}
         aria-label={label}
-        className="h-1.5 w-full cursor-pointer appearance-none rounded-full bg-muted accent-[var(--primary)] outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+        className="range-slider relative block h-5 w-full pointer-coarse:-my-2 pointer-coarse:h-11"
+        style={{ "--range-ratio": (value - min) / (max - min) } as CSSProperties}
       />
       {hint && <p className="text-xs leading-relaxed text-muted-foreground">{hint}</p>}
     </div>
   );
 }
 
-// Keep only explicit edits in this tab. An untouched estimate follows fresh data,
-// while an explicit zero (or an edit equal to the estimate) remains an override.
-function useProjectionAmount(storageKey: string, fallback: number) {
-  const [override, setOverride] = useState<number | null>();
-  useEffect(() => {
-    try {
-      const stored = sessionStorage.getItem(storageKey);
-      if (!stored) return;
-      const amount = parseBoundedAmount(stored, 6);
-      if (amount !== null) {
-        startTransition(() => setOverride((current) => (current === undefined ? amount : current)));
-      }
-    } catch {
-      // Storage can be unavailable in private browsing.
-    }
-  }, [storageKey]);
+// The calculator below only renders in the browser, so storage can be read while
+// the state is created and the first paint already shows the remembered values.
+function readStored(storageKey: string) {
+  try {
+    return localStorage.getItem(storageKey);
+  } catch {
+    // Storage can be unavailable in private browsing.
+    return null;
+  }
+}
 
+function writeStored(storageKey: string, value: number | null) {
+  try {
+    if (value === null) localStorage.removeItem(storageKey);
+    else localStorage.setItem(storageKey, String(value));
+  } catch {
+    // Edits still apply in memory.
+  }
+}
+
+// Keep only explicit edits. An untouched estimate follows fresh data, while an
+// explicit zero (or an edit equal to the estimate) remains an override. Amounts
+// are private: PurgeNavCache clears them when the session ends.
+function useProjectionAmount(storageKey: string, fallback: number) {
+  const [override, setOverride] = useState(() =>
+    parseBoundedAmount(readStored(storageKey) ?? "", 6),
+  );
   function update(value: number | null) {
     setOverride(value);
-    try {
-      if (value === null) sessionStorage.removeItem(storageKey);
-      else sessionStorage.setItem(storageKey, String(value));
-    } catch {
-      // Edits still apply in memory.
-    }
+    writeStored(storageKey, value);
   }
   return { value: override ?? fallback, onChange: update, overridden: override != null };
+}
+
+const RATES = {
+  return: { min: 0, max: 15, step: 0.5, initial: 7 },
+  inflation: { min: 0, max: 8, step: 0.1, initial: 2.5 },
+  withdrawal: { min: 1, max: 8, step: 0.1, initial: 4 },
+} as const;
+
+function useProjectionRate(field: keyof typeof RATES) {
+  const { initial, ...slider } = RATES[field];
+  const storageKey = CLIENT_STORAGE_KEYS.projectionRate(field);
+  const [value, setValue] = useState<number>(
+    () => parseRate(readStored(storageKey), slider) ?? initial,
+  );
+  function update(next: number | null) {
+    setValue(next ?? initial);
+    writeStored(storageKey, next);
+  }
+  return { value, slider, onChange: update, reset: () => update(null) };
 }
 
 function NumberInput({
@@ -172,7 +201,7 @@ function NumberInput({
           readOnly={privacyMode}
           onChange={privacyMode ? undefined : handleChange}
           onBlur={privacyMode ? undefined : handleBlur}
-          className="h-9 text-sm"
+          className="h-9 pointer-coarse:h-11 text-sm"
           style={
             prefix ? { paddingLeft: `calc(0.75rem + ${prefix.length}ch + 0.5rem)` } : undefined
           }
@@ -268,17 +297,23 @@ interface Props {
   userId: string;
   projectionData: ProjectionData;
   baseCurrency: string;
-  hasAccounts?: boolean;
 }
 
 export function ProjectionView(props: Props) {
+  const hydrated = useIsViewportReady();
+  if (!props.projectionData.hasData)
+    return <ProjectionOnboarding hasAccounts={props.projectionData.hasAccounts} />;
+  // The remembered assumptions are only known in the browser. Rendering the page
+  // with the defaults first would show one answer and then jump to another.
+  if (!hydrated) return <ProjectionSkeleton />;
   // Reset drafts as well as restored balances when the account or currency changes.
   return <ProjectionCalculator key={`${props.userId}:${props.baseCurrency}`} {...props} />;
 }
 
-function ProjectionCalculator({ userId, projectionData, baseCurrency, hasAccounts }: Props) {
-  const { latestNetWorth, trailing12mSavings, annualSnapshots, hasData } = projectionData;
+function ProjectionCalculator({ userId, projectionData, baseCurrency }: Props) {
+  const { latestNetWorth, trailing12mSavings, annualSnapshots } = projectionData;
   const t = useTranslations("projections");
+  const locale = useLocale();
   const { privacyMode } = usePrivacyMode();
   const { density } = useDensity();
   const isCompact = density === "compact";
@@ -296,9 +331,14 @@ function ProjectionCalculator({ userId, projectionData, baseCurrency, hasAccount
   );
   const annualExpenses = expenses.value;
   const annualSavings = savings.value;
-  const [expectedReturn, setExpectedReturn] = useState(7);
-  const [withdrawalRate, setWithdrawalRate] = useState(4);
-  const [inflation, setInflation] = useState(2.5);
+  const returnRate = useProjectionRate("return");
+  const withdrawal = useProjectionRate("withdrawal");
+  const inflationRate = useProjectionRate("inflation");
+  const expectedReturn = returnRate.value;
+  const withdrawalRate = withdrawal.value;
+  const inflation = inflationRate.value;
+  // Remounts the amount fields on reset, which also drops a half-typed value.
+  const [resetCount, setResetCount] = useState(0);
   const [lens, setLens] = useState<Lens>("nominal");
   const [guideOpen, setGuideOpen] = useState(false);
 
@@ -317,6 +357,13 @@ function ProjectionCalculator({ userId, projectionData, baseCurrency, hasAccount
     setGuideOpen(next);
     writeClientStorage(window.localStorage, GUIDE_STORAGE_KEY, next ? "1" : "0");
   };
+
+  function restoreDefaults() {
+    for (const rate of [returnRate, withdrawal, inflationRate]) rate.reset();
+    expenses.onChange(null);
+    savings.onChange(null);
+    setResetCount((count) => count + 1);
+  }
 
   const projection = useMemo(
     () =>
@@ -348,7 +395,6 @@ function ProjectionCalculator({ userId, projectionData, baseCurrency, hasAccount
   );
 
   const chartData = useMemo((): ChartPoint[] => {
-    if (!hasData) return [];
     const horizonYear = fireYear != null ? fireYear + 3 : lastHistoricalYear + DEFAULT_HORIZON;
     const historicalYears = new Set(annualSnapshots.map((s) => s.year));
 
@@ -378,7 +424,7 @@ function ProjectionCalculator({ userId, projectionData, baseCurrency, hasAccount
     }
 
     return result.sort((a, b) => a.year - b.year);
-  }, [annualSnapshots, points, hasData, fireYear, lastHistoricalYear, fireNumber, inflation]);
+  }, [annualSnapshots, points, fireYear, lastHistoricalYear, fireNumber, inflation]);
 
   // Headline projected value (lens-aware), at the FIRE year or the default horizon.
   const horizonYear = fireYear ?? lastHistoricalYear + DEFAULT_HORIZON;
@@ -391,10 +437,6 @@ function ProjectionCalculator({ userId, projectionData, baseCurrency, hasAccount
   const animatedProjected = useCountUp(projectedValue, 650);
 
   const mask = (s: string) => (privacyMode ? "***" : s);
-
-  if (!hasData) {
-    return <ProjectionOnboarding hasAccounts={hasAccounts} />;
-  }
 
   const hasExpenses = annualExpenses > 0;
   const reachable = fireYear != null;
@@ -464,13 +506,13 @@ function ProjectionCalculator({ userId, projectionData, baseCurrency, hasAccount
                 </div>
                 <div className="flex items-center justify-between text-xs text-muted-foreground">
                   <span className="tabular-nums">
-                    {mask(formatCurrency(latestNetWorth, baseCurrency, true))}
+                    {mask(formatCurrency(latestNetWorth, baseCurrency, { compact: true, locale }))}
                   </span>
                   <span className="font-medium text-foreground tabular-nums">
                     {formatNumber(progressPct, progressPct >= 10 ? 0 : 1)}%
                   </span>
                   <span className="tabular-nums">
-                    {mask(formatCurrency(fireNumber, baseCurrency, true))}
+                    {mask(formatCurrency(fireNumber, baseCurrency, { compact: true, locale }))}
                   </span>
                 </div>
               </div>
@@ -486,7 +528,11 @@ function ProjectionCalculator({ userId, projectionData, baseCurrency, hasAccount
               {mask(formatCurrency(animatedProjected, baseCurrency))}
             </p>
             <p className="mt-1 text-xs text-muted-foreground tabular-nums">
-              {mask(t("fromToday", { amount: formatCurrency(latestNetWorth, baseCurrency, true) }))}
+              {mask(
+                t("fromToday", {
+                  amount: formatCurrency(latestNetWorth, baseCurrency, { compact: true, locale }),
+                }),
+              )}
             </p>
           </div>
         </CardContent>
@@ -501,22 +547,36 @@ function ProjectionCalculator({ userId, projectionData, baseCurrency, hasAccount
         >
           <Card>
             <CardContent className="space-y-4">
-              <h2 className="text-sm font-semibold tracking-tight">{t("assumptions")}</h2>
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-sm font-semibold tracking-tight">{t("assumptions")}</h2>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  mobileTouch
+                  className="-my-2 -mr-2 text-muted-foreground"
+                  onClick={restoreDefaults}
+                >
+                  {t("restoreDefaults")}
+                </Button>
+              </div>
               <div className="space-y-5">
                 <NumberInput
+                  key={`expenses-${resetCount}`}
                   label={t("annualExpenses")}
                   value={expenses.overridden ? annualExpenses : null}
                   onChange={expenses.onChange}
                   prefix={getCurrencySymbol(baseCurrency)}
                 />
                 <NumberInput
+                  key={`savings-${resetCount}`}
                   label={t("annualSavings")}
                   hint={
                     savings.overridden
                       ? t("restoreSavingsHint")
                       : trailing12mSavings > 0
                         ? t("annualSavingsHint")
-                        : undefined
+                        : t("savingsInflationHint")
                   }
                   value={savings.overridden || annualSavings > 0 ? annualSavings : null}
                   onChange={savings.onChange}
@@ -525,30 +585,24 @@ function ProjectionCalculator({ userId, projectionData, baseCurrency, hasAccount
                 <SliderField
                   label={t("expectedReturn")}
                   value={expectedReturn}
-                  onChange={setExpectedReturn}
-                  min={0}
-                  max={15}
-                  step={0.5}
+                  onChange={returnRate.onChange}
+                  {...returnRate.slider}
                   suffix="%"
                 />
                 <SliderField
                   label={t("inflationRate")}
                   hint={t("inflationRateHint")}
                   value={inflation}
-                  onChange={setInflation}
-                  min={0}
-                  max={8}
-                  step={0.1}
+                  onChange={inflationRate.onChange}
+                  {...inflationRate.slider}
                   suffix="%"
                 />
                 <SliderField
                   label={t("withdrawalRate")}
                   hint={t("withdrawalRateHint")}
                   value={withdrawalRate}
-                  onChange={setWithdrawalRate}
-                  min={1}
-                  max={8}
-                  step={0.1}
+                  onChange={withdrawal.onChange}
+                  {...withdrawal.slider}
                   suffix="%"
                 />
               </div>
@@ -562,7 +616,13 @@ function ProjectionCalculator({ userId, projectionData, baseCurrency, hasAccount
             <div className="flex items-baseline justify-between gap-2">
               <h2 className="text-sm font-semibold tracking-tight">{t("chart")}</h2>
               <p className="hidden text-xs text-muted-foreground sm:block">
-                {t(annualSnapshots.length === 1 ? "chartSubtitleSingle" : "chartSubtitle")}
+                {t(
+                  annualSnapshots.length === 0
+                    ? "chartSubtitleNone"
+                    : annualSnapshots.length === 1
+                      ? "chartSubtitleSingle"
+                      : "chartSubtitle",
+                )}
               </p>
             </div>
             <LazyProjectionChart

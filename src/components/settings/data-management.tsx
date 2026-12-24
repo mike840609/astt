@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 
 import { Button, buttonVariants } from "@/components/ui/button";
+import { ApiError, assertOk, errorText } from "@/lib/api-error";
 import { cn } from "@/lib/utils";
 import { purgeNavCache } from "@/lib/nav-cache";
 import { Card, CardContent } from "@/components/ui/card";
@@ -166,6 +167,7 @@ function DemoDataManagement() {
 
 function FormalDataManagement() {
   const t = useTranslations("dataManagement");
+  const tCommon = useTranslations("common");
   const locale = useLocale();
   const [isImporting, setIsImporting] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
@@ -262,15 +264,16 @@ function FormalDataManagement() {
       });
 
       if (!response.ok) {
-        const body = await response.json().catch(() => null);
-        throw new Error(body.error?.message || "Import failed");
+        // The hosting platform answers an oversized upload itself, without JSON.
+        if (response.status === 413) throw new ApiError(t("importTooLarge"));
+        await assertOk(response, tCommon("sessionExpired"));
       }
 
       // Every cached page shows the replaced data; none may answer a later load.
       await purgeNavCache();
       setShowSuccessDialog(true);
     } catch (error: unknown) {
-      setImportError((error instanceof Error ? error.message : null) || t("importFailed"));
+      setImportError(errorText(error, t("importFailed")));
       setShowErrorDialog(true);
     } finally {
       setIsImporting(false);

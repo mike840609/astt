@@ -10,12 +10,17 @@ import { prisma } from "@/lib/prisma";
 import { Prisma } from "@/generated/prisma/client";
 import { refreshExchangeRates, resolveRate } from "@/lib/services/exchange-rate-service";
 import { refreshPricesForUser } from "@/lib/services/price-service";
-import { isBetterDuplicate, type DedupeCandidate } from "@/lib/services/history-service";
+import {
+  isBetterDuplicate,
+  unpaidChangesOfHolding,
+  type DedupeCandidate,
+} from "@/lib/services/history-service";
 import { dataImportSchema } from "@/lib/validators";
 import { serializeCalendarEntry } from "@/lib/types";
 import { ok, failure, validationError } from "@/lib/api-responses";
 import { withAuth } from "@/lib/api-handler";
 import { log } from "@/lib/logger";
+import { setChosenLocale } from "@/i18n/locale-cookie";
 import { rateLimitCheckWithPrune, rateLimitKeyForSubject } from "@/lib/rate-limit";
 
 const MISSING_ACCOUNT_GOAL_MESSAGE =
@@ -287,6 +292,7 @@ export const GET = withAuth(
               cashTransactions: true,
               recurringCashTransactions: true,
               recurringInvestments: true,
+              unpaidHoldingChanges: { select: { createdAt: true } },
             },
           },
           snapshots: true,
@@ -302,7 +308,8 @@ export const GET = withAuth(
       const exportData = {
         // 1.5 adds HoldingTransaction.materializedAt / .cashDebit (durable DCA
         // provenance and the exact cash each generated buy consumed).
-        version: "1.5",
+        // 1.6 adds Account.unpaidHoldingChanges.
+        version: "1.6",
         exportedAt: new Date().toISOString(),
         settings: data.appSettings,
         accounts: data.appAccounts,
@@ -546,6 +553,16 @@ export const POST = withAuth(
               }
             }
 
+            // Older backups do not have these; read them from the transactions.
+            const unpaidChanges =
+              acc.unpaidHoldingChanges?.map((change) => new Date(change.createdAt)) ??
+              (acc.holdings ?? []).flatMap(unpaidChangesOfHolding);
+            if (unpaidChanges.length > 0) {
+              await tx.unpaidHoldingChange.createMany({
+                data: unpaidChanges.map((createdAt) => ({ accountId: newAccount.id, createdAt })),
+              });
+            }
+
             // Cash Transactions
             if (Array.isArray(acc.cashTransactions) && acc.cashTransactions.length > 0) {
               await tx.cashTransaction.createMany({
@@ -703,11 +720,7 @@ export const POST = withAuth(
 
       const response = ok({ ok: true });
       if (importData.settings?.locale) {
-        response.cookies.set("NEXT_LOCALE", importData.settings.locale, {
-          path: "/",
-          maxAge: 60 * 60 * 24 * 365,
-          sameSite: "lax",
-        });
+        setChosenLocale(response, importData.settings.locale);
       }
 
       return response;

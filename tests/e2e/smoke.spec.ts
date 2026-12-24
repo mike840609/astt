@@ -124,10 +124,8 @@ test("2. create an account, add a holding manually, and see it in the list", asy
   await page.getByRole("button", { name: "Enter manually" }).click();
 
   const symbol = `TSTT${Date.now().toString().slice(-4)}`; // unique-ish symbol
-  // Fill name BEFORE symbol: the name input is inside {!symbol && ...} in the component
-  // and disappears as soon as the symbol field has a value.
-  await page.fill('input[placeholder="e.g. Apple Inc."]', "E2E Test Corp");
   await page.fill('input[placeholder="e.g. AAPL"]', symbol);
+  await page.fill('input[placeholder="e.g. Apple Inc."]', "E2E Test Corp");
   await page.fill('input[placeholder="e.g. 100"]', "5");
 
   // exact: true to avoid matching the Next.js dev toolbar button ("Open Next.js Dev Tools")
@@ -189,7 +187,8 @@ test("3. dashboard renders the net-worth card and trend chart section", async ({
   try {
     await page.goto("/");
 
-    const netWorthCard = page.getByTestId("net-worth-card");
+    // While the page streams in, a hidden copy of the card can still be there.
+    const netWorthCard = page.getByTestId("net-worth-card").filter({ visible: true });
     await expect(netWorthCard).toBeVisible({ timeout: 15_000 });
     await expect(netWorthCard.getByText(/net worth/i).first()).toBeVisible();
 

@@ -58,6 +58,7 @@ import { usePrivacyMode } from "@/components/layout/privacy-mode-context";
 import { hapticTick } from "@/lib/haptics";
 import { formatAmountInput } from "@/lib/amount-input";
 import { CLIENT_REFRESH_COOLDOWN_MS } from "@/lib/refresh-policy";
+import { formatPrice } from "@/lib/currencies";
 import { stockManualRefreshFeedback, type PriceRefreshPayload } from "@/lib/price-refresh-contract";
 import { cn, daysBetweenDates, localToday } from "@/lib/utils";
 import type { SerializedTrackedStock } from "@/lib/services/stock-watch-service";
@@ -73,6 +74,7 @@ type QuoteResponse = {
 };
 
 const HIDDEN = "***";
+const TRACKABLE_TYPES = ["STOCK", "ETF"];
 
 function parseMoney(value: string) {
   const normalized = value.replace(/,/g, "").trim();
@@ -95,11 +97,7 @@ function useFormatters() {
       money(value: number | null, currency: string) {
         if (privacyMode) return HIDDEN;
         if (value === null) return null;
-        return new Intl.NumberFormat(locale, {
-          style: "currency",
-          currency,
-          maximumFractionDigits: Math.abs(value) >= 100 ? 2 : 4,
-        }).format(value);
+        return formatPrice(value, currency);
       },
       percent(value: number | null) {
         if (privacyMode) return HIDDEN;
@@ -169,7 +167,7 @@ function StockForm({
   );
 
   async function selectStock(result: SearchResult) {
-    if (result.type !== "STOCK") {
+    if (!TRACKABLE_TYPES.includes(result.type)) {
       toast.error(t("stockOnly"));
       return;
     }
@@ -293,7 +291,7 @@ function StockForm({
           label={t("searchLabel")}
           placeholder={t("searchPlaceholder")}
           autoFocus={!isMobile}
-          allowedTypes={["STOCK"]}
+          allowedTypes={TRACKABLE_TYPES}
         />
       )}
 
@@ -484,7 +482,7 @@ function StockRow({
       <DropdownMenu>
         <DropdownMenuTrigger
           aria-label={common("actionsFor", { name: stock.symbol })}
-          className="inline-flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-primary"
+          className="touch-target inline-flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-primary"
         >
           <MoreHorizontal className="h-4 w-4" />
         </DropdownMenuTrigger>
@@ -905,6 +903,7 @@ export function StockTrackerView({ stocks }: { stocks: SerializedTrackedStock[] 
         {manageMode ? (
           <div className="grid grid-cols-2 gap-2 sm:flex">
             <Button
+              mobileTouch
               variant="outline"
               onClick={cancelManageMode}
               disabled={savingOrder}
@@ -913,7 +912,12 @@ export function StockTrackerView({ stocks }: { stocks: SerializedTrackedStock[] 
               <X className="h-4 w-4" />
               {common("cancel")}
             </Button>
-            <Button onClick={saveOrder} disabled={savingOrder} className="w-full sm:w-auto">
+            <Button
+              mobileTouch
+              onClick={saveOrder}
+              disabled={savingOrder}
+              className="w-full sm:w-auto"
+            >
               <Save className="h-4 w-4" />
               {savingOrder ? common("saving") : common("save")}
             </Button>
@@ -921,6 +925,7 @@ export function StockTrackerView({ stocks }: { stocks: SerializedTrackedStock[] 
         ) : (
           <div className="flex flex-wrap gap-2 sm:flex-nowrap">
             <Button
+              mobileTouch
               variant="outline"
               onClick={refreshPrices}
               disabled={refreshing || coolingDown || stocks.length === 0}
@@ -930,12 +935,18 @@ export function StockTrackerView({ stocks }: { stocks: SerializedTrackedStock[] 
               {refreshing ? t("refreshing") : t("refreshPrices")}
             </Button>
             {stocks.length > 1 && (
-              <Button variant="outline" onClick={enterManageMode} className="flex-1 sm:flex-none">
+              <Button
+                mobileTouch
+                variant="outline"
+                onClick={enterManageMode}
+                className="flex-1 sm:flex-none"
+              >
                 <ArrowUpDown className="h-4 w-4" />
                 {t("manageOrder")}
               </Button>
             )}
             <Button
+              mobileTouch
               onClick={() => {
                 setEditingStock(null);
                 setFormOpen(true);

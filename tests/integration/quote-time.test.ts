@@ -22,7 +22,14 @@ it("keeps Yahoo trade time separate from sync time and clears absent metadata on
   const price = { symbol, regularMarketPrice: 2150, currency: "TWD" };
   const quote = vi
     .fn()
-    .mockResolvedValueOnce([{ ...price, regularMarketTime: quotedAt, exchangeDataDelayedBy: 20 }])
+    .mockResolvedValueOnce([
+      {
+        ...price,
+        regularMarketTime: quotedAt,
+        regularMarketPreviousClose: 2105,
+        exchangeDataDelayedBy: 20,
+      },
+    ])
     .mockResolvedValueOnce([price]);
   vi.doMock("@/lib/prisma", () => ({ prisma }));
   vi.doMock("next/cache", () => ({ revalidateTag: vi.fn() }));
@@ -33,7 +40,12 @@ it("keeps Yahoo trade time separate from sync time and clears absent metadata on
   expect(await refresh()).toMatchObject({ updated: 1, changed: 1 });
   const initial = await cached();
   expect(initial).toMatchObject({ quotedAt, delayMinutes: 20 });
+  expect(Number(initial.previousClose)).toBe(2105);
   expect(initial.updatedAt).not.toEqual(quotedAt);
   expect(await refresh()).toMatchObject({ updated: 1, changed: 0 });
-  expect(await cached()).toMatchObject({ quotedAt: null, delayMinutes: null });
+  expect(await cached()).toMatchObject({
+    quotedAt: null,
+    delayMinutes: null,
+    previousClose: null,
+  });
 });

@@ -2,6 +2,7 @@ import "server-only";
 import { cache } from "react";
 import { cacheLife, cacheTag } from "next/cache";
 import { prisma } from "@/lib/prisma";
+import { CURRENCIES } from "@/lib/currencies";
 import { FX_REFRESH_TTL_MS } from "@/lib/refresh-policy";
 import { log, withTiming } from "@/lib/logger";
 
@@ -224,6 +225,25 @@ export function resolveRate(
   const inverse = rateMap.get(`${to}_${from}`);
   if (inverse !== undefined && inverse !== 0) return 1 / inverse;
   return crossRateViaUsd((key) => rateMap.get(key), from, to);
+}
+
+/**
+ * Rates from every supported currency into the given ones, keyed "FROM_TO", for
+ * forms that show how much real cash a trade moves. A pair without a rate is
+ * left out rather than guessed at 1.
+ */
+export function ratesInto(
+  rateMap: Map<string, number>,
+  targets: Iterable<string>,
+): Record<string, number> {
+  const rates: Record<string, number> = {};
+  for (const to of new Set(targets)) {
+    for (const { code: from } of CURRENCIES) {
+      const rate = resolveRate(rateMap, from, to);
+      if (rate !== undefined) rates[`${from}_${to}`] = rate;
+    }
+  }
+  return rates;
 }
 
 /**

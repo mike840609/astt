@@ -61,7 +61,7 @@ test("old calendar links open the watchlist and upcoming events expand in place"
   await page.goto("/calendar");
   await expect(page).toHaveURL(/\/(stocks|goals)$/);
   await expect(page.getByRole("heading", { name: "Upcoming events" })).toBeVisible();
-  await expect(page.getByText("Dividend payment expected")).toBeVisible();
+  await expect(page.getByText("Dividend payment expected").filter({ visible: true })).toBeVisible();
   await expect(page.getByRole("link", { name: "Calendar" })).toHaveCount(0);
   await expect(page.getByRole("tab", { name: "Calendar" })).toHaveCount(0);
   await page.getByRole("button", { name: "Show all 4 events" }).click();

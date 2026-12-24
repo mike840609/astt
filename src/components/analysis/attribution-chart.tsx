@@ -2,7 +2,7 @@
 
 import { memo, useEffect, useMemo, useState, startTransition } from "react";
 import { Bar, BarChart, CartesianGrid, Cell, ReferenceLine, XAxis, YAxis } from "recharts";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ChartEmptyState } from "./chart-empty-state";
 import { ChartContainer, ChartTooltip, type ChartConfig } from "@/components/ui/chart";
@@ -13,6 +13,8 @@ import { useDensity } from "@/components/layout/density-context";
 import { useChartAnimation } from "@/hooks/use-chart-animation";
 import { ChartTooltipContainer, ChartTooltipRow } from "@/components/ui/chart-tooltip";
 import type { AttributionItem } from "@/lib/services/analysis-service";
+import { attributionRows, type AttributionRow } from "./attribution-rows";
+import { stackEndBar } from "./stack-end-bar";
 
 interface Props {
   items: AttributionItem[];
@@ -20,7 +22,7 @@ interface Props {
 }
 
 interface TooltipEntry {
-  payload: AttributionItem;
+  payload: AttributionRow;
 }
 
 function AttributionTooltip({
@@ -47,9 +49,11 @@ function AttributionTooltip({
   const titleNode = (
     <>
       <div className="leading-tight">{item.accountName}</div>
-      <div className="font-normal text-muted-foreground text-[10px] leading-snug mt-0.5">
-        {getCategoryLabel(item.category)}
-      </div>
+      {item.category !== null && (
+        <div className="font-normal text-muted-foreground text-[10px] leading-snug mt-0.5">
+          {getCategoryLabel(item.category)}
+        </div>
+      )}
     </>
   );
 
@@ -91,8 +95,11 @@ const truncate = (s: string) =>
 
 const attributionConfig = {} satisfies ChartConfig;
 
+const cashBar = stackEndBar("cashContribution", "marketPerformance", [0, 4, 4, 0]);
+
 export const AttributionChart = memo(function AttributionChart({ items, baseCurrency }: Props) {
   const t = useTranslations("analysis");
+  const locale = useLocale();
   const tCat = useTranslations("categories");
   const { privacyMode } = usePrivacyMode();
   const { density } = useDensity();
@@ -109,11 +116,10 @@ export const AttributionChart = memo(function AttributionChart({ items, baseCurr
       totalCash: items.reduce((s, i) => s + i.cashContribution, 0),
       totalMarket: items.reduce((s, i) => s + i.marketPerformance, 0),
       totalDelta: items.reduce((s, i) => s + i.totalDelta, 0),
-      // Recharts vertical layout renders bottom-to-top, so reverse to put the
-      // largest bar at the top of the chart.
-      chartData: [...items].reverse(),
+      // Drawn top to bottom: the largest account first, the combined row last.
+      chartData: attributionRows(items, (count) => t("attributionOthers", { count })),
     }),
-    [items],
+    [items, t],
   );
 
   const chartHeight = isCompact ? 180 : 200;
@@ -142,7 +148,7 @@ export const AttributionChart = memo(function AttributionChart({ items, baseCurr
                 <span
                   aria-hidden
                   className="inline-block h-2 w-2 rounded-full"
-                  style={{ background: "var(--chart-2)" }}
+                  style={{ background: "var(--muted-foreground)" }}
                 />
                 {t("attrCash")}
               </span>
@@ -158,7 +164,9 @@ export const AttributionChart = memo(function AttributionChart({ items, baseCurr
             <div
               role="img"
               aria-label={`${t("attribution")}, ${t("attributionSubtitle")}`}
-              className="min-h-0 flex-1"
+              className="flex-1"
+              // 20px a row, so every account keeps its label on a phone.
+              style={{ minHeight: chartData.length * 20 + 40 }}
             >
               <ChartContainer
                 config={attributionConfig}
@@ -169,6 +177,7 @@ export const AttributionChart = memo(function AttributionChart({ items, baseCurr
                 <BarChart
                   layout="vertical"
                   data={chartData}
+                  stackOffset="sign"
                   margin={{ top: 4, right: 16, left: 0, bottom: 4 }}
                 >
                   <CartesianGrid
@@ -179,7 +188,7 @@ export const AttributionChart = memo(function AttributionChart({ items, baseCurr
                   <XAxis
                     type="number"
                     tick={{ fontSize: 11 }}
-                    tickFormatter={(v) => (privacyMode ? "" : formatChartTick(v))}
+                    tickFormatter={(v) => (privacyMode ? "" : formatChartTick(v, locale))}
                   />
                   <YAxis
                     type="category"
@@ -187,6 +196,7 @@ export const AttributionChart = memo(function AttributionChart({ items, baseCurr
                     tick={{ fontSize: 12 }}
                     tickFormatter={truncate}
                     width={150}
+                    interval={0}
                   />
                   <ReferenceLine x={0} stroke="var(--border)" strokeWidth={1.5} />
                   <ChartTooltip
@@ -204,14 +214,14 @@ export const AttributionChart = memo(function AttributionChart({ items, baseCurr
                     dataKey="cashContribution"
                     name={t("attrCash")}
                     stackId="split"
-                    radius={[0, 0, 0, 0]}
+                    shape={cashBar}
                     isAnimationActive={isAnimationActive}
                     onAnimationEnd={onAnimationEnd}
                   >
                     {chartData.map((item) => (
                       <Cell
                         key={`cash-${item.accountId}`}
-                        fill="var(--chart-2)"
+                        fill="var(--muted-foreground)"
                         opacity={Math.abs(item.cashContribution) > 0 ? 0.85 : 0.25}
                       />
                     ))}

@@ -144,7 +144,7 @@ export async function fetchEquityQuote(
     throw error;
   }
 
-  if (Array.isArray(quote) || quote.quoteType !== "EQUITY") {
+  if (Array.isArray(quote) || (quote.quoteType !== "EQUITY" && quote.quoteType !== "ETF")) {
     return null;
   }
 
@@ -168,16 +168,17 @@ export async function cacheEquityQuote(quote: EquityQuote): Promise<{
   currency: string;
   updatedAt: string;
 }> {
-  const { price, currency, quotedAt, delayMinutes } = quote;
+  const { price, currency, quotedAt, delayMinutes, previousClose } = quote;
   const cached = await prisma.priceCache.upsert({
     where: { symbol: quote.symbol.toUpperCase() },
-    update: { price, currency, quotedAt, delayMinutes, updatedAt: new Date() },
+    update: { price, currency, quotedAt, delayMinutes, previousClose, updatedAt: new Date() },
     create: {
       symbol: quote.symbol.toUpperCase(),
       price,
       currency,
       quotedAt,
       delayMinutes,
+      previousClose,
     },
     select: { price: true, currency: true, updatedAt: true },
   });

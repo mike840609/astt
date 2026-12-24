@@ -18,13 +18,13 @@ const canonicalSource = rawFixture as unknown as DemoFixtureSource;
 const shiftedByDay = new Map<string, ReturnType<typeof shiftDemoFixtureDates>>();
 
 export const DEMO_FALLBACK_PRICES = [
-  { symbol: "2330.TW", price: 2290, currency: "TWD" },
-  { symbol: "0050.TW", price: 100.15, currency: "TWD" },
-  { symbol: "NVDA", price: 202.81, currency: "USD" },
-  { symbol: "TSLA", price: 380.84, currency: "USD" },
-  { symbol: "AAPL", price: 333.74, currency: "USD" },
-  { symbol: "VOO", price: 683.17, currency: "USD" },
-  { symbol: "GOOGL", price: 346.77, currency: "USD" },
+  { symbol: "2330.TW", price: 2290, previousClose: 2265, currency: "TWD" },
+  { symbol: "0050.TW", price: 100.15, previousClose: 100.85, currency: "TWD" },
+  { symbol: "NVDA", price: 202.81, previousClose: 207.4, currency: "USD" },
+  { symbol: "TSLA", price: 380.84, previousClose: 374.12, currency: "USD" },
+  { symbol: "AAPL", price: 333.74, previousClose: 331.9, currency: "USD" },
+  { symbol: "VOO", price: 683.17, previousClose: 685.03, currency: "USD" },
+  { symbol: "GOOGL", price: 346.77, previousClose: 344.2, currency: "USD" },
 ] as const;
 
 export const DEMO_FALLBACK_RATES = [

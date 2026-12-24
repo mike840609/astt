@@ -20,7 +20,7 @@ test("appearance applies independently of pending currency and language settings
     "aria-pressed",
     "true",
   );
-  await page.locator("#language-select").click();
+  await page.locator("#language-select").filter({ visible: true }).click();
   await page.getByRole("option", { name: "繁體中文" }).click();
   await expect(save).toBeEnabled();
   await appearance.getByRole("button", { name: "Light", exact: true }).click();

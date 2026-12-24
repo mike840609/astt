@@ -4,6 +4,7 @@ import { useId, useState, useEffect, useRef, useCallback } from "react";
 import { useTranslations } from "next-intl";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { PayFromCashField, type useCashPayment } from "./pay-from-cash";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -17,24 +18,33 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { formatAmountInput } from "@/lib/amount-input";
 import { HoldingSearch } from "./holding-search";
 import type { SearchResult } from "./holding-search";
+import { useOptionLabels } from "./use-option-labels";
 import {
   buildOccSymbol,
   formatOptionLabel,
   formatOptionShort,
   formatStrike,
+  nearestStrike,
   parseOccSymbol,
   tryParseOccSymbol,
+  OptionError,
   type OptionSide,
 } from "@/lib/options";
 
-function fmtExp(iso: string) {
+function fmtExp(iso: string, locale: string) {
   const [y, m, d] = iso.split("-").map(Number);
-  return new Date(y, m - 1, d).toLocaleDateString("en-US", {
+  return new Date(y, m - 1, d).toLocaleDateString(locale, {
     month: "short",
     day: "numeric",
     year: "numeric",
   });
 }
+
+const PASTE_ERRORS: Record<string, "miniNotSupported" | "expiryTooFar" | "expiryTooOld"> = {
+  MINI_NOT_SUPPORTED: "miniNotSupported",
+  EXPIRY_TOO_FAR: "expiryTooFar",
+  EXPIRY_TOO_OLD: "expiryTooOld",
+};
 
 type ChainContract = {
   contractSymbol: string;
@@ -46,6 +56,7 @@ type ChainContract = {
 
 type ChainResponse = {
   underlying: string;
+  underlyingPrice: number | null;
   expirations: string[];
   chains: Record<string, { calls: ChainContract[]; puts: ChainContract[] }>;
 };
@@ -65,10 +76,19 @@ interface OptionBuilderProps {
   /** When provided, called instead of onSubmit — lets the parent handle submission (e.g. account selection). */
   onConfigure?: (payload: SubmitPayload) => void;
   onCancel: () => void;
+  /** Lets the purchase be paid from the account's cash; the parent confirms and posts it. */
+  payment?: ReturnType<typeof useCashPayment>;
 }
 
-export function OptionBuilder({ loading, onSubmit, onConfigure, onCancel }: OptionBuilderProps) {
+export function OptionBuilder({
+  loading,
+  onSubmit,
+  onConfigure,
+  onCancel,
+  payment,
+}: OptionBuilderProps) {
   const t = useTranslations("optionBuilder");
+  const optionLabels = useOptionLabels();
   const quickAddT = useTranslations("quickAddHolding");
   // Links each <Label> to its control so the visible text is the accessible name.
   const fieldId = useId();
@@ -145,6 +165,8 @@ export function OptionBuilder({ loading, onSubmit, onConfigure, onCancel }: Opti
   const [pasteValue, setPasteValue] = useState("");
   const [pasteError, setPasteError] = useState<string | null>(null);
 
+  const pickedStrikeRef = useRef<number | null>(null);
+
   const fetchChain = useCallback(
     async (symbol: string) => {
       setChainLoading(true);
@@ -160,9 +182,9 @@ export function OptionBuilder({ loading, onSubmit, onConfigure, onCancel }: Opti
         const firstLoaded = data.expirations.find((exp) => data.chains[exp]);
         const firstExp = firstLoaded ?? data.expirations[0] ?? "";
         setExpiration(firstExp);
-        const firstChainBlock = firstExp ? data.chains[firstExp] : undefined;
-        const firstStrike = firstChainBlock?.calls[0]?.strike;
-        setStrike(firstStrike !== undefined ? String(firstStrike) : "");
+        // The effect below picks the default strike of the new chain.
+        setStrike("");
+        pickedStrikeRef.current = null;
       } catch {
         setChainError(t("loadChainFailed", { symbol }));
       } finally {
@@ -206,7 +228,8 @@ export function OptionBuilder({ loading, onSubmit, onConfigure, onCancel }: Opti
     strikeRef.current = strike;
   });
 
-  // When expiration or side changes, reset strike if the current one is no longer valid.
+  // When expiration or side changes, a strike that is no longer listed moves to the
+  // closest one: to the strike the user chose, or else to the underlying's price.
   useEffect(() => {
     if (!chain || !expiration) return;
     const block = chain.chains[expiration];
@@ -215,8 +238,15 @@ export function OptionBuilder({ loading, onSubmit, onConfigure, onCancel }: Opti
     if (arr.length === 0) return;
     const stillValid = arr.some((c) => String(c.strike) === strikeRef.current);
     if (!stillValid) {
-      const middle = arr[Math.floor(arr.length / 2)];
-      setStrike(String(middle.strike));
+      const target = pickedStrikeRef.current ?? chain.underlyingPrice;
+      setStrike(
+        String(
+          nearestStrike(
+            arr.map((c) => c.strike),
+            target,
+          ),
+        ),
+      );
     }
   }, [chain, expiration, side]);
 
@@ -253,6 +283,7 @@ export function OptionBuilder({ loading, onSubmit, onConfigure, onCancel }: Opti
       setStrike(String(parsed.strike));
       setChain({
         underlying: parsed.underlying,
+        underlyingPrice: null,
         expirations: [expIso],
         chains: {
           [expIso]: {
@@ -286,7 +317,8 @@ export function OptionBuilder({ loading, onSubmit, onConfigure, onCancel }: Opti
       setPasteMode(false);
       setPasteValue("");
     } catch (err) {
-      setPasteError(err instanceof Error ? err.message : t("invalidOccSymbol"));
+      const code = err instanceof OptionError ? err.code : "";
+      setPasteError(t(PASTE_ERRORS[code] ?? "invalidOccSymbol"));
     }
   }
 
@@ -375,6 +407,14 @@ export function OptionBuilder({ loading, onSubmit, onConfigure, onCancel }: Opti
     !unitPriceError &&
     (parsedUnitPrice === undefined || parsedUnitPrice > 0);
 
+  const trade = {
+    quantity: qtyNum,
+    unitPrice: parsedUnitPrice ?? NaN,
+    multiplier: 100,
+    currency: "USD",
+  };
+  const cashState = payment?.check(trade);
+
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
       {/* ── Underlying ── */}
@@ -436,12 +476,14 @@ export function OptionBuilder({ loading, onSubmit, onConfigure, onCancel }: Opti
           <Label htmlFor={`${fieldId}-expiration`}>{t("expiration")}</Label>
           <Select value={expiration} onValueChange={(v) => v && setExpiration(v)}>
             <SelectTrigger id={`${fieldId}-expiration`} className="w-full">
-              <SelectValue>{expiration ? fmtExp(expiration) : t("selectExpiration")}</SelectValue>
+              <SelectValue>
+                {expiration ? fmtExp(expiration, optionLabels.locale) : t("selectExpiration")}
+              </SelectValue>
             </SelectTrigger>
             <SelectContent>
               {chain.expirations.map((exp) => (
                 <SelectItem key={exp} value={exp}>
-                  {fmtExp(exp)}
+                  {fmtExp(exp, optionLabels.locale)}
                 </SelectItem>
               ))}
             </SelectContent>
@@ -472,7 +514,9 @@ export function OptionBuilder({ loading, onSubmit, onConfigure, onCancel }: Opti
             <Select
               value={strike}
               onValueChange={(v) => {
-                if (v) setStrike(v);
+                if (!v) return;
+                pickedStrikeRef.current = Number(v);
+                setStrike(v);
               }}
             >
               <SelectTrigger id={`${fieldId}-strike`} className="w-full">
@@ -536,6 +580,8 @@ export function OptionBuilder({ loading, onSubmit, onConfigure, onCancel }: Opti
         {unitPriceError && <p className="text-xs text-destructive">{unitPriceError}</p>}
       </div>
 
+      {payment && <PayFromCashField payment={payment} trade={trade} />}
+
       {/* ── Summary / cost preview ── */}
       {previewParsed && (
         <div className="rounded-md bg-muted/50 px-3 py-2 space-y-0.5">
@@ -545,7 +591,9 @@ export function OptionBuilder({ loading, onSubmit, onConfigure, onCancel }: Opti
               {t("optionBadge")}
             </Badge>
           </div>
-          <p className="text-xs text-muted-foreground">{formatOptionLabel(previewParsed)}</p>
+          <p className="text-xs text-muted-foreground">
+            {formatOptionLabel(previewParsed, optionLabels)}
+          </p>
           <p className="text-[11px] font-mono text-muted-foreground">{previewOcc}</p>
           {previewCost !== null && (
             <p className="text-xs text-muted-foreground">
@@ -606,8 +654,14 @@ export function OptionBuilder({ loading, onSubmit, onConfigure, onCancel }: Opti
         <Button type="button" variant="outline" onClick={onCancel}>
           {t("cancel")}
         </Button>
-        <Button type="submit" disabled={!canSubmit}>
-          {onConfigure ? t("next") : loading ? t("adding") : t("addOption")}
+        <Button type="submit" disabled={!canSubmit || cashState?.blocked}>
+          {onConfigure
+            ? t("next")
+            : loading
+              ? t("adding")
+              : cashState?.confirming
+                ? quickAddT("payFromCashConfirm")
+                : t("addOption")}
         </Button>
       </div>
     </form>

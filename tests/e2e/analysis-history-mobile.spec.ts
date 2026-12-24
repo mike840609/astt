@@ -17,7 +17,9 @@ test("analysis #history deep link still renders HistoryView on mobile", async ({
   try {
     await authenticateAnalysisFixture(page.context(), fixture);
     await page.goto("/analysis#history");
-    await expect(page.getByText("All Snapshots")).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByText("All Snapshots").filter({ visible: true })).toBeVisible({
+      timeout: 20_000,
+    });
     const grid = page.getByRole("grid");
     const entry = grid.locator('[role="gridcell"][tabindex="0"]');
     await expect(entry).toHaveCount(1);

@@ -1,8 +1,8 @@
 "use client";
 import { usePrivacyMode } from "@/components/layout/privacy-mode-context";
 
-import { useCallback, useEffect, useState } from "react";
-import { useTranslations } from "next-intl";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useLocale, useTranslations } from "next-intl";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -28,6 +28,7 @@ import { Drawer, DrawerContent, DrawerHeader, DrawerTitle } from "@/components/u
 import { useIsMobile } from "@/hooks/use-is-mobile";
 import { Plus } from "lucide-react";
 import { toast } from "sonner";
+import { commitPendingDeletes } from "@/lib/undo-delete";
 import { assertOk, errorText } from "@/lib/api-error";
 import { formatCurrency } from "@/lib/currencies";
 import { maskAmountInput, parseAmountInput, formatAmountInput } from "@/lib/amount-input";
@@ -36,6 +37,7 @@ import { localToday } from "@/lib/utils";
 import type { SerializedRecurringCashTransaction } from "@/lib/types";
 import { formatRunDate } from "./recurring-utils";
 import { RecurringRowMenu } from "./recurring-row-menu";
+import { currentBackfillPlan, RecurringBackfill } from "./recurring-backfill";
 
 type Rule = SerializedRecurringCashTransaction;
 
@@ -43,18 +45,21 @@ export function RecurringCashTransactions({
   accountId,
   currency,
   accountType = "ASSET",
+  isDemo = false,
   refreshTrigger,
   onChange,
 }: {
   accountId: string;
   currency: string;
   accountType?: "ASSET" | "LIABILITY";
+  isDemo?: boolean;
   refreshTrigger?: number;
   onChange?: () => void;
 }) {
   const { privacyMode } = usePrivacyMode();
   const t = useTranslations("recurringCash");
   const tCommon = useTranslations("common");
+  const locale = useLocale();
   const isMobile = useIsMobile();
 
   // For a liability the balance is debt owed, so DEPOSIT (balance up) reads as a
@@ -66,6 +71,7 @@ export function RecurringCashTransactions({
 
   const [rules, setRules] = useState<Rule[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<Rule | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -77,26 +83,36 @@ export function RecurringCashTransactions({
   const [startDate, setStartDate] = useState(localToday());
   const [endDate, setEndDate] = useState("");
   const [note, setNote] = useState("");
+  const [backfill, setBackfill] = useState(true);
+  // Only creating a rule posts past periods, and the Demo never posts.
+  const asksBackfill = dialogOpen && !editing && !isDemo;
+  const plan = useMemo(
+    () => (asksBackfill ? currentBackfillPlan({ startDate, endDate, frequency }) : null),
+    [asksBackfill, startDate, endDate, frequency],
+  );
 
   const load = useCallback(async () => {
     try {
       const res = await fetch(`/api/accounts/${accountId}/recurring-cash-transactions`);
-      if (!res.ok) {
-        setRules([]);
-        return;
-      }
-      const json = (await res.json().catch(() => null)) as { data?: { rules: Rule[] } } | null;
-      setRules(json?.data?.rules ?? []);
+      if (!res.ok) throw new Error(`recurring rules ${res.status}`);
+      const json = (await res.json()) as { data: { rules: Rule[] } };
+      setRules(json.data.rules);
+      setLoadError(false);
+    } catch {
+      // Keep what was loaded: an empty list would read as "no rules" and invite a duplicate.
+      setLoadError(true);
     } finally {
       setLoading(false);
     }
   }, [accountId]);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     void load();
   }, [load]);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     if (refreshTrigger) void load();
   }, [refreshTrigger, load]);
 
@@ -107,6 +123,7 @@ export function RecurringCashTransactions({
     setStartDate(localToday());
     setEndDate("");
     setNote("");
+    setBackfill(true);
   }
 
   function openAdd() {
@@ -152,8 +169,10 @@ export function RecurringCashTransactions({
       startDate,
       endDate: endDate || null,
       note: note || null,
+      ...(plan ? { backfill } : {}),
     };
     try {
+      await commitPendingDeletes(accountId);
       const res = editing
         ? await fetch(`/api/accounts/${accountId}/recurring-cash-transactions/${editing.id}`, {
             method: "PATCH",
@@ -179,6 +198,7 @@ export function RecurringCashTransactions({
 
   async function toggleActive(rule: Rule) {
     try {
+      await commitPendingDeletes(accountId);
       const res = await fetch(`/api/accounts/${accountId}/recurring-cash-transactions/${rule.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
@@ -186,6 +206,7 @@ export function RecurringCashTransactions({
       });
       await assertOk(res, tCommon("sessionExpired"));
       await load();
+      onChange?.();
     } catch (error) {
       toast.error(errorText(error, t("updateFailed")));
     }
@@ -278,6 +299,15 @@ export function RecurringCashTransactions({
           />
         </div>
       </div>
+      {plan && (
+        <RecurringBackfill
+          plan={plan}
+          amount={amount}
+          currency={currency}
+          value={backfill}
+          onChange={setBackfill}
+        />
+      )}
       <div className="space-y-2">
         <Label htmlFor="rc-note">{t("labelNote")}</Label>
         <Input
@@ -341,10 +371,26 @@ export function RecurringCashTransactions({
         </Button>
       </div>
 
+      {loadError && (
+        <div
+          role="alert"
+          className="mb-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-sm text-muted-foreground"
+        >
+          <p>{t("loadFailed")}</p>
+          <Button
+            size="sm"
+            variant="secondary"
+            className="min-h-11 md:min-h-7"
+            onClick={() => void load()}
+          >
+            {tCommon("retry")}
+          </Button>
+        </div>
+      )}
       {loading ? (
         <div className="h-10 rounded-xl bg-muted/40 animate-pulse" />
       ) : rules.length === 0 ? (
-        <p className="text-sm text-muted-foreground">{t("empty")}</p>
+        !loadError && <p className="text-sm text-muted-foreground">{t("empty")}</p>
       ) : (
         <ul className="rounded-xl border border-border/50 overflow-hidden divide-y divide-border/50">
           {rules.map((rule) => {
@@ -377,7 +423,9 @@ export function RecurringCashTransactions({
                     ) : null}
                   </div>
                   <p className="text-xs text-muted-foreground mt-0.5 truncate">
-                    {!inactive ? t("nextRun", { date: formatRunDate(rule.nextRunDate) }) : null}
+                    {!inactive
+                      ? t("nextRun", { date: formatRunDate(rule.nextRunDate, locale) })
+                      : null}
                     {!privacyMode && rule.note ? `${!inactive ? " · " : ""}${rule.note}` : ""}
                   </p>
                 </div>

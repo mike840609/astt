@@ -49,9 +49,11 @@ export function GoalCard({ data, baseCurrency, accounts, defaultCurrency }: Goal
     progressPercent,
     projectedDateLinear,
     projectedDateCAGR,
+    projectionBlocker,
     isCompleted,
   } = data;
   const t = useTranslations("goals");
+  const tCategories = useTranslations("categories");
   const locale = useLocale();
   const router = useRouter();
   const { privacyMode } = usePrivacyMode();
@@ -64,10 +66,9 @@ export function GoalCard({ data, baseCurrency, accounts, defaultCurrency }: Goal
   const scopeLabel = t(`scope.${goal.scope}`);
   const scopeDetail =
     goal.scope === "CATEGORY"
-      ? (goal.scopeRefId
-          ?.replace(/_/g, " ")
-          .toLowerCase()
-          .replace(/^\w/, (c) => c.toUpperCase()) ?? "")
+      ? goal.scopeRefId
+        ? tCategories(goal.scopeRefId as Parameters<typeof tCategories>[0])
+        : ""
       : goal.scope === "ACCOUNT"
         ? (accounts.find((a) => a.id === goal.scopeRefId)?.name ?? "")
         : "";
@@ -123,7 +124,7 @@ export function GoalCard({ data, baseCurrency, accounts, defaultCurrency }: Goal
               <Button
                 variant="ghost"
                 size="sm"
-                className="h-9 w-9 p-0 text-muted-foreground hover:text-foreground"
+                className="h-9 w-9 pointer-coarse:h-11 pointer-coarse:w-11 p-0 text-muted-foreground hover:text-foreground"
                 aria-label={t("aria.editGoal", { name: goal.name })}
                 onClick={() => setEditOpen(true)}
               >
@@ -132,7 +133,7 @@ export function GoalCard({ data, baseCurrency, accounts, defaultCurrency }: Goal
               <Button
                 variant="ghost"
                 size="sm"
-                className="h-9 w-9 p-0 text-muted-foreground hover:text-destructive"
+                className="h-9 w-9 pointer-coarse:h-11 pointer-coarse:w-11 p-0 text-muted-foreground hover:text-destructive"
                 aria-label={t("aria.deleteGoal", { name: goal.name })}
                 onClick={() => setConfirmOpen(true)}
                 disabled={deleting}
@@ -209,6 +210,15 @@ export function GoalCard({ data, baseCurrency, accounts, defaultCurrency }: Goal
             )}
             {!isCompleted && cagrLabel && cagrLabel !== linearLabel && (
               <span>{t("projectedCAGR", { date: cagrLabel })}</span>
+            )}
+            {projectionBlocker && (
+              <span>
+                {t(
+                  projectionBlocker === "SHORT_HISTORY"
+                    ? "projectionNeedsHistory"
+                    : "projectionNoPace",
+                )}
+              </span>
             )}
           </div>
         </CardContent>

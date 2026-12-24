@@ -83,7 +83,7 @@ export function DashboardActions({
           }}
           disabled={!online || refreshing || coolingDown}
           title={coolingDown ? t("cooldownWait", { seconds: secondsLeft }) : undefined}
-          className="gap-2 rounded-full px-5 border-primary/20 bg-primary/5 hover:bg-primary/15 text-primary hover:text-primary transition-all shadow-sm hover:shadow"
+          className="gap-2 rounded-full px-5 border-primary/70 bg-primary/5 hover:bg-primary/15 text-primary hover:text-primary transition-all shadow-sm hover:shadow"
         >
           <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`} />
           {refreshing ? t("refreshing") : t("refreshPrices")}

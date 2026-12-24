@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Drawer, DrawerContent, DrawerHeader, DrawerTitle } from "@/components/ui/drawer";
@@ -15,9 +15,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { CURRENCIES } from "@/lib/currencies";
+import { CURRENCIES, currencyName } from "@/lib/currencies";
 import { maskAmountInput, parseAmountInput, formatAmountInput } from "@/lib/amount-input";
-import { ACCOUNT_CATEGORIES } from "@/lib/enums";
+import { GOAL_CATEGORIES } from "@/lib/goal-scope";
 import { useIsMobile } from "@/hooks/use-is-mobile";
 import type { SerializedAccount, SerializedGoal } from "@/lib/types";
 import { toast } from "sonner";
@@ -67,6 +67,7 @@ export function GoalFormDialog({
   const t = useTranslations("goals");
   const tCommon = useTranslations("common");
   const tCategories = useTranslations("categories");
+  const locale = useLocale();
   const isMobile = useIsMobile();
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState(() => initialState(editGoal, defaultCurrency));
@@ -227,7 +228,7 @@ export function GoalFormDialog({
             <SelectContent>
               {CURRENCIES.map((c) => (
                 <SelectItem key={c.code} value={c.code}>
-                  {c.code} — {c.name}
+                  {c.code} — {currencyName(c.code, locale)}
                 </SelectItem>
               ))}
             </SelectContent>
@@ -293,7 +294,7 @@ export function GoalFormDialog({
               </SelectValue>
             </SelectTrigger>
             <SelectContent>
-              {ACCOUNT_CATEGORIES.map((cat) => (
+              {GOAL_CATEGORIES.map((cat) => (
                 <SelectItem key={cat} value={cat}>
                   {tCategories(cat)}
                 </SelectItem>
@@ -326,11 +327,13 @@ export function GoalFormDialog({
               </SelectValue>
             </SelectTrigger>
             <SelectContent>
-              {accounts.map((a) => (
-                <SelectItem key={a.id} value={a.id}>
-                  {a.name}
-                </SelectItem>
-              ))}
+              {accounts
+                .filter((a) => a.type === "ASSET")
+                .map((a) => (
+                  <SelectItem key={a.id} value={a.id}>
+                    {a.name}
+                  </SelectItem>
+                ))}
             </SelectContent>
           </Select>
           {errors.scopeRef && (

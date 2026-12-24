@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
+import { CURRENCIES } from "@/lib/currencies";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   Select,
@@ -18,6 +19,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { toast } from "sonner";
+import { commitPendingDeletes } from "@/lib/undo-delete";
 import { useTranslations } from "next-intl";
 import { useIsMobile } from "@/hooks/use-is-mobile";
 import { useDiscardGuard } from "@/hooks/use-discard-guard";
@@ -25,6 +27,9 @@ import { DiscardConfirmDialog } from "@/components/discard-confirm-dialog";
 import type { SerializedAccountWithHoldings } from "@/lib/types";
 import { HoldingSearch } from "./holding-search";
 import type { SearchResult } from "./holding-search";
+import { PayFromCashField, useCashPayment } from "./pay-from-cash";
+import { useOptionLabels } from "./use-option-labels";
+import { getOptionDisplay } from "@/lib/options";
 import {
   maskAmountInput,
   parseAmountInput,
@@ -58,21 +63,26 @@ export function QuickAddHolding({
   open,
   onClose,
   accounts,
+  rates,
   defaultCurrency = "USD",
 }: {
   open: boolean;
   onClose: () => void;
   accounts: SerializedAccountWithHoldings[];
+  /** Known exchange rates into the accounts' currencies, keyed "FROM_TO". */
+  rates: Record<string, number>;
   defaultCurrency?: string;
 }) {
   const router = useRouter();
   const t = useTranslations();
+  const optionLabels = useOptionLabels();
   const isMobile = useIsMobile();
   // Stable field ids so every <Label> binds to its control (htmlFor/id).
   const fieldId = useId();
   const symbolId = `${fieldId}-symbol`;
   const assetTypeId = `${fieldId}-asset-type`;
   const nameId = `${fieldId}-name`;
+  const currencyId = `${fieldId}-currency`;
   const quantityId = `${fieldId}-quantity`;
   const unitPriceId = `${fieldId}-unit-price`;
   const accountId = `${fieldId}-account`;
@@ -86,10 +96,16 @@ export function QuickAddHolding({
   const [assetType, setAssetType] = useState("STOCK");
   const [currency, setCurrency] = useState(defaultCurrency);
   const [unitPrice, setUnitPrice] = useState("");
+  // Picked from the search, as opposed to a code being typed in by hand.
+  const [fromSearch, setFromSearch] = useState(false);
   const [manualMode, setManualMode] = useState(false);
   const [selectedAccountId, setSelectedAccountId] = useState("");
   const [quantityError, setQuantityError] = useState("");
   const [unitPriceError, setUnitPriceError] = useState("");
+  const payment = useCashPayment(
+    accounts.find((a) => a.id === selectedAccountId),
+    rates,
+  );
 
   function handleQuantityChange(e: React.ChangeEvent<HTMLInputElement>) {
     const next = maskAmountInput(e.target.value);
@@ -139,6 +155,7 @@ export function QuickAddHolding({
     setName(result.name);
     setAssetType(result.type);
     setCurrency(result.currency);
+    setFromSearch(true);
     setManualMode(false);
   }
 
@@ -147,11 +164,13 @@ export function QuickAddHolding({
     setName("");
     setAssetType("STOCK");
     setCurrency(defaultCurrency);
+    setFromSearch(false);
     setUnitPrice("");
     setQuantity("");
     setQuantityError("");
     setUnitPriceError("");
     setManualMode(false);
+    payment.reset();
   }
 
   function resetForm() {
@@ -197,6 +216,7 @@ export function QuickAddHolding({
       setUnitPriceError(t("quickAddHolding.invalidUnitPrice"));
       return;
     }
+    if (!payment.confirm(trade)) return;
 
     setLoading(true);
     try {
@@ -224,6 +244,7 @@ export function QuickAddHolding({
         accountId = newAccount.id;
       }
 
+      await commitPendingDeletes(accountId);
       const res = await fetch(`/api/accounts/${accountId}/holdings`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -234,6 +255,7 @@ export function QuickAddHolding({
           assetType,
           currency,
           ...(unitPriceResult.value !== undefined ? { unitPrice: unitPriceResult.value } : {}),
+          payFromCash: payment.enabled,
         }),
       });
 
@@ -260,14 +282,21 @@ export function QuickAddHolding({
     }
   }
 
-  const tickerSelected = !!symbol;
   const parsedUnitPrice = parseQuickAddUnitPrice(unitPrice);
   const canProceed =
-    (tickerSelected || (manualMode && symbol && name)) &&
+    (fromSearch || (manualMode && symbol && name.trim())) &&
     !!quantity &&
     parseAmountInput(quantity) > 0 &&
     !unitPriceError &&
     parsedUnitPrice.error !== "invalid";
+
+  const trade = {
+    quantity: parseAmountInput(quantity),
+    unitPrice: parsedUnitPrice.value ?? NaN,
+    multiplier: assetType === "OPTION" ? 100 : 1,
+    currency,
+  };
+  const cashState = payment.check(trade);
 
   const matchingAccounts = getMatchingAccounts();
   const targetCategory = ASSET_TYPE_TO_CATEGORY[assetType] || "BROKERAGE";
@@ -288,10 +317,35 @@ export function QuickAddHolding({
           })
         : t("quickAddHolding.titleSearch");
 
+  const unitPriceField = (
+    <div className="space-y-2">
+      <Label htmlFor={unitPriceId} className="text-base font-medium">
+        {t("quickAddHolding.labelUnitPrice")}
+      </Label>
+      <Input
+        id={unitPriceId}
+        type="text"
+        inputMode="decimal"
+        value={unitPrice}
+        onChange={handleUnitPriceChange}
+        onBlur={handleUnitPriceBlur}
+        placeholder={t("quickAddHolding.placeholderUnitPrice")}
+        className="text-lg h-12"
+        aria-invalid={!!unitPriceError}
+      />
+      {unitPriceError && (
+        <p className="text-xs text-destructive" role="alert">
+          {unitPriceError}
+        </p>
+      )}
+    </div>
+  );
+
   const body = (
     <>
       {/* ── Form step ── */}
-      {step === "form" && (
+      {/* Stays mounted behind the account step, so going back finds the option as entered. */}
+      <div hidden={step !== "form"}>
         <div className="space-y-4">
           {/* Mode tabs */}
           <Tabs
@@ -304,8 +358,8 @@ export function QuickAddHolding({
             }}
           >
             <TabsList>
-              <TabsTrigger value="stock">Stock / ETF / Crypto</TabsTrigger>
-              <TabsTrigger value="option">Option</TabsTrigger>
+              <TabsTrigger value="stock">{t("quickAddHolding.tabStock")}</TabsTrigger>
+              <TabsTrigger value="option">{t("quickAddHolding.tabOption")}</TabsTrigger>
             </TabsList>
           </Tabs>
 
@@ -329,7 +383,7 @@ export function QuickAddHolding({
           ) : (
             <>
               {/* ── Ticker section ── */}
-              {tickerSelected ? (
+              {fromSearch ? (
                 <div className="flex items-center justify-between rounded-lg border bg-muted/50 p-3">
                   <div>
                     <div className="flex items-center gap-2">
@@ -357,7 +411,7 @@ export function QuickAddHolding({
                       <Input
                         id={symbolId}
                         value={symbol}
-                        onChange={(e) => setSymbol(e.target.value.toUpperCase())}
+                        onChange={(e) => setSymbol(e.target.value.toUpperCase().replace(/\s/g, ""))}
                         placeholder={t("quickAddHolding.placeholderSymbol")}
                         autoFocus={!isMobile}
                         required
@@ -389,13 +443,28 @@ export function QuickAddHolding({
                       required
                     />
                   </div>
+                  <div className="space-y-2">
+                    <Label htmlFor={currencyId}>{t("quickAddHolding.labelCurrency")}</Label>
+                    <select
+                      id={currencyId}
+                      value={currency}
+                      onChange={(e) => setCurrency(e.target.value)}
+                      className="flex h-9 w-full rounded-lg border border-input bg-background px-3 py-1 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                    >
+                      {CURRENCIES.map((c) => (
+                        <option key={c.code} value={c.code}>
+                          {c.code} ({c.symbol})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
                   <p className="text-xs text-muted-foreground">
                     <button
                       type="button"
                       className="text-primary underline underline-offset-2 hover:text-primary/80"
                       onClick={() => setManualMode(false)}
                     >
-                      Search instead
+                      {t("quickAddHolding.searchInstead")}
                     </button>
                   </p>
                 </div>
@@ -435,7 +504,7 @@ export function QuickAddHolding({
                   onChange={handleQuantityChange}
                   onBlur={handleQuantityBlur}
                   placeholder={t("quickAddHolding.placeholderShares")}
-                  autoFocus={tickerSelected && !isMobile}
+                  autoFocus={fromSearch && !isMobile}
                   className="text-lg h-12"
                   aria-invalid={!!quantityError}
                   aria-describedby={quantityError ? `${quantityId}-error` : undefined}
@@ -447,27 +516,7 @@ export function QuickAddHolding({
                 )}
               </div>
 
-              <div className="space-y-2">
-                <Label htmlFor={unitPriceId} className="text-base font-medium">
-                  {t("quickAddHolding.labelUnitPrice")}
-                </Label>
-                <Input
-                  id={unitPriceId}
-                  type="text"
-                  inputMode="decimal"
-                  value={unitPrice}
-                  onChange={handleUnitPriceChange}
-                  onBlur={handleUnitPriceBlur}
-                  placeholder={t("quickAddHolding.placeholderUnitPrice")}
-                  className="text-lg h-12"
-                  aria-invalid={!!unitPriceError}
-                />
-                {unitPriceError && (
-                  <p className="text-xs text-destructive" role="alert">
-                    {unitPriceError}
-                  </p>
-                )}
-              </div>
+              {unitPriceField}
 
               {/* ── Actions ── */}
               <div className="flex justify-end gap-2 pt-2">
@@ -481,7 +530,7 @@ export function QuickAddHolding({
             </>
           )}
         </div>
-      )}
+      </div>
 
       {/* ── Account step ── */}
       {step === "account" && (
@@ -501,7 +550,10 @@ export function QuickAddHolding({
             </div>
             <p className="text-sm text-muted-foreground mt-0.5">
               {assetType === "OPTION"
-                ? `${name} · ${quantity} contract${parseAmountInput(quantity) !== 1 ? "s" : ""}`
+                ? t("quickAddHolding.contractsSummary", {
+                    name: getOptionDisplay({ symbol, assetType }, optionLabels)?.long ?? name,
+                    count: parseAmountInput(quantity) ?? 0,
+                  })
                 : t("quickAddHolding.sharesSummary", { name, quantity })}
             </p>
           </div>
@@ -550,6 +602,10 @@ export function QuickAddHolding({
             </div>
           )}
 
+          <PayFromCashField payment={payment} trade={trade} />
+          {/* The price is optional on the first step, but paying from cash needs it. */}
+          {payment.enabled && unitPriceField}
+
           <div className="flex justify-between pt-2">
             <Button type="button" variant="ghost" onClick={() => setStep("form")}>
               {t("quickAddHolding.back")}
@@ -558,8 +614,12 @@ export function QuickAddHolding({
               <Button type="button" variant="outline" onClick={requestClose}>
                 {t("quickAddHolding.cancel")}
               </Button>
-              <Button type="button" disabled={loading} onClick={handleSubmit}>
-                {loading ? t("quickAddHolding.adding") : t("quickAddHolding.addHolding")}
+              <Button type="button" disabled={loading || cashState.blocked} onClick={handleSubmit}>
+                {loading
+                  ? t("quickAddHolding.adding")
+                  : cashState.confirming
+                    ? t("quickAddHolding.payFromCashConfirm")
+                    : t("quickAddHolding.addHolding")}
               </Button>
             </div>
           </div>

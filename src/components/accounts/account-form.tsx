@@ -17,9 +17,9 @@ import {
 import { CURRENCIES } from "@/lib/currencies";
 import { maskAmountInput, parseAmountInput, formatAmountInput } from "@/lib/amount-input";
 import { assertOk, errorText } from "@/lib/api-error";
-import { ACCOUNT_CATEGORIES } from "@/lib/enums";
 import { useIsMobile } from "@/hooks/use-is-mobile";
 import { useDiscardGuard } from "@/hooks/use-discard-guard";
+import { AccountTypeFields } from "./account-type-fields";
 import { DiscardConfirmDialog } from "@/components/discard-confirm-dialog";
 import { toast } from "sonner";
 import { useTranslations } from "next-intl";
@@ -39,8 +39,6 @@ export function AccountForm({
   // Stable field ids so every <Label> binds to its control (htmlFor/id).
   const fieldId = useId();
   const nameId = `${fieldId}-name`;
-  const typeId = `${fieldId}-type`;
-  const categoryId = `${fieldId}-category`;
   const currencyId = `${fieldId}-currency`;
   const cashId = `${fieldId}-cash`;
   const [loading, setLoading] = useState(false);
@@ -107,7 +105,10 @@ export function AccountForm({
           type,
           category,
           currency,
-          cashBalance: parseAmountInput(cashBalance) || 0,
+          // These categories hide the field: an amount typed before the switch must not be saved.
+          cashBalance: ["BROKERAGE", "CRYPTO_WALLET"].includes(category)
+            ? 0
+            : parseAmountInput(cashBalance) || 0,
         }),
       });
 
@@ -139,38 +140,14 @@ export function AccountForm({
         />
       </div>
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <div className="space-y-2">
-          <Label htmlFor={typeId}>{t("accountForm.labelType")}</Label>
-          <Select value={type} onValueChange={(v) => v && setType(v as "ASSET" | "LIABILITY")}>
-            <SelectTrigger id={typeId}>
-              <SelectValue>
-                {type === "ASSET" ? t("accountForm.optionAsset") : t("accountForm.optionLiability")}
-              </SelectValue>
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="ASSET">{t("accountForm.optionAsset")}</SelectItem>
-              <SelectItem value="LIABILITY">{t("accountForm.optionLiability")}</SelectItem>
-            </SelectContent>
-          </Select>
-        </div>
-
-        <div className="space-y-2">
-          <Label htmlFor={categoryId}>{t("accountForm.labelCategory")}</Label>
-          <Select value={category} onValueChange={(v) => v && setCategory(v)}>
-            <SelectTrigger id={categoryId}>
-              <SelectValue>{t(`categories.${category}`)}</SelectValue>
-            </SelectTrigger>
-            <SelectContent>
-              {ACCOUNT_CATEGORIES.map((key) => (
-                <SelectItem key={key} value={key}>
-                  {t(`categories.${key}`)}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-      </div>
+      <AccountTypeFields
+        type={type}
+        category={category}
+        onChange={(nextType, nextCategory) => {
+          setType(nextType);
+          setCategory(nextCategory);
+        }}
+      />
 
       <div className="space-y-2">
         <Label htmlFor={currencyId}>{t("accountForm.labelCurrency")}</Label>

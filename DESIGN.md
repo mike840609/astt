@@ -14,7 +14,7 @@ colors:
   muted-foreground: "oklch(0.55 0.02 260)"
   destructive: "oklch(0.6 0.18 20)"
   border: "oklch(0.9 0.02 260)"
-  input: "oklch(0.9 0.02 260)"
+  input: "oklch(0.63 0.02 260)"
   ring: "oklch(0.6 0.16 150)"
   sidebar: "oklch(0.98 0.005 260)"
   chart-1: "oklch(0.6 0.16 150)"
@@ -154,6 +154,7 @@ The default palette is a cool financial neutral field with emerald as the active
 - **Ink Foreground**: The default text color, a cool near-black tuned away from pure black.
 - **Card Plane**: The top surface for cards, dialogs, popovers, and sheets.
 - **Hairline Border**: The structural divider color for cards, sidebars, sticky headers, and list rows.
+- **Control Stroke** (`--input`): The boundary of fields, selects, outline buttons, and slider tracks. It keeps at least 3:1 on background, card, popover, and muted in every schema and both themes. Never use it for dividers or as a fill; quiet field tints come from `--secondary` and `--muted`.
 - **Muted Text**: Secondary labels, timestamps, hints, placeholders, and helper copy.
 
 ### Semantic Direction
@@ -161,6 +162,7 @@ The default palette is a cool financial neutral field with emerald as the active
 - `--gain` and `--loss` are semantic tokens controlled by the active color schema. Do not add Taiwan/US red-up or green-up switches.
 - `--gain` always follows the schema identity (`--chart-1`). `--loss` defaults to `--chart-2`, but a schema whose `chart-1`/`chart-2` hues sit too close (Ocean, Violet, Amber, Rose all started within ~20–40°) overrides `--loss` with a distinct counter-hue so direction stays legible. Keep loss off the red/green axis (cool, non-locale) rather than forcing a red down-color.
 - Positive and negative states must remain visually distinct through color, icon direction, labels, and context. The diverging history heatmap (gain and loss tiles in one grid) is the binding constraint: any new schema must keep gain↔loss separated there.
+- In the analysis charts only market performance carries `--gain`/`--loss`. Deposits and withdrawals are neutral (`--muted-foreground`) and the net line is `--foreground`: chart-2 can be the loss color, and chart-3 sits too close to gain in Ocean, Amber, and Rose.
 - App marks use `--app-icon-gradient-start` and `--app-icon-gradient-end`, a fixed emerald gradient shared across all color schemas and both themes.
 
 ### Named Rules
@@ -223,7 +225,11 @@ Buttons are compact, native, and stateful rather than ornamental.
 - **Shape:** Soft rectangle, usually `rounded-lg` (`0.75rem`) with smaller compact variants clamped to 10-12px.
 - **Primary:** Schema primary background with primary foreground, `h-8`, `px-2.5`, medium label text.
 - **Hover / Focus:** Hover darkens through opacity. Focus uses a 3px ring at `ring/50`. Active press translates down by 1px where the control is not a popup trigger.
-- **Secondary / Ghost / Destructive:** Secondary uses muted fill; outline uses background plus border; ghost is fill-free until hover; destructive is a controlled negative tint, not a fully saturated block.
+- **Secondary / Ghost / Destructive:** Secondary uses muted fill; outline uses background plus the control stroke; ghost is fill-free until hover; destructive is a controlled negative tint, not a fully saturated block.
+
+### Touch Targets
+
+Every control takes a 44×44px tap on coarse pointers. Keep small controls visually small with the transparent `touch-target` hit area when nothing else to tap lies within it; otherwise make the control itself taller (`mobileTouch`, `pointer-coarse:`). Desktop sizes do not change.
 
 ### Chips
 
@@ -256,7 +262,8 @@ Fields should feel native and low-friction for financial entry.
 
 - **Style:** 32px height, rounded-lg, border-input stroke, transparent or lightly tinted background, 10px horizontal padding.
 - **Focus:** Border shifts to ring color with a 3px translucent focus ring.
-- **Error / Disabled:** Errors use destructive border plus translucent destructive ring; disabled fields reduce opacity and use an input tint.
+- **Error / Disabled:** Errors use destructive border plus translucent destructive ring; disabled fields reduce opacity and use a muted tint.
+- **Slider:** 6px track in the control stroke, filled with primary up to an 18px primary thumb; 44px touch height on coarse pointers.
 
 ### Navigation
 
@@ -273,7 +280,7 @@ Dialogs use popover surfaces, rounded-xl corners, thin rings, and compact text. 
 
 ### Charts
 
-Charts should be quiet until touched. Use schema chart tokens for all series. Crosshair, range chips, and sticky value callouts must prioritize readability over decorative animation. Heatmaps and trend states should use semantic gain/loss tokens with iconography or labels when direction matters.
+Charts should be quiet until touched. Use schema chart tokens for all series. Crosshair, range chips, and sticky value callouts must prioritize readability over decorative animation. Heatmaps and trend states should use semantic gain/loss tokens with iconography or labels when direction matters. Text on a colored tile takes a near-black or near-white ink from the tile's own color and keeps 4.5:1; never fade it with opacity.
 
 ## 6. Do's and Don'ts
 

@@ -40,7 +40,9 @@ export function computeProjection(
       fireYear = startYear + t;
       yearsToFire = t;
     }
-    nw = nw * (1 + returnFraction) + annualSavings;
+    // Savings are entered in today's money like the target they are compared with,
+    // so the amount paid in at the end of each year has grown with inflation too.
+    nw = nw * (1 + returnFraction) + annualSavings * Math.pow(1 + inflationFraction, t + 1);
   }
 
   const progressPct = fireNumber > 0 ? Math.min((currentNetWorth / fireNumber) * 100, 100) : 0;
@@ -88,4 +90,16 @@ export function buildMilestones(
     const yearsAway = year != null ? year - startYear : null;
     return { ...spec, year, yearsAway, reached: yearsAway === 0 };
   });
+}
+
+/** A stored slider value, or null when the slider could not have produced it. */
+export function parseRate(
+  raw: string | null,
+  { min, max, step }: { min: number; max: number; step: number },
+): number | null {
+  if (!raw?.trim()) return null;
+  const value = Number(raw);
+  if (!(value >= min && value <= max)) return null;
+  const steps = (value - min) / step;
+  return Math.abs(steps - Math.round(steps)) < 1e-6 ? value : null;
 }

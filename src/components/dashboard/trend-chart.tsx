@@ -204,6 +204,7 @@ export function TrendChart({
   );
   const [pctMode, setPctMode] = usePersistedRange<PctMode>("trend-pct-mode", "off", PCT_MODES);
   const t = useTranslations("trendChart");
+  const locale = useLocale();
   const { privacyMode } = usePrivacyMode();
   const { isAnimationActive, onAnimationEnd } = useChartAnimation();
   const { handlers: crosshairHandlers } = useChartCrosshair();
@@ -230,9 +231,9 @@ export function TrendChart({
     (v: number, step?: number) => {
       if (privacyMode) return "";
       if (isPercentMode) return signedPct(v, pctDecimals(step));
-      return formatChartTick(v, step);
+      return formatChartTick(v, locale, step);
     },
-    [privacyMode, isPercentMode],
+    [privacyMode, isPercentMode, locale],
   );
 
   // Dashboard only: today's business day, so future-dated snapshots never plot after "now".
@@ -405,17 +406,22 @@ export function TrendChart({
           )}
         </div>
         {!hideRangeFilter && (
-          <div className="flex shrink-0 flex-wrap items-center justify-end gap-0.5">
+          // On phones the value toggle joins the title and the ranges get a full row, so
+          // each keeps a 44 px target.
+          <div className="flex shrink-0 flex-wrap items-center justify-end gap-0.5 max-sm:pointer-coarse:contents">
             <SegmentedControl
               variant="pill"
               size="xs"
-              options={TREND_RANGES.map((r) => ({ value: r.label, label: r.label }))}
+              options={TREND_RANGES.map((r) => ({
+                value: r.label,
+                label: t(`range${r.label}` as "rangeAll"),
+              }))}
               value={range}
               onValueChange={setRange}
               aria-label={t("title")}
-              className="justify-end gap-0.5 p-0"
+              className="justify-end gap-0.5 p-0 max-sm:pointer-coarse:order-last max-sm:pointer-coarse:mt-2.5 max-sm:pointer-coarse:w-full max-sm:pointer-coarse:justify-between"
             />
-            <div className="mx-1 h-3 w-px bg-border" />
+            <div className="mx-1 h-3 w-px bg-border max-sm:pointer-coarse:hidden" />
             <SegmentedControl
               variant="pill"
               size="xs"

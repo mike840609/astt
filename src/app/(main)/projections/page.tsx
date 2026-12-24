@@ -8,7 +8,6 @@ import { pickMessages } from "@/lib/i18n-utils";
 import { LargeTitleHeading } from "@/components/layout/large-title-heading";
 import { MobileHubRedirect } from "@/components/layout/mobile-hub-redirect";
 import { ProjectionView } from "@/components/projections/projection-view";
-import { countActiveAccounts } from "@/lib/services/account-service";
 
 const CLIENT_NAMESPACES = ["projections", "common"];
 
@@ -18,12 +17,11 @@ async function ProjectionsContent() {
   const userId = session.user.id;
 
   const settingsP = getOrCreateSettings(userId);
-  const [t, messages, projectionData, settings, accountCount] = await Promise.all([
+  const [t, messages, projectionData, settings] = await Promise.all([
     getTranslations("projections"),
     getMessages(),
     settingsP.then((s) => getProjectionData(userId, s.baseCurrency)),
     settingsP,
-    countActiveAccounts(userId),
   ]);
 
   return (
@@ -36,7 +34,6 @@ async function ProjectionsContent() {
           userId={userId}
           projectionData={projectionData}
           baseCurrency={settings.baseCurrency}
-          hasAccounts={accountCount > 0}
         />
       </div>
     </NextIntlClientProvider>

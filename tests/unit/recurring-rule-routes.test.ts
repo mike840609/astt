@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const h = vi.hoisted(() => ({
   cashRule: null as Record<string, unknown> | null,
@@ -599,5 +599,86 @@ describe("recurring rule POST/PATCH materialization", () => {
     expect(updated.status).toBe(200);
     expect(h.afterTasks).toHaveLength(0);
     expect(h.materializeInvestment).not.toHaveBeenCalled();
+  });
+});
+
+describe("recurring rule POST routes — start date in the past", () => {
+  const schedule = { amount: 100, frequency: "MONTHLY", startDate: "2026-01-15", endDate: null };
+  const routes = [
+    [
+      "cash",
+      () => import("@/app/api/accounts/[id]/recurring-cash-transactions/route"),
+      { ...schedule, type: "DEPOSIT" },
+    ],
+    [
+      "investment",
+      () => import("@/app/api/accounts/[id]/recurring-investments/route"),
+      { ...schedule, symbol: "VTI", name: "VTI", assetType: "ETF", holdingCurrency: "USD" },
+    ],
+  ] as const;
+
+  beforeEach(() => {
+    h.cashRule = recurringCashRule();
+    h.investmentRule = recurringInvestmentRule();
+    h.afterTasks = [];
+    h.principal = { kind: "formal", userId: "user1" };
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  async function create(
+    load: (typeof routes)[number][1],
+    body: Record<string, unknown>,
+    now = "2026-03-20T12:00:00.000Z",
+  ) {
+    vi.setSystemTime(new Date(now));
+    const { POST } = await load();
+    const response = await POST(jsonRequest(body) as never, params("unused") as never);
+    expect(response.status).toBe(201);
+    const { data } = (await response.json()) as {
+      data: { startDate: string; nextRunDate: string };
+    };
+    return data;
+  }
+
+  it.each(routes)("%s: posts the past periods unless told otherwise", async (_name, load, body) => {
+    for (const flag of [{}, { backfill: true }]) {
+      h.afterTasks = [];
+      const rule = await create(load, { ...body, ...flag });
+      expect(rule).toMatchObject({ startDate: "2026-01-15", nextRunDate: "2026-01-15" });
+      expect(h.afterTasks).toHaveLength(1);
+    }
+  });
+
+  it.each(routes)("%s: starts with the next period on request", async (_name, load, body) => {
+    const rule = await create(load, { ...body, backfill: false });
+    expect(rule).toMatchObject({ startDate: "2026-01-15", nextRunDate: "2026-04-15" });
+    expect(h.afterTasks).toHaveLength(0);
+  });
+
+  it.each(routes)("%s: a period due today is not past", async (_name, load, body) => {
+    // 01:00 on 4/15 in Taipei, still 4/14 in UTC.
+    const rule = await create(load, { ...body, backfill: false }, "2026-04-14T17:00:00.000Z");
+    expect(rule.nextRunDate).toBe("2026-04-15");
+    expect(h.afterTasks).toHaveLength(1);
+  });
+
+  it.each(routes)(
+    "%s: rejects a mistyped year instead of posting since then",
+    async (_n, load, body) => {
+      const { POST } = await load();
+      const request = jsonRequest({ ...body, startDate: "0202-01-15" });
+      const response = await POST(request as never, params("unused") as never);
+      expect(response.status).toBe(400);
+      expect(h.afterTasks).toHaveLength(0);
+    },
+  );
+
+  it.each(routes)("%s: a future start date is unaffected", async (_name, load, body) => {
+    const rule = await create(load, { ...body, startDate: "2026-05-01", backfill: false });
+    expect(rule.nextRunDate).toBe("2026-05-01");
+    expect(h.afterTasks).toHaveLength(0);
   });
 });

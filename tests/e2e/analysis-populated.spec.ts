@@ -22,7 +22,9 @@ test("analysis renders populated desktop charts without layout overflow", async 
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto("/analysis");
 
-    await expect(page.getByText("Assets vs. Liabilities by Month")).toBeVisible({
+    await expect(
+      page.getByText("Assets vs. Liabilities by Month").filter({ visible: true }),
+    ).toBeVisible({
       timeout: 20_000,
     });
     const lastYear = Number(fixture.snapshotDates.at(-1)!.slice(0, 4)) - 1;
@@ -145,7 +147,9 @@ test("loads deferred charts after selecting a missing range before scrolling", a
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto("/analysis");
 
-    await expect(page.getByText("Assets vs. Liabilities by Month")).toBeVisible({
+    await expect(
+      page.getByText("Assets vs. Liabilities by Month").filter({ visible: true }),
+    ).toBeVisible({
       timeout: 20_000,
     });
 
@@ -275,7 +279,9 @@ test("history identifies the latest snapshot and pins desktop column headings", 
   try {
     await authenticateAnalysisFixture(page.context(), fixture);
     await page.goto("/history");
-    await expect(page.getByText("Latest snapshot", { exact: true })).toBeVisible({
+    await expect(
+      page.getByText("Latest snapshot", { exact: true }).filter({ visible: true }),
+    ).toBeVisible({
       timeout: 20_000,
     });
     const table = page.getByRole("table");
@@ -285,7 +291,11 @@ test("history identifies the latest snapshot and pins desktop column headings", 
       .getByText("Net Worth / Change", { exact: true });
     await expect(heading).toBeVisible();
     // Each fixture month has one row. Scroll within it without crossing into the next month.
-    const top = await heading.evaluate((element) => element.getBoundingClientRect().top);
+    // The top of a heading that the page is just replacing reads as 0.
+    let top = 0;
+    await expect
+      .poll(async () => (top = await heading.evaluate((el) => el.getBoundingClientRect().top)))
+      .toBeGreaterThan(0);
     await table.evaluate((element) => {
       element.scrollTop = 40;
     });
@@ -294,6 +304,96 @@ test("history identifies the latest snapshot and pins desktop column headings", 
       top,
       0,
     );
+  } finally {
+    await cleanupAnalysisFixture(fixture);
+  }
+});
+
+test("draws losses on the negative side and totals every account", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== "chromium", "Populated Analysis QA is desktop-only.");
+  test.skip(!hasAnalysisFixtureDatabase(), "Populated Analysis QA requires DATABASE_URL.");
+  const fixture = await seedAnalysisFixture();
+
+  try {
+    await authenticateAnalysisFixture(page.context(), fixture);
+    await setAnalysisFixtureLocale(page.context(), "en-US");
+    await page.setViewportSize({ width: 1440, height: 900 });
+    // A month, and twelve accounts, with a deposit and a market loss.
+    await page.route("**/api/analysis/series?range=All", async (route) => {
+      const response = await route.fetch();
+      const body = await response.json();
+      Object.assign(body.data.cashFlowBuckets.at(-1), {
+        isEmpty: false,
+        contributions: 150_000,
+        marketPerformance: -55_160,
+        deltaNetWorth: 94_840,
+      });
+      body.data.attributionItems = Array.from({ length: 12 }, (_, i) => ({
+        accountId: `a${i}`,
+        accountName: `Account ${i}`,
+        category: "BROKERAGE",
+        startValue: 0,
+        endValue: 50_000,
+        totalDelta: 50_000,
+        cashContribution: 70_000,
+        marketPerformance: -20_000,
+      }));
+      await route.fulfill({ response, json: body });
+    });
+    await page.goto("/analysis");
+    const allRange = page.waitForResponse("**/api/analysis/series?range=All");
+    await page.getByRole("button", { name: "All", exact: true }).click();
+    await allRange;
+    await page.getByRole("heading", { name: /^Movement/ }).scrollIntoViewIfNeeded();
+
+    const bars = async (title: string) => {
+      const card = page
+        .locator('[data-slot="card"]')
+        .filter({ has: page.getByRole("heading", { name: title, exact: true }) })
+        .last();
+      const last = (series: number) =>
+        card.locator(".recharts-bar").nth(series).locator("path").last().boundingBox();
+      const [deposit, loss] = [await last(0), await last(1)];
+      if (!deposit || !loss) throw new Error(`${title} has no bars`);
+      return { deposit, loss };
+    };
+
+    // Both bars start at zero: the deposit goes up from it, the loss down.
+    await expect(async () => {
+      const { deposit, loss } = await bars("Cash Flow Decomposition");
+      expect(Math.abs(loss.y - (deposit.y + deposit.height))).toBeLessThan(1.5);
+      expect(loss.height / deposit.height).toBeCloseTo(55_160 / 150_000, 1);
+    }).toPass({ timeout: 10_000 });
+
+    // Both free ends are rounded.
+    const corners = (title: string, series: number) =>
+      page
+        .locator('[data-slot="card"]')
+        .filter({ has: page.getByRole("heading", { name: title, exact: true }) })
+        .last()
+        .locator(".recharts-bar")
+        .nth(series)
+        .locator("path")
+        .last();
+    for (const series of [0, 1]) {
+      await expect(corners("Cash Flow Decomposition", series)).toHaveAttribute("d", /A/);
+    }
+
+    await page.getByText("Performance Attribution").scrollIntoViewIfNeeded();
+    for (const series of [0, 1]) {
+      await expect(corners("Performance Attribution", series)).toHaveAttribute("d", /A/);
+    }
+    await expect(async () => {
+      const { deposit, loss } = await bars("Performance Attribution");
+      expect(Math.abs(loss.x + loss.width - deposit.x)).toBeLessThan(1.5);
+    }).toPass({ timeout: 10_000 });
+    // The largest account is on top and the combined row at the bottom.
+    const first = await page.getByText("Account 0", { exact: true }).boundingBox();
+    const tenth = await page.getByText("Account 9", { exact: true }).boundingBox();
+    const others = await page.getByText("2 others", { exact: true }).boundingBox();
+    expect(first!.y).toBeLessThan(tenth!.y);
+    expect(tenth!.y).toBeLessThan(others!.y);
+    await expect(page.getByText("+$600,000", { exact: true })).toBeVisible();
   } finally {
     await cleanupAnalysisFixture(fixture);
   }

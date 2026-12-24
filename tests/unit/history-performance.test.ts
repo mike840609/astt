@@ -54,7 +54,7 @@ describe("history payload and ledger", () => {
     expect(markup).not.toContain("noPreviousSnapshot");
     expect(markup).toContain("$1,824");
   });
-  it("keeps full trend annotations and only sends edit IDs for the Taiwan year", () => {
+  it("keeps full trend annotations and only sends edit IDs for the heatmap's opening year", () => {
     const rows = dashboardHistory(snapshots, new Date("2025-12-31T16:00:00Z"));
     expect(rows).toHaveLength(1825);
     expect(rows[0]).toEqual({
@@ -65,8 +65,10 @@ describe("history payload and ledger", () => {
       label: "start",
       note: "note",
     });
-    expect(rows.find((row) => row.date === "2025-12-31")).not.toHaveProperty("id");
-    expect(rows.find((row) => row.date === "2026-01-01")).toHaveProperty("id");
+    // Twelve months ending on the Taiwan day 2026-01-01.
+    expect(rows.find((row) => row.date === "2025-01-01")).not.toHaveProperty("id");
+    expect(rows.find((row) => row.date === "2025-01-02")).toHaveProperty("id");
+    expect(rows.find((row) => row.date === "2025-12-31")).toHaveProperty("id");
     expect(JSON.stringify(rows).length).toBeLessThan(JSON.stringify(snapshots).length * 0.65);
   });
 });

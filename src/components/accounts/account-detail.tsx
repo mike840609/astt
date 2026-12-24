@@ -1,7 +1,7 @@
 "use client";
 import { useQuickAction } from "./use-quick-action";
 
-import { useState, useMemo, startTransition, useEffect, useRef } from "react";
+import { useState, useMemo, startTransition, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
@@ -23,6 +23,8 @@ import { springConfig } from "@/lib/motion";
 
 import dynamic from "next/dynamic";
 import { EditHoldingDialog } from "./edit-holding-dialog";
+import { SellHoldingDialog } from "./sell-holding-dialog";
+import { EditAccountDialog } from "./edit-account-dialog";
 
 const HoldingForm = dynamic(() => import("./holding-form").then((m) => m.HoldingForm), {
   ssr: false,
@@ -38,6 +40,7 @@ const TransactionHistory = dynamic(
 );
 import { AccountStatCards } from "./account-stat-cards";
 import { RecurringSection } from "./recurring-section";
+import { dueRules, watchDueRules } from "./recurring-utils";
 import { HoldingGroupHeader, HoldingRow } from "./holding-row";
 import type { HoldingWithPrice } from "./holding-row";
 import { HoldingsTable, type HoldingSortField } from "./holdings-table";
@@ -45,9 +48,11 @@ import { toast } from "sonner";
 import { assertOk, errorText } from "@/lib/api-error";
 import { useTranslations } from "next-intl";
 import type { SerializedAccountWithHoldings, SerializedHolding } from "@/lib/types";
-import { showUndoDeleteToast } from "@/lib/undo-delete";
+import { commitPendingDeletes, showUndoDeleteToast } from "@/lib/undo-delete";
 import type { AccountPriceMap } from "@/lib/services/account-service";
 import { groupHoldingsByUnderlying, type HoldingGroupItem } from "@/lib/options";
+import { dayChange, holdingGain, type HoldingCost } from "@/lib/holding-performance";
+import { accountPrimaryAction, showsHoldings } from "@/lib/account-layout";
 
 type SortOrder = "asc" | "desc";
 
@@ -63,11 +68,20 @@ export function AccountDetail({
   account,
   priceMap,
   ratesMap = {},
+  tradeRates = {},
+  debtShare = null,
+  holdingCosts = {},
   isDemo = false,
 }: {
   account: SerializedAccountWithHoldings;
   priceMap: AccountPriceMap;
   ratesMap?: Record<string, number>;
+  /** Known rates into the account currency; a missing pair is unknown, not 1. */
+  tradeRates?: Record<string, number>;
+  /** Percent of all liabilities, for a liability account. */
+  debtShare?: number | null;
+  /** Average cost by holding id; holdings without a known cost are missing. */
+  holdingCosts?: Record<string, HoldingCost>;
   isDemo?: boolean;
 }) {
   const router = useRouter();
@@ -75,12 +89,18 @@ export function AccountDetail({
   const [refreshTrigger, setRefreshTrigger] = useState(0);
   const [showHoldingForm, setShowHoldingForm] = useState(false);
 
+  const hasHoldingsArea = showsHoldings(account);
+  // Accounts without holdings answer "n" in AccountStatCards.
+  const addsHoldings = accountPrimaryAction(account) === "holding";
   useEffect(() => {
+    if (!addsHoldings) return;
     const handler = () => setShowHoldingForm(true);
     window.addEventListener("new-item", handler);
     return () => window.removeEventListener("new-item", handler);
-  }, []);
+  }, [addsHoldings]);
   const [editingHolding, setEditingHolding] = useState<SerializedHolding | null>(null);
+  const [sellingHolding, setSellingHolding] = useState<HoldingWithPrice | null>(null);
+  const [editingAccount, setEditingAccount] = useState(false);
   const [isEditingName, setIsEditingName] = useState(false);
   const [tempName, setTempName] = useState(account.name);
   const [deleting, setDeleting] = useState(false);
@@ -91,29 +111,6 @@ export function AccountDetail({
   const [optimisticHiddenIds, setOptimisticHiddenIds] = useState<Set<string>>(new Set());
   const [showAllMobileHoldings, setShowAllMobileHoldings] = useState(false);
   const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(new Set());
-  const pendingHoldingDeletes = useRef<Set<string>>(new Set());
-
-  // Commit any in-flight holding deletes if the user refreshes/navigates before the toast expires.
-  useEffect(() => {
-    function flush() {
-      for (const id of pendingHoldingDeletes.current) {
-        fetch(`/api/accounts/${account.id}/holdings`, {
-          method: "DELETE",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ id }),
-          keepalive: true,
-        });
-      }
-    }
-    // pagehide too: mobile browsers kill backgrounded tabs without firing
-    // beforeunload, which silently dropped the pending delete.
-    window.addEventListener("beforeunload", flush);
-    window.addEventListener("pagehide", flush);
-    return () => {
-      window.removeEventListener("beforeunload", flush);
-      window.removeEventListener("pagehide", flush);
-    };
-  }, [account.id]);
 
   const handleSort = (field: HoldingSortField) => {
     if (sortField === field) {
@@ -142,14 +139,22 @@ export function AccountDetail({
             : (ratesMap[`${quoteCurrency}_${account.currency}`] ?? 1);
         const multiplier = h.assetType === "OPTION" ? (h.contractMultiplier ?? 100) : 1;
         const marketValue = price !== null ? price * h.quantity * multiplier * rate : null;
+        const cost = holdingCosts[h.id] ?? null;
         return {
           ...h,
           currentPrice: price,
           currentPriceCurrency: price !== null ? quoteCurrency : null,
           marketValue,
+          dayChange: dayChange(price, quote?.previousClose ?? null),
+          cost,
+          // Costs are in the holding's currency; a quote in another one can't be compared.
+          gain:
+            quoteCurrency === (h.currency || "USD")
+              ? holdingGain({ price, multiplier, cost })
+              : null,
         };
       }),
-    [account.holdings, account.currency, priceMap, ratesMap],
+    [account.holdings, account.currency, priceMap, ratesMap, holdingCosts],
   );
 
   const totalHoldingsValue = holdingsWithValue.reduce((sum, h) => sum + (h.marketValue ?? 0), 0);
@@ -176,6 +181,11 @@ export function AccountDetail({
         case "currentPrice":
           comparison = (a.currentPrice ?? 0) - (b.currentPrice ?? 0);
           break;
+        case "gain":
+          // By percent: amounts may be in different currencies. No gain sorts last.
+          if (!a.gain || !b.gain) return (a.gain ? 0 : 1) - (b.gain ? 0 : 1);
+          comparison = a.gain.ratio - b.gain.ratio;
+          break;
         case "marketValue":
         case "percentage":
           comparison = (a.marketValue ?? 0) - (b.marketValue ?? 0);
@@ -188,7 +198,8 @@ export function AccountDetail({
   useQuickAction("buy", () => {
     if (account.type === "ASSET" && account.category !== "BANK") setShowHoldingForm(true);
   });
-  const isBank = account.category === "BANK";
+  // Category OTHER may still buy later, so it keeps recurring investments.
+  const isCashOnly = !hasHoldingsArea && account.category !== "OTHER";
   const filteredSortedHoldings = sortedHoldings.filter((h) => !optimisticHiddenIds.has(h.id));
   const holdingItems = groupHoldingsByUnderlying(
     filteredSortedHoldings,
@@ -217,6 +228,7 @@ export function AccountDetail({
 
   async function saveBalance(newBalance: number, note?: string, occurrenceDate?: string) {
     try {
+      await commitPendingDeletes(account.id);
       const res = await fetch(`/api/accounts/${account.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
@@ -297,43 +309,76 @@ export function AccountDetail({
   }
 
   function deleteHolding(holdingId: string) {
+    const restore = () =>
+      setOptimisticHiddenIds((prev) => {
+        const next = new Set(prev);
+        next.delete(holdingId);
+        return next;
+      });
     setOptimisticHiddenIds((prev) => new Set(prev).add(holdingId));
-    pendingHoldingDeletes.current.add(holdingId);
     showUndoDeleteToast({
       message: t("accountDetail.holdingRemoved"),
       undoLabel: t("common.undo"),
-      onUndo: () => {
-        pendingHoldingDeletes.current.delete(holdingId);
-        setOptimisticHiddenIds((prev) => {
-          const next = new Set(prev);
-          next.delete(holdingId);
-          return next;
-        });
-      },
+      accountId: account.id,
+      notSaved: t("common.notSavedDeleteFailed"),
+      duration: 12000, // Long enough to read what happens to the cash.
+      onUndo: restore,
+      // Keep holdingId in optimisticHiddenIds until router.refresh() delivers
+      // fresh props — removing it early can cause a flash from stale data.
+      onDeleted: refreshAccount,
       onCommit: async () => {
-        pendingHoldingDeletes.current.delete(holdingId);
         try {
-          await fetch(`/api/accounts/${account.id}/holdings`, {
+          const res = await fetch(`/api/accounts/${account.id}/holdings`, {
             method: "DELETE",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ id: holdingId }),
+            keepalive: true,
           });
-          // Keep holdingId in optimisticHiddenIds until router.refresh() delivers
-          // fresh props — removing it early can cause a flash from stale data.
-          setRefreshTrigger((prev) => prev + 1);
-          startTransition(() => {
-            router.refresh();
-          });
-        } catch {
-          toast.error(t("accountDetail.holdingDeleteFailed"));
-          setOptimisticHiddenIds((prev) => {
-            const next = new Set(prev);
-            next.delete(holdingId);
-            return next;
-          });
+          // 404: it is already gone, for example deleted in another tab.
+          if (res.status !== 404) await assertOk(res, t("common.sessionExpired"));
+          return true;
+        } catch (error) {
+          toast.error(errorText(error, t("accountDetail.holdingDeleteFailed")));
+          restore();
+          return false;
         }
       },
     });
+  }
+
+  function refreshAccount() {
+    setRefreshTrigger((prev) => prev + 1);
+    startTransition(() => {
+      router.refresh();
+    });
+  }
+
+  /** Null when the rules could not be read. */
+  async function loadDueRules(): Promise<string[] | null> {
+    try {
+      const lists = await Promise.all(
+        ["recurring-cash-transactions", "recurring-investments"].map(async (path) => {
+          const res = await fetch(`/api/accounts/${account.id}/${path}`);
+          if (!res.ok) throw new Error(`${path} ${res.status}`);
+          const { data } = (await res.json()) as {
+            data: { rules: { id: string; isActive: boolean; nextRunDate: string }[] };
+          };
+          return data.rules;
+        }),
+      );
+      return dueRules(lists.flat());
+    } catch {
+      return null;
+    }
+  }
+
+  // The API posts a due rule only after it has answered (a new symbol first needs a
+  // price), so one refresh can still read the old balance. Check before
+  // refreshing, and refresh again once a late post has landed. Demo rules never post.
+  async function handleRecurringChange() {
+    const due = isDemo ? [] : await loadDueRules();
+    refreshAccount();
+    if (due) await watchDueRules(due, loadDueRules, refreshAccount);
   }
 
   return (
@@ -342,7 +387,7 @@ export function AccountDetail({
       <div className="flex items-center gap-1.5 mb-4 md:hidden">
         <Link
           href="/accounts"
-          className="inline-flex items-center gap-0.5 text-sm font-medium text-primary hover:text-primary/80 active:text-primary/60 transition-colors -ml-1"
+          className="touch-target inline-flex items-center gap-0.5 text-sm font-medium text-primary hover:text-primary/80 active:text-primary/60 transition-colors -ml-1"
           transitionTypes={["nav-back"]}
         >
           <ChevronLeft className="h-5 w-5" />
@@ -383,7 +428,7 @@ export function AccountDetail({
             <h1 className="text-2xl font-bold tracking-tight">
               <button
                 type="button"
-                className="group inline-flex max-w-full items-center gap-1.5 cursor-pointer hover:text-primary hover:bg-accent/50 rounded-md px-1.5 -mx-1.5 py-0.5 transition-colors"
+                className="touch-target group inline-flex max-w-full items-center gap-1.5 cursor-pointer hover:text-primary hover:bg-accent/50 rounded-md px-1.5 -mx-1.5 py-0.5 transition-colors"
                 onClick={startEditingName}
               >
                 <span className="truncate">{account.name}</span>
@@ -395,7 +440,7 @@ export function AccountDetail({
               </button>
             </h1>
           )}
-          <div className="flex items-center gap-2 mt-1.5">
+          <div className="flex flex-wrap items-center gap-x-2 mt-1.5">
             <Badge variant={account.type === "ASSET" ? "default" : "destructive"}>
               {t(`common.${account.type.toLowerCase()}`, { defaultValue: account.type })}
             </Badge>
@@ -403,13 +448,23 @@ export function AccountDetail({
               {t(`categories.${account.category}`, { defaultValue: account.category })} ·{" "}
               {account.currency}
             </span>
+            <Button
+              variant="ghost"
+              size="sm"
+              mobileTouch
+              className="text-primary"
+              onClick={() => setEditingAccount(true)}
+            >
+              <Pencil aria-hidden />
+              {t("accountForm.editTitle")}
+            </Button>
           </div>
         </div>
         <div className="hidden md:block shrink-0 pt-1">
           <Button
             variant="outline"
             size="sm"
-            className="text-destructive hover:text-destructive hover:bg-destructive/10 border-destructive/30"
+            className="text-destructive hover:text-destructive hover:bg-destructive/10"
             onClick={() => setShowDeleteConfirm(true)}
             disabled={deleting}
           >
@@ -422,11 +477,12 @@ export function AccountDetail({
       <AccountStatCards
         account={account}
         totalHoldingsValue={totalHoldingsValue}
+        debtShare={debtShare}
         onSaveBalance={saveBalance}
         onCashTransactionRecorded={() => setRefreshTrigger((prev) => prev + 1)}
       />
 
-      {!isBank && (
+      {hasHoldingsArea && (
         <>
           {/* Use compact rows when the two sidebars leave too little room for a table. */}
           <div className="@min-[46rem]/account:hidden mt-8">
@@ -466,7 +522,7 @@ export function AccountDetail({
             ) : (
               <>
                 {holdingsWithValue.length > 1 && (
-                  <div className="sticky top-14 z-10 bg-background/90 backdrop-blur-sm border-b border-border/40 mb-2 py-2 flex items-center gap-1.5 flex-wrap">
+                  <div className="sticky top-14 z-10 bg-background/90 backdrop-blur-sm border-b border-border/40 mb-2 py-2 flex items-center gap-x-1.5 gap-y-2.5 flex-wrap">
                     <span className="text-xs text-muted-foreground shrink-0">
                       {t("accountDetail.sortLabel")}
                     </span>
@@ -493,7 +549,7 @@ export function AccountDetail({
                       <button
                         key={field}
                         onClick={() => handleSort(field)}
-                        className={`text-xs px-3 py-2 sm:px-2.5 sm:py-1 rounded-full border transition-colors ${
+                        className={`touch-target text-xs px-3 py-2 sm:px-2.5 sm:py-1 pointer-coarse:min-w-11 rounded-full border transition-colors ${
                           sortField === field
                             ? "border-primary/40 bg-primary/10 text-primary font-medium"
                             : "border-border/50 text-muted-foreground hover:text-foreground hover:border-border hover:bg-muted/40"
@@ -537,6 +593,7 @@ export function AccountDetail({
                             totalValue={totalHoldingsValue}
                             accountCurrency={account.currency}
                             onEdit={setEditingHolding}
+                            onSell={setSellingHolding}
                             onDelete={deleteHolding}
                             nested={row.nested}
                           />
@@ -598,6 +655,7 @@ export function AccountDetail({
                 sortDirection={sortDirection}
                 onSort={handleSort}
                 onEdit={setEditingHolding}
+                onSell={setSellingHolding}
                 onDelete={deleteHolding}
               />
             )}
@@ -609,17 +667,17 @@ export function AccountDetail({
         <RecurringSection
           accountId={account.id}
           currency={account.currency}
-          isBank={isBank}
+          isBank={isCashOnly}
           accountType={account.type}
           isDemo={isDemo}
           refreshTrigger={refreshTrigger}
-          onChange={() => setRefreshTrigger((prev) => prev + 1)}
+          onChange={() => void handleRecurringChange()}
         />
       </div>
 
       <TransactionHistory
         accountId={account.id}
-        isBank={isBank}
+        isBank={isCashOnly}
         accountType={account.type}
         refreshTrigger={refreshTrigger}
       />
@@ -631,7 +689,7 @@ export function AccountDetail({
         </p>
         <Button
           variant="outline"
-          className="w-full text-destructive hover:text-destructive hover:bg-destructive/10 border-destructive/30"
+          className="min-h-11 w-full text-destructive hover:text-destructive hover:bg-destructive/10"
           onClick={() => setShowDeleteConfirm(true)}
           disabled={deleting}
         >
@@ -643,7 +701,8 @@ export function AccountDetail({
       <HoldingForm
         open={showHoldingForm}
         onClose={() => setShowHoldingForm(false)}
-        accountId={account.id}
+        account={account}
+        rates={tradeRates}
         onSuccess={() => setRefreshTrigger((prev) => prev + 1)}
       />
 
@@ -653,6 +712,20 @@ export function AccountDetail({
           onClose={() => setEditingHolding(null)}
           holding={editingHolding}
           accountId={account.id}
+          onSuccess={() => setRefreshTrigger((prev) => prev + 1)}
+        />
+      )}
+
+      {editingAccount && (
+        <EditAccountDialog account={account} onClose={() => setEditingAccount(false)} />
+      )}
+
+      {sellingHolding && (
+        <SellHoldingDialog
+          holding={sellingHolding}
+          account={account}
+          rates={tradeRates}
+          onClose={() => setSellingHolding(null)}
           onSuccess={() => setRefreshTrigger((prev) => prev + 1)}
         />
       )}

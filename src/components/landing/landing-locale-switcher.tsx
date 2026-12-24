@@ -1,6 +1,7 @@
 "use client";
 
 import type { Locale } from "@/i18n/config";
+import { LOCALE_AUTO_COOKIE } from "@/i18n/locale-cookie";
 import { purgeNavCache } from "@/lib/nav-cache";
 
 const LOCALE_COOKIE_MAX_AGE_SECONDS = 60 * 60 * 24 * 365;
@@ -20,6 +21,7 @@ function persistLocale(locale: Locale): void {
     `Max-Age=${LOCALE_COOKIE_MAX_AGE_SECONDS}`,
     "SameSite=Lax",
   ].join("; ");
+  document.cookie = `${LOCALE_AUTO_COOKIE}=; Path=/; Max-Age=0; SameSite=Lax`;
   // A cached copy of this page is in the old language.
   void purgeNavCache().then(() => window.location.reload());
 }

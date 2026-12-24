@@ -46,6 +46,7 @@ const {
   refreshPricesForUser,
   refreshAllPrices,
   normalizeMinorCurrencyQuote,
+  normalizeYahooQuote,
 } = await import("@/lib/services/price-service");
 const {
   fetchEquityQuote,
@@ -242,6 +243,7 @@ describe("fetchYahooQuotes — persists normalized minor-unit quotes to PriceCac
       currency: "TWD",
       regularMarketTime: quotedAt,
       exchangeDataDelayedBy: 20,
+      regularMarketPreviousClose: 2105,
       quoteType: "EQUITY",
     };
     vi.mocked(prisma.priceCache.findMany)
@@ -260,8 +262,28 @@ describe("fetchYahooQuotes — persists normalized minor-unit quotes to PriceCac
       "TWD",
       quotedAt.toISOString(),
       20,
+      "2105",
     );
     expect(await fetchEquityQuote(quote.symbol)).toMatchObject({ quotedAt, delayMinutes: 20 });
+  });
+
+  it("quotes an ETF for the watchlist, and still nothing that is not a listed share", async () => {
+    const quote = { symbol: "0050.TW", regularMarketPrice: 58.4, currency: "TWD" };
+    const answer = (quoteType: string) =>
+      vi
+        .mocked(getYahooClient)
+        .mockResolvedValue({ quote: vi.fn().mockResolvedValue({ ...quote, quoteType }) } as never);
+
+    answer("ETF");
+    expect(await fetchEquityQuote("0050.TW")).toMatchObject({
+      symbol: "0050.TW",
+      price: 58.4,
+      currency: "TWD",
+    });
+    for (const quoteType of ["CRYPTOCURRENCY", "MUTUALFUND", "INDEX", "CURRENCY", "FUTURE"]) {
+      answer(quoteType);
+      expect(await fetchEquityQuote("0050.TW")).toBeNull();
+    }
   });
 
   it("stores a London GBp quote of 7000 as 70 GBP in the upsert params", async () => {
@@ -273,9 +295,14 @@ describe("fetchYahooQuotes — persists normalized minor-unit quotes to PriceCac
       .mockResolvedValueOnce([] as never);
     vi.mocked(prisma.$queryRawUnsafe).mockResolvedValueOnce([{ symbol: "VOD.L" }]);
     vi.mocked(getYahooClient).mockResolvedValue({
-      quote: vi
-        .fn()
-        .mockResolvedValue([{ symbol: "VOD.L", regularMarketPrice: 7000, currency: "GBp" }]),
+      quote: vi.fn().mockResolvedValue([
+        {
+          symbol: "VOD.L",
+          regularMarketPrice: 7000,
+          regularMarketPreviousClose: 6800,
+          currency: "GBp",
+        },
+      ]),
     } as never);
     vi.mocked(prisma.$executeRawUnsafe).mockResolvedValue(1 as never);
 
@@ -292,6 +319,8 @@ describe("fetchYahooQuotes — persists normalized minor-unit quotes to PriceCac
     expect(params).toContain("GBP"); // GBp normalized to major ISO code
     expect(params).not.toContain("GBp");
     expect(params).not.toContain("7000");
+    expect(params).toContain("68"); // the previous close uses the same unit
+    expect(params).not.toContain("6800");
   });
 
   it("stores a Tel Aviv ILA quote of 5000 as 50 ILS in the upsert params", async () => {
@@ -312,7 +341,7 @@ describe("fetchYahooQuotes — persists normalized minor-unit quotes to PriceCac
     const upsertCall = vi
       .mocked(prisma.$executeRawUnsafe)
       .mock.calls.find(([sql]) => typeof sql === "string" && /INSERT INTO "PriceCache"/i.test(sql));
-    expect(upsertCall!.slice(1)).toEqual(["TEVA.TA", "50", "ILS", null, null]);
+    expect(upsertCall!.slice(1)).toEqual(["TEVA.TA", "50", "ILS", null, null, null]);
   });
 });
 
@@ -960,5 +989,43 @@ describe("fetchCryptoPrices — bounded CoinGecko requests", () => {
     const url = new URL(String(fetchMock.mock.calls[0][0]));
     expect(url.searchParams.get("ids")).toBe("nano");
     expect(result.get("XNO-USD")?.price).toBe(0.9);
+  });
+});
+
+describe("previous close", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("ignores a missing or unusable Yahoo previous close", () => {
+    const quote = { regularMarketPrice: 100, currency: "USD" };
+    const previousClose = (value?: number) =>
+      normalizeYahooQuote({ ...quote, regularMarketPreviousClose: value } as never)?.previousClose;
+    expect(previousClose(98)).toBe(98);
+    expect(previousClose()).toBeNull();
+    expect(previousClose(0)).toBeNull();
+    expect(previousClose(Number.NaN)).toBeNull();
+  });
+
+  it("derives it from CoinGecko's 24 h change in the same request", async () => {
+    vi.mocked(getYahooClient).mockResolvedValue({ quote: vi.fn().mockResolvedValue([]) } as never);
+    const fetchMock = vi.fn(async (_url: URL) =>
+      Response.json({
+        bitcoin: { usd: 110_000, usd_24h_change: 10 },
+        ethereum: { usd: 4_000, usd_24h_change: null },
+      }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const quotes = await fetchCryptoPrices(["BTC-USD", "ETH-USD"]);
+
+    expect(quotes.get("BTC-USD")?.price).toBe(110_000);
+    expect(quotes.get("BTC-USD")?.previousClose).toBeCloseTo(100_000);
+    expect(quotes.get("ETH-USD")).toMatchObject({ price: 4_000, previousClose: null });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock.mock.calls[0][0].searchParams.get("include_24hr_change")).toBe("true");
   });
 });

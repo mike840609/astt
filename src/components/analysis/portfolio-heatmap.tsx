@@ -7,10 +7,13 @@ import { useTranslations } from "next-intl";
 import { Treemap, type TreemapNode } from "recharts";
 import { useDensity } from "@/components/layout/density-context";
 import { usePrivacyMode } from "@/components/layout/privacy-mode-context";
+import { useOptionLabels } from "@/components/accounts/use-option-labels";
+import { getOptionDisplay, type OptionLabels } from "@/lib/options";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { useContainerSize, useContainerWidth } from "@/hooks/use-container-size";
 import { useIsMobile } from "@/hooks/use-is-mobile";
 import { formatCurrency } from "@/lib/currencies";
+import { childColor, fitTileLabel, tileFill, tileLabelFill } from "@/lib/heatmap-colors";
 import { cn } from "@/lib/utils";
 import { ACCOUNT_HEATMAP_COLORS as HEATMAP_COLORS } from "@/lib/account-colors";
 import type { NetWorthSummary } from "@/lib/types";
@@ -18,15 +21,6 @@ import type { NetWorthSummary } from "@/lib/types";
 const HIDDEN = "***";
 const CASH_ID = "cash";
 const ACCOUNT_TILE_TONE = 70;
-const CHILD_COLOR_MIX_TARGETS = [
-  "var(--chart-8)",
-  "var(--chart-9)",
-  "var(--chart-2)",
-  "var(--chart-7)",
-  "var(--chart-3)",
-  "var(--chart-4)",
-];
-const CHILD_COLOR_ACCOUNT_WEIGHTS = [88, 78, 68, 84, 74, 64, 92, 72];
 
 type HeatmapNode = {
   id: string;
@@ -54,16 +48,6 @@ function formatPercent(value: number): string {
   return `${value.toFixed(value >= 10 ? 1 : 2)}%`;
 }
 
-function shorten(text: string, maxChars: number): string {
-  if (text.length <= maxChars) return text;
-  return `${text.slice(0, Math.max(1, maxChars - 1))}...`;
-}
-
-function tileFill(color: string, active: boolean, tone = 64): string {
-  const weight = Math.min(82, Math.max(34, tone + (active ? 8 : 0)));
-  return `color-mix(in oklch, ${color} ${weight}%, var(--heatmap-tile-base))`;
-}
-
 function tintFill(color: string, weight = 14): string {
   return `color-mix(in oklch, ${color} ${weight}%, transparent)`;
 }
@@ -76,19 +60,6 @@ function toneFromShare(share: number, min = 42, max = 90): number {
   if (!Number.isFinite(share) || share <= 0) return min;
   const normalized = Math.min(1, Math.max(0, share / 100));
   return Number((min + (max - min) * normalized ** 0.82).toFixed(1));
-}
-
-function childColor(accountColor: string, childIndex: number, kind: "holding" | "cash"): string {
-  if (kind === "cash") {
-    return `color-mix(in oklch, ${accountColor} 44%, var(--muted-foreground))`;
-  }
-
-  const targets = CHILD_COLOR_MIX_TARGETS.filter((target) => target !== accountColor);
-  const target = targets[childIndex % targets.length] ?? "var(--muted-foreground)";
-  const accountWeight =
-    CHILD_COLOR_ACCOUNT_WEIGHTS[childIndex % CHILD_COLOR_ACCOUNT_WEIGHTS.length] ?? 82;
-
-  return `color-mix(in oklch, ${accountColor} ${accountWeight}%, ${target})`;
 }
 
 function nodeShare(node: HeatmapNode): number {
@@ -105,7 +76,6 @@ function HeatmapTile(props: HeatmapTileProps) {
   const showLabel = props.compactLabels ? width > 92 && height > 44 : width > 70 && height > 38;
   const showShare = !props.compactLabels && width > 98 && height > 58;
   const labelOffset = props.compactLabels ? 8 : 10;
-  const maxChars = Math.max(3, Math.floor((width - labelOffset * 2) / 7));
   const share = nodeShare(node);
 
   if (!node.color || !Number.isFinite(node.value) || node.value <= 0) return null;
@@ -154,17 +124,18 @@ function HeatmapTile(props: HeatmapTileProps) {
         />
       )}
       {showLabel && (
-        <text x={x + labelOffset} y={y + (props.compactLabels ? 18 : 19)} pointerEvents="none">
-          <tspan fill="var(--heatmap-tile-label)" className="text-[11px] font-semibold">
-            {shorten(node.name, maxChars)}
+        <text
+          x={x + labelOffset}
+          y={y + (props.compactLabels ? 18 : 19)}
+          fill="var(--foreground)"
+          style={{ fill: tileLabelFill(fill) }}
+          pointerEvents="none"
+        >
+          <tspan className="text-[11px] font-semibold">
+            {fitTileLabel(node.name, width - labelOffset * 2)}
           </tspan>
           {showShare && (
-            <tspan
-              x={x + 10}
-              y={y + 35}
-              fill="var(--heatmap-tile-label-muted)"
-              className="text-[10px] font-medium tabular-nums"
-            >
+            <tspan x={x + 10} y={y + 35} className="text-[10px] font-medium tabular-nums">
               {formatPercent(share)}
             </tspan>
           )}
@@ -174,12 +145,16 @@ function HeatmapTile(props: HeatmapTileProps) {
   );
 }
 
-function accountChildren(account: NetWorthSummary["accounts"][number], cashLabel: string) {
+function accountChildren(
+  account: NetWorthSummary["accounts"][number],
+  cashLabel: string,
+  optionLabels: OptionLabels,
+) {
   const holdings = account.holdings
     .filter((holding) => (holding.marketValueInBaseCurrency ?? 0) > 0)
     .map((holding) => ({
       id: holding.id,
-      name: holding.name || holding.symbol,
+      name: getOptionDisplay(holding, optionLabels)?.long ?? (holding.name || holding.symbol),
       value: holding.marketValueInBaseCurrency ?? 0,
       kind: "holding" as const,
     }))
@@ -212,6 +187,7 @@ export function PortfolioHeatmap({
   fillHeight?: boolean;
 }) {
   const t = useTranslations("analysis");
+  const { locale, call, put } = useOptionLabels();
   const { privacyMode } = usePrivacyMode();
   const { density } = useDensity();
   const isCompact = density === "compact";
@@ -255,7 +231,7 @@ export function PortfolioHeatmap({
     const tileTotal = assetAccounts.reduce((sum, a) => sum + a.totalValueInBaseCurrency, 0);
 
     return assetAccounts.map((account, index) => {
-      const children = accountChildren(account, t("heatmapCashLabel"));
+      const children = accountChildren(account, t("heatmapCashLabel"), { locale, call, put });
       const childTotal = children.reduce((sum, child) => sum + child.value, 0);
       const color = HEATMAP_COLORS[index % HEATMAP_COLORS.length];
       const portfolioShare =
@@ -289,7 +265,7 @@ export function PortfolioHeatmap({
         }),
       };
     });
-  }, [summary.accounts, t]);
+  }, [summary.accounts, t, locale, call, put]);
 
   const selectedAccount = accounts.find((account) => account.id === selectedAccountId) ?? null;
   const topLevelChartData = useMemo(
@@ -336,14 +312,6 @@ export function PortfolioHeatmap({
         items: chartSummaryItems,
       })
     : t("heatmapChartSummaryPortfolio", { items: chartSummaryItems });
-  const heatmapStyle = {
-    "--heatmap-tile-base": "color-mix(in oklch, var(--muted) 84%, var(--card))",
-    "--heatmap-tile-label":
-      "light-dark(color-mix(in oklch, var(--foreground) 78%, var(--card)), color-mix(in oklch, var(--foreground) 86%, var(--card)))",
-    "--heatmap-tile-label-muted":
-      "light-dark(color-mix(in oklch, var(--foreground) 62%, var(--card)), color-mix(in oklch, var(--foreground) 76%, var(--card)))",
-  } as CSSProperties;
-
   const renderDetailCard = (className?: string) =>
     currentDetail ? (
       <div
@@ -372,7 +340,10 @@ export function PortfolioHeatmap({
             <p className="tabular-nums font-medium">
               {privacyMode
                 ? HIDDEN
-                : formatCurrency(currentDetail.value, summary.baseCurrency, true)}
+                : formatCurrency(currentDetail.value, summary.baseCurrency, {
+                    compact: true,
+                    locale,
+                  })}
             </p>
           </div>
         </div>
@@ -421,13 +392,15 @@ export function PortfolioHeatmap({
           </span>
         </span>
         <span className="max-w-24 truncate text-right text-xs font-medium tabular-nums">
-          {privacyMode ? HIDDEN : formatCurrency(currentDetail.value, summary.baseCurrency, true)}
+          {privacyMode
+            ? HIDDEN
+            : formatCurrency(currentDetail.value, summary.baseCurrency, { compact: true, locale })}
         </span>
       </div>
     ) : null;
 
   return (
-    <Card ref={cardRef} size={isCompact ? "sm" : "default"} style={heatmapStyle}>
+    <Card ref={cardRef} size={isCompact ? "sm" : "default"}>
       <CardHeader className="pb-0">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div className="min-w-0">
@@ -442,7 +415,10 @@ export function PortfolioHeatmap({
               <span className="tabular-nums text-foreground">
                 {privacyMode
                   ? HIDDEN
-                  : formatCurrency(summary.totalAssets, summary.baseCurrency, true)}
+                  : formatCurrency(summary.totalAssets, summary.baseCurrency, {
+                      compact: true,
+                      locale,
+                    })}
               </span>
             </div>
             {unpricedCount > 0 && !privacyMode && (
@@ -488,7 +464,7 @@ export function PortfolioHeatmap({
                         type="button"
                         onClick={clearSelection}
                         aria-label={t("heatmapBackLabel", { account: selectedAccount.name })}
-                        className="inline-flex min-h-11 max-w-full shrink-0 items-center gap-1.5 rounded-lg border border-border/70 bg-background px-3 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 lg:min-h-8 lg:px-2"
+                        className="inline-flex min-h-11 max-w-full shrink-0 items-center gap-1.5 rounded-lg border border-input bg-background px-3 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 lg:min-h-8 lg:px-2"
                       >
                         <ChevronLeft className="h-3.5 w-3.5" aria-hidden />
                         <span className="truncate">{t("heatmapBackToAccounts")}</span>
@@ -601,7 +577,11 @@ export function PortfolioHeatmap({
                             <span className="min-w-0 truncate font-medium tabular-nums">
                               {privacyMode
                                 ? HIDDEN
-                                : formatCurrency(child.value, summary.baseCurrency, !stacked)}
+                                : formatCurrency(
+                                    child.value,
+                                    summary.baseCurrency,
+                                    !stacked && { compact: true, locale },
+                                  )}
                             </span>
                           </span>
                         </span>
@@ -686,7 +666,11 @@ export function PortfolioHeatmap({
                             >
                               {privacyMode
                                 ? HIDDEN
-                                : formatCurrency(account.value, summary.baseCurrency, !stacked)}
+                                : formatCurrency(
+                                    account.value,
+                                    summary.baseCurrency,
+                                    !stacked && { compact: true, locale },
+                                  )}
                             </span>
                             <span
                               className={cn(

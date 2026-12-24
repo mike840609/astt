@@ -52,6 +52,7 @@ model Account {
   cashTransactions CashTransaction[]
   recurringCashTransactions RecurringCashTransaction[]
   recurringInvestments      RecurringInvestment[]
+  unpaidHoldingChanges      UnpaidHoldingChange[]
 
   @@index([userId, isActive])
   @@index([userId, isActive, type, isPinned, sortOrder])
@@ -119,9 +120,10 @@ model HoldingTransaction {
   // Durable DCA-generation provenance, mirroring CashTransaction. Unlike
   // recurringId (SetNull) this survives rule deletion, so a generated BUY stays
   // recognizable — and its cash reversible — after the rule is gone.
-  // `cashDebit` is the exact cash the materialization removed from the account,
-  // in the ACCOUNT's currency, so a reversal never re-derives it from price and
-  // today's FX. NULL on manual rows and on rows generated before these columns
+  // `cashDebit` is the exact cash this row removed from the account, in the
+  // ACCOUNT's currency, so a reversal never re-derives it from price and today's
+  // FX. Negative when a sale added cash; 0 on an EDIT row means a stock split.
+  // NULL when no cash was recorded, and on rows generated before these columns
   // existed (their per-occurrence amount is unrecoverable: the rule's `amount`
   // may have been edited since). No `materializedAtEstimated` twin here: this
   // timestamp is provenance only — nothing reads or displays it as an instant.
@@ -130,6 +132,19 @@ model HoldingTransaction {
 
   @@unique([recurringId, occurrenceDate])
   @@index([holdingId, createdAt(sort: Desc)])
+}
+
+// An instant at which the user changed what an account holds without recording
+// cash. Analysis counts the account's change between the two snapshots around it
+// as money in or out. Kept apart from HoldingTransaction because those rows can
+// be deleted, resized and dated back, while the snapshots stay as they are.
+model UnpaidHoldingChange {
+  id        String   @id @default(cuid())
+  accountId String
+  account   Account  @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@index([accountId, createdAt])
 }
 
 enum CashTransactionType {
@@ -241,6 +256,8 @@ model PriceCache {
   // Provider's regular-session time and advertised delay, independent of sync time.
   quotedAt     DateTime?
   delayMinutes Int?
+  // Previous close in `currency` (24 hours ago from CoinGecko); null when unknown.
+  previousClose Decimal? @db.Decimal(28, 8)
   refreshingAt DateTime?
 
   @@index([updatedAt])

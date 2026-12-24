@@ -23,6 +23,7 @@ import type { CashFlowBucket } from "@/lib/services/analysis-service";
 import { useChartCrosshair } from "@/hooks/use-chart-crosshair";
 import { useChartAnimation } from "@/hooks/use-chart-animation";
 import { ChartTooltipContainer, ChartTooltipRow } from "@/components/ui/chart-tooltip";
+import { stackEndBar } from "./stack-end-bar";
 
 interface Props {
   buckets: CashFlowBucket[];
@@ -98,6 +99,8 @@ function CashFlowTooltip({
 
 const cashflowConfig = {} satisfies ChartConfig;
 
+const depositBar = stackEndBar("contributions", "marketPerformance", [4, 4, 0, 0]);
+
 export const CashFlowChart = memo(function CashFlowChart({ buckets, baseCurrency }: Props) {
   const t = useTranslations("analysis");
   const locale = useLocale();
@@ -143,7 +146,7 @@ export const CashFlowChart = memo(function CashFlowChart({ buckets, baseCurrency
                 <span
                   aria-hidden
                   className="inline-block h-2 w-2 rounded-full"
-                  style={{ background: "var(--chart-3)" }}
+                  style={{ background: "var(--muted-foreground)" }}
                 />
                 {t("seriesContributions")}
               </span>
@@ -159,7 +162,7 @@ export const CashFlowChart = memo(function CashFlowChart({ buckets, baseCurrency
                 <span
                   aria-hidden
                   className="inline-block h-0.5 w-3.5 rounded-full"
-                  style={{ background: "var(--primary)" }}
+                  style={{ background: "var(--foreground)" }}
                 />
                 {t("tooltipChange")}
               </span>
@@ -177,6 +180,7 @@ export const CashFlowChart = memo(function CashFlowChart({ buckets, baseCurrency
               >
                 <ComposedChart
                   data={chartData}
+                  stackOffset="sign"
                   margin={{ top: 8, right: 4, left: 0, bottom: 12 }}
                   {...crosshairHandlers}
                 >
@@ -193,7 +197,7 @@ export const CashFlowChart = memo(function CashFlowChart({ buckets, baseCurrency
                   <YAxis
                     width={50}
                     tick={{ fontSize: 12 }}
-                    tickFormatter={(v) => (privacyMode ? "" : formatChartTick(v))}
+                    tickFormatter={(v) => (privacyMode ? "" : formatChartTick(v, locale))}
                   />
                   <ChartTooltip
                     cursor={{ fill: "var(--muted)", opacity: 0.3 }}
@@ -209,14 +213,14 @@ export const CashFlowChart = memo(function CashFlowChart({ buckets, baseCurrency
                     dataKey="contributions"
                     name={t("seriesContributions")}
                     stackId="a"
-                    radius={[0, 0, 0, 0]}
+                    shape={depositBar}
                     isAnimationActive={isAnimationActive}
                     onAnimationEnd={onAnimationEnd}
                   >
                     {buckets.map((b) => (
                       <Cell
                         key={`contrib-${b.monthKey}`}
-                        fill="var(--chart-3)"
+                        fill="var(--muted-foreground)"
                         opacity={b.isEmpty ? 0.2 : 0.85}
                       />
                     ))}
@@ -243,13 +247,13 @@ export const CashFlowChart = memo(function CashFlowChart({ buckets, baseCurrency
                       />
                     ))}
                   </Bar>
-                  {/* Net delta line — always shows the true monthly change, even in
-                      mixed-sign months where the stacked bars don't sum visually. */}
+                  {/* Net delta line — in mixed-sign months the bars point both ways
+                      from zero, and this shows what is left. */}
                   <Line
                     type="monotone"
                     dataKey="deltaLine"
                     name={t("tooltipChange")}
-                    stroke="var(--primary)"
+                    stroke="var(--foreground)"
                     strokeWidth={2}
                     dot={false}
                     activeDot={{ r: 3 }}

@@ -36,6 +36,31 @@ interface FormatCurrencyOptions {
   locale?: string;
 }
 
+/**
+ * An amount from 10,000 up in three significant digits and the units of the
+ * language: NT$2.07M, NT$207萬. The number replaces the digits of the en-US
+ * format, because the Chinese formats name currencies differently from the rest
+ * of the app ("$" for TWD, "US$" for USD).
+ */
+function formatCompactCurrency(amount: number, currencyCode: string, locale: string): string {
+  const key = `compact:${locale}`;
+  let formatter = numberFormatterCache.get(key);
+  if (!formatter) {
+    formatter = new Intl.NumberFormat(locale, {
+      notation: "compact",
+      maximumSignificantDigits: 3,
+      // 1235萬 rather than 1230萬: it is no longer, and it does not look exact.
+      maximumFractionDigits: 0,
+      roundingPriority: "morePrecision",
+    });
+    numberFormatterCache.set(key, formatter);
+  }
+  return formatCurrency(Math.sign(amount), currencyCode).replace(
+    "1",
+    formatter.format(Math.abs(amount)),
+  );
+}
+
 const currencyFormatterCache = new Map<string, Intl.NumberFormat>();
 const numberFormatterCache = new Map<string, Intl.NumberFormat>();
 
@@ -47,14 +72,17 @@ export function formatCurrency(
   const options: FormatCurrencyOptions =
     typeof compactOrOptions === "boolean" ? { compact: compactOrOptions } : compactOrOptions;
 
-  const locale = options.locale || "en-US";
-  const notation = options.compact && Math.abs(amount) >= 10000 ? "compact" : "standard";
+  if (options.compact && Math.abs(amount) >= 10000 && Number.isFinite(amount)) {
+    return formatCompactCurrency(amount, currencyCode, options.locale || "en-US");
+  }
+  // A small compact amount stands next to shortened ones: same symbol as those.
+  const locale = (!options.compact && options.locale) || "en-US";
   const minDecimals =
     options.minDecimals ?? (options.decimals !== undefined ? options.decimals : 0);
   const maxDecimals =
     options.maxDecimals ?? (options.decimals !== undefined ? options.decimals : 0);
 
-  const cacheKey = `${locale}:${currencyCode}:${notation}:${minDecimals}:${maxDecimals}`;
+  const cacheKey = `${locale}:${currencyCode}:${minDecimals}:${maxDecimals}`;
 
   try {
     let formatter = currencyFormatterCache.get(cacheKey);
@@ -62,7 +90,6 @@ export function formatCurrency(
       formatter = new Intl.NumberFormat(locale, {
         style: "currency",
         currency: currencyCode,
-        notation,
         minimumFractionDigits: minDecimals,
         maximumFractionDigits: maxDecimals,
       });
@@ -112,22 +139,29 @@ export function formatPrice(
   });
 }
 
-export function formatNumber(amount: number, decimals = 2): string {
-  let formatter = numberFormatterCache.get(String(decimals));
+export function formatNumber(amount: number, decimals = 2, minDecimals = decimals): string {
+  const cacheKey = `${minDecimals}-${decimals}`;
+  let formatter = numberFormatterCache.get(cacheKey);
   if (!formatter) {
     formatter = new Intl.NumberFormat("en-US", {
-      minimumFractionDigits: decimals,
+      minimumFractionDigits: minDecimals,
       maximumFractionDigits: decimals,
     });
-    numberFormatterCache.set(String(decimals), formatter);
+    numberFormatterCache.set(cacheKey, formatter);
   }
   return formatter.format(amount);
 }
 
+/** A held or traded quantity as stored: up to 8 decimals, no padding zeros. */
 export function formatQuantity(qty: number, assetType: string): string {
-  if (assetType === "OPTION") return formatNumber(qty, 0);
-  const decimals = assetType === "CRYPTO" ? 7 : 2;
-  return formatNumber(qty, decimals);
+  // Cash rows of the transaction list have no asset type; money keeps its cents.
+  if (!assetType) return formatNumber(qty);
+  return formatNumber(qty, assetType === "OPTION" ? 0 : 8, 0);
+}
+
+/** Currency name in the app language, e.g. "日圓" for JPY in zh-TW. */
+export function currencyName(code: string, locale: string): string {
+  return new Intl.DisplayNames([locale], { type: "currency" }).of(code) ?? code;
 }
 
 export function getLocaleDefaultCurrency(locale: Locale): string {

@@ -30,7 +30,7 @@ export const GET = withAuth(
     if (limitedRefresh) return limitedRefresh;
 
     const quote = await fetchEquityQuote(symbol, marketLogOptions);
-    if (!quote) return failure("Only stock symbols can be tracked.", 400);
+    if (!quote) return failure("Only stocks and ETFs can be tracked.", 400);
     const cached = await cacheEquityQuote(quote);
 
     return ok({

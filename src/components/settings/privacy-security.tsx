@@ -1,12 +1,16 @@
 "use client";
 
 import Link from "next/link";
+import { unstable_rethrow } from "next/navigation";
+import { useFormStatus } from "react-dom";
+import { toast } from "sonner";
 import { useTranslations } from "next-intl";
 import { EyeIcon, EyeOffIcon, LogOutIcon, ShieldCheckIcon } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { signOutAfterDeletes } from "@/lib/undo-delete";
 import { Card, CardContent } from "@/components/ui/card";
 import { usePrivacyMode } from "@/components/layout/privacy-mode-context";
 import { ProfileAvatar, profileName, type AvatarProfile } from "@/components/layout/profile-avatar";
@@ -127,14 +131,47 @@ export function PrivacySecurity() {
   );
 }
 
+function SignOutButton() {
+  const t = useTranslations("settings");
+  const tCommon = useTranslations("common");
+  const { pending } = useFormStatus();
+  return (
+    <>
+      <Button
+        type="submit"
+        variant="outline"
+        disabled={pending}
+        className="h-11 md:h-8 w-full sm:min-w-[150px]"
+      >
+        <LogOutIcon className="mr-2 size-4" aria-hidden="true" />
+        {pending ? tCommon("signingOut") : t("signOut")}
+      </Button>
+      <span role="status" className="sr-only">
+        {pending ? tCommon("signingOut") : null}
+      </span>
+    </>
+  );
+}
+
 export function SessionActions({
   isDemo,
   signOutAction,
 }: {
   isDemo: boolean;
-  signOutAction: () => Promise<void>;
+  signOutAction: (deleteUnconfirmed: boolean) => Promise<void>;
 }) {
   const t = useTranslations("settings");
+  const tCommon = useTranslations("common");
+
+  async function signOut() {
+    try {
+      await signOutAfterDeletes(signOutAction);
+    } catch (error) {
+      unstable_rethrow(error);
+      toast.error(tCommon("signOutFailed"));
+    }
+  }
+
   return (
     <div className="border-t px-4 pt-6 lg:col-span-2">
       {isDemo ? (
@@ -144,7 +181,7 @@ export function SessionActions({
             <p className="text-sm text-muted-foreground">{t("demo.temporarySessionDescription")}</p>
           </div>
           <div className="flex w-full gap-2 sm:w-auto">
-            <form action={signOutAction} className="flex-1">
+            <form action={() => signOutAction(false)} className="flex-1">
               <Button type="submit" variant="outline" className="h-11 w-full md:h-8">
                 {t("demo.exit")}
               </Button>
@@ -160,11 +197,8 @@ export function SessionActions({
       ) : (
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <p className="text-sm text-muted-foreground">{t("signOutDesc")}</p>
-          <form action={signOutAction} className="w-full sm:w-auto">
-            <Button type="submit" variant="outline" className="h-11 md:h-8 w-full sm:min-w-[150px]">
-              <LogOutIcon className="mr-2 size-4" aria-hidden="true" />
-              {t("signOut")}
-            </Button>
+          <form action={signOut} className="w-full sm:w-auto">
+            <SignOutButton />
           </form>
         </div>
       )}

@@ -13,7 +13,7 @@ import {
   computeDrawdownSeries,
   computeConcentration,
   computeRemainingCostBasis,
-  addFirstAppearanceContributions,
+  resolveContributions,
 } from "@/lib/services/analysis-service";
 import type {
   NormalizedSnapshot,
@@ -398,6 +398,27 @@ describe("computePerformanceAttribution", () => {
     });
   });
 
+  it("returns every account, so totals cover more than the ten largest", () => {
+    const many: AccountMeta[] = Array.from({ length: 12 }, (_, i) => ({
+      id: `a${i}`,
+      name: `Account ${i}`,
+      category: "BANK",
+      type: "ASSET",
+    }));
+    const values = (value: number) => Object.fromEntries(many.map((a) => [a.id, value]));
+    const items = computePerformanceAttribution(
+      [
+        { date: "2026-01-01", accountValues: values(0) },
+        { date: "2026-03-01", accountValues: values(50_000) },
+      ],
+      many,
+      [],
+      "2026-01",
+    );
+    expect(items).toHaveLength(12);
+    expect(items.reduce((sum, item) => sum + item.totalDelta, 0)).toBe(600_000);
+  });
+
   it("returns [] when fewer than two snapshots", () => {
     expect(computePerformanceAttribution([], accounts, [], "2026-01")).toEqual([]);
   });
@@ -715,6 +736,19 @@ describe("computeConcentration", () => {
     expect(r.top[0].pct).toBeCloseTo(40);
   });
 
+  it("passes on an option's contract code so that its name can be translated", () => {
+    const option = {
+      name: "AAPL Jan 19 '29 $150 Call",
+      symbol: "AAPL290119C00150000",
+      assetType: "OPTION",
+      marketValueInBaseCurrency: 300,
+    };
+    const stock = { name: "Apple", symbol: "AAPL", marketValueInBaseCurrency: 200 };
+    const r = computeConcentration(assetSummary(1000, [option, stock]));
+    expect(r.top[0]).toMatchObject({ label: option.name, optionSymbol: option.symbol });
+    expect(r.top[1]).not.toHaveProperty("optionSymbol");
+  });
+
   it("falls back to symbol when a holding has no name", () => {
     const r = computeConcentration(
       assetSummary(500, [{ name: "", symbol: "BTC", marketValueInBaseCurrency: 500 }]),
@@ -732,6 +766,73 @@ describe("computeConcentration", () => {
     expect(r.top).toHaveLength(1);
     expect(r.top[0].pct).toBeCloseTo(50);
     expect(r.hhi).toBeCloseTo(0.25);
+  });
+});
+
+describe("computeConcentration — position identity", () => {
+  const holding = (
+    symbol: string,
+    name: string,
+    marketValueInBaseCurrency: number,
+    assetType = "STOCK",
+  ) => ({ symbol, name, marketValueInBaseCurrency, assetType });
+  const account = (id: string, over: Record<string, unknown>) => ({
+    id,
+    name: id,
+    type: "ASSET",
+    category: "BROKERAGE",
+    totalValueInBaseCurrency: 0,
+    holdings: [],
+    ...over,
+  });
+  const concentration = (totalAssets: number, accounts: unknown[]) =>
+    computeConcentration({ totalAssets, accounts } as unknown as NetWorthSummary);
+
+  it("counts one stock held under two names as one position, named after the larger one", () => {
+    const r = concentration(1000, [
+      account("a", { holdings: [holding("AAPL", "Apple", 18)] }),
+      account("b", { holdings: [holding("AAPL", "Apple Inc.", 19)] }),
+    ]);
+    expect(r.top.map((p) => p.label)).toEqual(["Apple Inc."]);
+    expect(r.topHoldingPct).toBeCloseTo(3.7);
+    expect(r.hhi).toBeCloseTo(0.037 ** 2);
+  });
+
+  it("uses the name another account has when the largest position has none", () => {
+    const r = concentration(1000, [
+      account("a", { holdings: [holding("AAPL", "Apple", 10)] }),
+      account("b", { holdings: [holding("AAPL", "", 90)] }),
+    ]);
+    expect(r.top.map((p) => p.label)).toEqual(["Apple"]);
+  });
+
+  it("keeps different assets with the same name or symbol apart", () => {
+    const r = concentration(1000, [
+      account("a", {
+        holdings: [
+          holding("SOL", "Solana", 300, "CRYPTO"),
+          holding("SOL", "Emeren", 200, "STOCK"),
+          holding("SOLX", "Solana", 100, "STOCK"),
+        ],
+      }),
+    ]);
+    expect(r.top.map((p) => [p.label, Math.round(p.pct)])).toEqual([
+      ["Solana", 30],
+      ["Emeren", 20],
+      ["Solana", 10],
+    ]);
+    expect(new Set(r.top.map((p) => p.key)).size).toBe(3);
+  });
+
+  it("keeps two homes with the same name, and a home named like a stock, apart", () => {
+    const home = { name: "Home", category: "PROPERTY" };
+    const r = concentration(1000, [
+      account("h1", { ...home, totalValueInBaseCurrency: 400 }),
+      account("h2", { ...home, totalValueInBaseCurrency: 300 }),
+      account("b", { holdings: [holding("HOME", "Home", 100)] }),
+    ]);
+    expect(r.top.map((p) => Math.round(p.pct))).toEqual([40, 30, 10]);
+    expect(new Set(r.top.map((p) => p.key)).size).toBe(3);
   });
 });
 
@@ -826,6 +927,21 @@ describe("computeRemainingCostBasis", () => {
     expect(result.hasCostBasis).toBe(false);
   });
 
+  it("spreads the same cost over the new share count after a split", () => {
+    const split = computeRemainingCostBasis([
+      { type: "BUY", quantity: 10, unitPrice: 100 },
+      { type: "BUY", quantity: 10, unitPrice: null },
+      { type: "EDIT", quantity: 20, unitPrice: null, isSplit: true },
+    ]);
+    expect(split).toMatchObject({ quantity: 40, costedQuantity: 20, costBasis: 1000 });
+
+    const reverse = computeRemainingCostBasis([
+      { type: "BUY", quantity: 10, unitPrice: 100 },
+      { type: "EDIT", quantity: -9, unitPrice: null, isSplit: true },
+    ]);
+    expect(reverse).toMatchObject({ quantity: 1, costedQuantity: 1, costBasis: 1000 });
+  });
+
   it("treats a zero EDIT delta as a no-op", () => {
     const result = computeRemainingCostBasis([
       { type: "BUY", quantity: 10, unitPrice: 100 },
@@ -838,12 +954,17 @@ describe("computeRemainingCostBasis", () => {
   });
 });
 
-describe("addFirstAppearanceContributions", () => {
+describe("resolveContributions — first appearance", () => {
   const accounts: AccountMeta[] = [
     { id: "old", name: "Old", category: "BROKERAGE", type: "ASSET" },
     { id: "new", name: "New", category: "BROKERAGE", type: "ASSET" },
     { id: "loan", name: "Loan", category: "LOAN", type: "LIABILITY" },
   ];
+  const history = (snapshots: SnapshotBreakdown[]) => ({
+    snapshots,
+    accounts,
+    unattributedDates: [],
+  });
 
   it("counts an account's value at its first snapshot as a contribution in that month", () => {
     const snapshots: SnapshotBreakdown[] = [
@@ -851,7 +972,7 @@ describe("addFirstAppearanceContributions", () => {
       { date: "2026-07-10", accountValues: { old: 10200, new: 100000 } },
       { date: "2026-08-10", accountValues: { old: 10300, new: 101000 } },
     ];
-    expect(addFirstAppearanceContributions(snapshots, accounts, [])).toEqual([
+    expect(resolveContributions(history(snapshots), [])).toEqual([
       { accountId: "new", monthKey: "2026-07", contributions: 100000 },
     ]);
   });
@@ -861,7 +982,7 @@ describe("addFirstAppearanceContributions", () => {
       { date: "2026-05-01", accountValues: { old: 10000 } },
       { date: "2026-06-01", accountValues: { old: 12000 } },
     ];
-    expect(addFirstAppearanceContributions(snapshots, accounts, [])).toEqual([]);
+    expect(resolveContributions(history(snapshots), [])).toEqual([]);
   });
 
   it("counts a newly appearing liability as a negative contribution", () => {
@@ -869,7 +990,7 @@ describe("addFirstAppearanceContributions", () => {
       { date: "2026-05-01", accountValues: { old: 10000 } },
       { date: "2026-06-03", accountValues: { old: 10000, loan: 5000 } },
     ];
-    expect(addFirstAppearanceContributions(snapshots, accounts, [])).toEqual([
+    expect(resolveContributions(history(snapshots), [])).toEqual([
       { accountId: "loan", monthKey: "2026-06", contributions: -5000 },
     ]);
   });
@@ -882,7 +1003,7 @@ describe("addFirstAppearanceContributions", () => {
       { date: "2026-05-01", accountValues: { old: 10000 } },
       { date: "2026-06-03", accountValues: { old: 10050, new: 0 } },
     ];
-    expect(addFirstAppearanceContributions(snapshots, accounts, flows)).toEqual(flows);
+    expect(resolveContributions(history(snapshots), flows)).toEqual(flows);
   });
 
   it("treats the first snapshot with a breakdown as the baseline (legacy rows have none)", () => {
@@ -890,7 +1011,7 @@ describe("addFirstAppearanceContributions", () => {
       { date: "2026-04-01", accountValues: {} },
       { date: "2026-05-01", accountValues: { old: 10000 } },
     ];
-    expect(addFirstAppearanceContributions(snapshots, accounts, [])).toEqual([]);
+    expect(resolveContributions(history(snapshots), [])).toEqual([]);
   });
 
   it("ignores deleted accounts it cannot sign", () => {
@@ -898,7 +1019,7 @@ describe("addFirstAppearanceContributions", () => {
       { date: "2026-05-01", accountValues: { old: 10000 } },
       { date: "2026-06-03", accountValues: { old: 10000, gone: 700 } },
     ];
-    expect(addFirstAppearanceContributions(snapshots, accounts, [])).toEqual([]);
+    expect(resolveContributions(history(snapshots), [])).toEqual([]);
   });
 });
 

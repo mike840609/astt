@@ -89,7 +89,9 @@ test.describe("stock tracker", () => {
 
     await page.getByRole("button", { name: "Add stock" }).first().click();
     await page.getByRole("combobox", { name: "Search stock" }).fill("Apple");
-    await page.getByRole("option", { name: /AAPL/i }).click();
+    const apple = page.getByRole("option", { name: /AAPL/i });
+    await expect(apple).toContainText("NASDAQ");
+    await apple.click();
     await page.getByLabel("Record date").fill("2026-06-01");
     await page.getByLabel("Note").fill("E2E stock tracker note");
     const [createResponse] = await Promise.all([
@@ -106,6 +108,9 @@ test.describe("stock tracker", () => {
     await expect(async () => {
       await page.reload();
       await expect(page.getByText("AAPL").filter({ visible: true }).first()).toBeVisible();
+      await expect(
+        page.getByText("NASDAQ", { exact: true }).filter({ visible: true }),
+      ).toBeVisible();
       await expect(
         page.getByText("E2E stock tracker note").filter({ visible: true }).first(),
       ).toBeVisible();

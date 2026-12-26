@@ -27,6 +27,7 @@ import { LargeTitleHeading } from "@/components/layout/large-title-heading";
 
 const CLIENT_NAMESPACES = [
   "settings",
+  "installApp",
   "toast",
   "languages",
   "dataManagement",

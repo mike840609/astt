@@ -1,5 +1,6 @@
 "use client";
 
+import { exchangeLabel } from "@/lib/exchange-label";
 import { useCommandTarget } from "@/hooks/use-command-target";
 
 import { UpcomingEvents } from "./upcoming-events";
@@ -460,7 +461,7 @@ function StockRow({
               variant="secondary"
               className="max-w-40 truncate bg-muted/40 text-[10px] font-medium text-muted-foreground"
             >
-              {stock.exchange}
+              {exchangeLabel(stock.exchange)}
             </Badge>
           )}
         </div>

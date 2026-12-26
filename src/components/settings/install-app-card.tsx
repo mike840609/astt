@@ -1,4 +1,9 @@
-import { getTranslations } from "next-intl/server";
+"use client";
+
+import { useSyncExternalStore } from "react";
+import { EllipsisVertical, MonitorDown } from "lucide-react";
+import { useTranslations } from "next-intl";
+import { getInstallPlatform, subscribeInstallStatus } from "@/lib/pwa-install-store";
 import { Card, CardContent } from "@/components/ui/card";
 
 function ShareIcon() {
@@ -17,30 +22,76 @@ function ShareIcon() {
   );
 }
 
-export async function InstallAppCard() {
-  const t = await getTranslations("installApp");
+const STEPS_CLASS =
+  "list-decimal list-inside space-y-2 text-sm text-muted-foreground bg-muted/30 p-4 rounded-md";
+
+// The icon in the first step is the control the user has to find in their browser.
+const BROWSER_STEPS = {
+  android: {
+    icon: EllipsisVertical,
+    description: "description",
+    steps: ["androidStep1", "androidStep2", "androidStep3"],
+  },
+  desktop: {
+    icon: MonitorDown,
+    description: "desktopDescription",
+    steps: ["desktopStep1", "desktopStep2", "desktopStep3"],
+  },
+} as const;
+
+function BrowserSteps({ platform }: { platform: keyof typeof BROWSER_STEPS }) {
+  const t = useTranslations("installApp");
+  const { icon: Icon, description, steps } = BROWSER_STEPS[platform];
+  const icon = () => (
+    <Icon className="inline-block size-4 align-text-bottom text-foreground" aria-hidden="true" />
+  );
+
+  return (
+    <>
+      <p className="text-sm text-muted-foreground">{t(description)}</p>
+      <ol className={STEPS_CLASS}>
+        {steps.map((step) => (
+          <li key={step}>{t.rich(step, { icon })}</li>
+        ))}
+      </ol>
+    </>
+  );
+}
+
+export function InstallAppCard() {
+  const t = useTranslations("installApp");
+  const platform = useSyncExternalStore(subscribeInstallStatus, getInstallPlatform, () => null);
+  if (!platform) return null;
 
   return (
     <section className="space-y-3 w-full">
-      <h2 className="text-lg font-semibold text-foreground">{t("title")}</h2>
+      <h2 className="text-lg font-semibold text-foreground">
+        {platform === "desktop" ? t("desktopTitle") : t("title")}
+      </h2>
       <Card className="overflow-hidden p-0">
         <CardContent className="p-4 space-y-4">
-          <div className="space-y-1">
-            <p className="text-sm font-medium">{t("platform")}</p>
-            <p className="text-sm text-muted-foreground">{t("description")}</p>
-          </div>
-          <ol className="list-decimal list-inside space-y-2 text-sm text-muted-foreground bg-muted/30 p-4 rounded-md">
-            <li>{t("step1")}</li>
-            <li>
-              <span className="inline-flex items-center gap-1.5">
-                {t("step2Before")}
-                <ShareIcon />
-                {t("step2After")}
-              </span>
-            </li>
-            <li>{t("step3")}</li>
-            <li>{t("step4")}</li>
-          </ol>
+          {platform === "ios" ? (
+            <>
+              <div className="space-y-1">
+                <p className="text-sm font-medium">{t("platform")}</p>
+                <p className="text-sm text-muted-foreground">{t("description")}</p>
+              </div>
+              <ol className={STEPS_CLASS}>
+                <li>{t("step1")}</li>
+                <li>
+                  <span className="inline-flex items-center gap-1.5">
+                    {t("step2Before")}
+                    <ShareIcon />
+                    {t("step2After")}
+                  </span>
+                </li>
+                <li>{t("step3")}</li>
+                <li>{t("step4")}</li>
+              </ol>
+            </>
+          ) : (
+            <BrowserSteps platform={platform} />
+          )}
         </CardContent>
       </Card>
     </section>

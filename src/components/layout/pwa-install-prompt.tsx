@@ -3,6 +3,7 @@
 import { useEffect, useRef } from "react";
 import { useLocale } from "next-intl";
 import { toast } from "sonner";
+import { setInstalledInTab } from "@/lib/pwa-install-store";
 import { publishUntilRendered } from "@/lib/pwa-install-hint";
 import { isStandalonePwa, shouldOfferPwaInstall } from "@/lib/pwa-install-status";
 import { CLIENT_STORAGE_KEYS, readClientStorage, writeClientStorage } from "@/lib/client-storage";
@@ -77,6 +78,7 @@ export function PwaInstallPrompt() {
     const handleBeforeInstallPrompt = (rawEvent: Event) => {
       const event = rawEvent as BeforeInstallPromptEvent;
       event.preventDefault();
+      setInstalledInTab(false);
 
       if (
         offeredRef.current ||
@@ -139,6 +141,7 @@ export function PwaInstallPrompt() {
     };
 
     const handleAppInstalled = () => {
+      setInstalledInTab(true);
       settled = true;
       toast.dismiss(TOAST_ID);
     };

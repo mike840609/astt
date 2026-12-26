@@ -1,3 +1,5 @@
+import { isAppleMobile } from "./pwa-install-status";
+
 type SafariPwaHintEnvironment = {
   userAgent: string;
   platform: string;
@@ -71,9 +73,7 @@ export function shouldShowSafariPwaHint({
 }: SafariPwaHintEnvironment): boolean {
   if (isStandalone || hasBeenShown) return false;
 
-  const isIOSDevice = /iPhone|iPad|iPod/.test(userAgent);
-  const isIPadOSDesktopMode = platform === "MacIntel" && maxTouchPoints > 1;
-  if (!isIOSDevice && !isIPadOSDesktopMode) return false;
+  if (!isAppleMobile({ userAgent, platform, maxTouchPoints })) return false;
 
   const isAlternativeIOSBrowser = IOS_BROWSER_TOKENS.some((token) => userAgent.includes(token));
   const isSafari = userAgent.includes("Safari") && !isAlternativeIOSBrowser;

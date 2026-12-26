@@ -1,6 +1,7 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
+import { EllipsisVertical, MonitorDown } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { getInstallPlatform, subscribeInstallStatus } from "@/lib/pwa-install-store";
 import { Card, CardContent } from "@/components/ui/card";
@@ -18,6 +19,42 @@ function ShareIcon() {
       <path d="M24 7h2v21h-2z" />
       <path d="M35 40H15c-1.7 0-3-1.3-3-3V19c0-1.7 1.3-3 3-3h7v2h-7c-.6 0-1 .4-1 1v18c0 .6.4 1 1 1h20c.6 0 1-.4 1-1V19c0-.6-.4-1-1-1h-7v-2h7c1.7 0 3 1.3 3 3v18c0 1.7-1.3 3-3 3z" />
     </svg>
+  );
+}
+
+const STEPS_CLASS =
+  "list-decimal list-inside space-y-2 text-sm text-muted-foreground bg-muted/30 p-4 rounded-md";
+
+// The icon in the first step is the control the user has to find in their browser.
+const BROWSER_STEPS = {
+  android: {
+    icon: EllipsisVertical,
+    description: "description",
+    steps: ["androidStep1", "androidStep2", "androidStep3"],
+  },
+  desktop: {
+    icon: MonitorDown,
+    description: "desktopDescription",
+    steps: ["desktopStep1", "desktopStep2", "desktopStep3"],
+  },
+} as const;
+
+function BrowserSteps({ platform }: { platform: keyof typeof BROWSER_STEPS }) {
+  const t = useTranslations("installApp");
+  const { icon: Icon, description, steps } = BROWSER_STEPS[platform];
+  const icon = () => (
+    <Icon className="inline-block size-4 align-text-bottom text-foreground" aria-hidden="true" />
+  );
+
+  return (
+    <>
+      <p className="text-sm text-muted-foreground">{t(description)}</p>
+      <ol className={STEPS_CLASS}>
+        {steps.map((step) => (
+          <li key={step}>{t.rich(step, { icon })}</li>
+        ))}
+      </ol>
+    </>
   );
 }
 
@@ -39,7 +76,7 @@ export function InstallAppCard() {
                 <p className="text-sm font-medium">{t("platform")}</p>
                 <p className="text-sm text-muted-foreground">{t("description")}</p>
               </div>
-              <ol className="list-decimal list-inside space-y-2 text-sm text-muted-foreground bg-muted/30 p-4 rounded-md">
+              <ol className={STEPS_CLASS}>
                 <li>{t("step1")}</li>
                 <li>
                   <span className="inline-flex items-center gap-1.5">
@@ -53,7 +90,7 @@ export function InstallAppCard() {
               </ol>
             </>
           ) : (
-            <p className="text-sm text-muted-foreground">{t(platform)}</p>
+            <BrowserSteps platform={platform} />
           )}
         </CardContent>
       </Card>

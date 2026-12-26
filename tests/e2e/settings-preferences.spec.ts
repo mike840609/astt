@@ -118,8 +118,12 @@ test("installation help matches the browser and disappears after installation", 
 }) => {
   await page.goto("/settings");
   const main = page.getByRole("main");
-  const instructions = main.getByText(isMobile ? /Open the browser menu/ : /install icon appears/);
+  const instructions = main
+    .getByRole("listitem")
+    .filter({ hasText: isMobile ? "Tap the menu button" : "Find the install icon" });
   await expect(instructions).toBeVisible();
+  // The step shows the control to look for, not only its name.
+  await expect(instructions.locator("svg")).toBeVisible();
   await expect(main.getByText(/Works in Safari/)).toHaveCount(0);
   await page.evaluate(() => window.dispatchEvent(new Event("appinstalled")));
   await expect(instructions).toHaveCount(0);

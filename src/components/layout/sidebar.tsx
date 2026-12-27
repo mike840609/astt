@@ -151,7 +151,7 @@ export function Sidebar({
     <aside
       suppressHydrationWarning
       className={cn(
-        "hidden md:flex flex-col border-r bg-sidebar/80 backdrop-blur-md text-sidebar-foreground glass z-10 shrink-0 transition-[width] duration-200 ease-out motion-reduce:transition-none overflow-x-hidden whitespace-nowrap",
+        "hidden md:flex flex-col border-r bg-sidebar text-sidebar-foreground z-10 classic:bg-sidebar/80 classic:shadow-sm classic:backdrop-blur-md shrink-0 transition-[width] duration-200 ease-out motion-reduce:transition-none overflow-x-hidden whitespace-nowrap",
         collapsed ? "w-[72px]" : "w-64",
       )}
     >
@@ -165,7 +165,7 @@ export function Sidebar({
           <>
             <AppIcon
               gradientId="sidebar-icon-g"
-              className="size-8 shrink-0 drop-shadow-lg dark:drop-shadow-[0_4px_12px_rgba(52,211,153,0.25)]"
+              className="size-8 shrink-0 classic:drop-shadow-lg classic:dark:drop-shadow-[0_4px_12px_rgba(52,211,153,0.25)]"
             />
             <div className="min-w-0 flex-1">
               <p className="text-xl font-bold tracking-tight text-foreground">{t("app.name")}</p>
@@ -255,13 +255,13 @@ export function Sidebar({
                     "mt-4 before:absolute before:inset-x-3 before:-top-2.5 before:h-px before:bg-border/60 [@media(max-height:669px)]:mt-2 [@media(max-height:669px)]:before:-top-1",
                   collapsed ? "justify-center px-2" : "gap-3 px-3",
                   isActive
-                    ? "bg-foreground/5 dark:bg-foreground/9 text-sidebar-foreground font-medium"
+                    ? "font-semibold text-sidebar-foreground classic:bg-foreground/5 classic:font-medium classic:dark:bg-foreground/9"
                     : "text-sidebar-foreground/75 hover:bg-foreground/3 dark:hover:bg-foreground/5 hover:text-foreground",
                 )}
               >
                 <Icon
                   aria-hidden
-                  className={cn("size-5 shrink-0 p-px", isActive && "text-primary")}
+                  className={cn("size-5 shrink-0 p-px", isActive && "classic:text-primary")}
                   strokeWidth={isActive ? 2 : 1.8}
                 />
                 {!collapsed && <span>{item.label}</span>}

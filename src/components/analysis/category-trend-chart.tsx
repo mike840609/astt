@@ -15,7 +15,7 @@ import { useLocale, useTranslations } from "next-intl";
 import { CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ChartEmptyState } from "./chart-empty-state";
 import { formatCurrency } from "@/lib/currencies";
-import { formatChartTick, formatMonthLabel, getMonthTickInterval } from "@/lib/chart-formatters";
+import { formatChartTick, formatMonthLabel } from "@/lib/chart-formatters";
 import { usePrivacyMode } from "@/components/layout/privacy-mode-context";
 import { useDensity } from "@/components/layout/density-context";
 import { useChartCrosshair } from "@/hooks/use-chart-crosshair";
@@ -142,7 +142,6 @@ export const CategoryTrendChart = memo(function CategoryTrendChart({ data, baseC
     [data, locale],
   );
   const hiddenCategoryCount = Math.max(0, categories.length - visibleCategories.length);
-  const xAxisInterval = getMonthTickInterval(chartData.length, density === "compact" ? 5 : 6);
 
   // Compose aria-label: title + subtitle + visible category list, so AT users
   // get the series enumeration that role="img" hides from the inline Legend.
@@ -209,17 +208,20 @@ export const CategoryTrendChart = memo(function CategoryTrendChart({ data, baseC
                     </linearGradient>
                   ))}
                 </defs>
-                <CartesianGrid strokeDasharray="3 3" className="stroke-muted" />
+                <CartesianGrid vertical={false} stroke="var(--border)" />
                 <XAxis
                   dataKey="label"
-                  interval={xAxisInterval}
+                  interval="preserveStartEnd"
+                  minTickGap={16}
                   padding={{ left: 16, right: 16 }}
                   tick={{ fontSize: 11 }}
-                  angle={-45}
-                  textAnchor="end"
-                  height={48}
+                  tickLine={false}
+                  axisLine={false}
+                  tickMargin={8}
                 />
                 <YAxis
+                  tickLine={false}
+                  axisLine={false}
                   width={50}
                   tick={{ fontSize: 12 }}
                   tickFormatter={(v) => (privacyMode ? "" : formatChartTick(v, locale))}

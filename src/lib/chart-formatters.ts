@@ -87,11 +87,6 @@ export function niceTicks(min: number, max: number, count = 5): { ticks: number[
   return { ticks, step };
 }
 
-export function getMonthTickInterval(pointCount: number, targetTicks = 6): number {
-  if (pointCount <= targetTicks) return 0;
-  return Math.max(0, Math.ceil(pointCount / targetTicks) - 1);
-}
-
 /**
  * Format a "YYYY-MM" key into a short localized month label (e.g. "Apr 2026").
  * Cached per locale in a module-level Map.

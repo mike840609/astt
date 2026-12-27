@@ -132,8 +132,8 @@ function TrendTooltip({
           key={i}
           label={entry.name}
           value={formatValue(entry.value)}
-          // The Area stroke can be a gradient url(); the series is always primary.
-          indicatorColor="var(--primary)"
+          // The Area stroke can be a gradient url(); name the series color itself.
+          indicatorColor="var(--trend-line)"
         />
       ))}
     </ChartTooltipContainer>
@@ -305,12 +305,19 @@ export function TrendChart({
           y1={plotArea.y}
           x2={x}
           y2={plotArea.y + plotArea.height}
-          stroke="var(--primary)"
+          stroke="var(--trend-line)"
           strokeWidth={1}
           strokeDasharray="4 3"
           strokeOpacity={0.6}
         />
-        <circle cx={x} cy={y} r={4} fill="var(--primary)" stroke="var(--card)" strokeWidth={2} />
+        <circle
+          cx={x}
+          cy={y}
+          r={4}
+          fill="var(--trend-line)"
+          stroke="var(--background)"
+          strokeWidth={2}
+        />
       </g>
     );
   };
@@ -371,7 +378,7 @@ export function TrendChart({
 
   return (
     <Card className="relative h-full flex flex-col pb-0">
-      <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-2 pb-2 px-4">
+      <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-2 pb-2">
         <div className="flex flex-col gap-1 min-w-0">
           <CardTitle className="text-foreground">{t("title")}</CardTitle>
           {periodChange && (
@@ -382,10 +389,10 @@ export function TrendChart({
                   : `${t("seriesChange")}: ${periodChange.delta >= 0 ? "+" : ""}${formatCurrency(periodChange.delta, baseCurrency, badgeAmount)}${periodChange.pct !== null ? ` (${periodChange.delta >= 0 ? "+" : ""}${periodChange.pct.toFixed(1)}%)` : ""}`
               }
               aria-hidden={privacyMode || undefined}
-              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-semibold tabular-nums ${
+              className={`inline-flex items-center gap-1 rounded text-sm font-medium tabular-nums classic:px-2 classic:py-0.5 ${
                 periodChange.delta >= 0
-                  ? "bg-[var(--gain)]/10 text-[var(--gain-ink)]"
-                  : "bg-[var(--loss)]/10 text-[var(--loss-ink)]"
+                  ? "text-[var(--gain-ink)] classic:bg-[var(--gain)]/10"
+                  : "text-[var(--loss-ink)] classic:bg-[var(--loss)]/10"
               }`}
             >
               {privacyMode ? (
@@ -395,7 +402,7 @@ export function TrendChart({
                   {periodChange.delta >= 0 ? "+" : ""}
                   {formatCurrency(periodChange.delta, baseCurrency, badgeAmount)}
                   {periodChange.pct !== null && (
-                    <span className="text-[11px]">
+                    <span>
                       ({periodChange.delta >= 0 ? "+" : ""}
                       {periodChange.pct.toFixed(1)}%)
                     </span>
@@ -432,7 +439,7 @@ export function TrendChart({
               value={pctMode}
               onValueChange={setPctMode}
               aria-label={t("valueModeLabel")}
-              className="gap-0 bg-muted p-0.5"
+              className="gap-0 classic:bg-muted classic:p-0.5"
               itemClassName="tabular-nums"
             />
           </div>
@@ -440,13 +447,13 @@ export function TrendChart({
       </CardHeader>
       <CardContent className="px-4 pb-0 flex-1 flex flex-col">
         {filtered.length === 0 || pctUnavailable ? (
-          <div className="flex-1 min-h-[200px] flex items-center justify-center text-muted-foreground text-sm">
+          <div className="flex-1 min-h-[240px] lg:min-h-[340px] flex items-center justify-center text-muted-foreground text-sm">
             {pctUnavailable ? t("pctUnavailable") : t("noData")}
           </div>
         ) : (
           <div
             ref={containerRef}
-            className={`relative flex-1 min-h-[200px] transition-[filter] duration-300 ${privacyMode ? "blur-sm pointer-events-none select-none" : ""}`}
+            className={`relative flex-1 min-h-[240px] lg:min-h-[340px] transition-[filter] duration-300 ${privacyMode ? "blur-sm pointer-events-none select-none" : ""}`}
           >
             {containerWidth > 0 && containerHeight > 0 && (
               <motion.div
@@ -463,18 +470,21 @@ export function TrendChart({
                   margin={{ top: 5, right: 5, left: 0, bottom: 0 }}
                   {...crosshairHandlers}
                 >
-                  <CartesianGrid strokeDasharray="3 3" className="stroke-muted" />
+                  <CartesianGrid vertical={false} stroke="var(--border)" />
                   <XAxis
                     dataKey="date"
-                    height={60}
+                    height={28}
                     tick={{ fontSize: 12 }}
-                    angle={-45}
-                    textAnchor="end"
+                    tickLine={false}
+                    axisLine={false}
+                    minTickGap={48}
                     tickFormatter={xTickFormatter}
                   />
                   <YAxis
                     width={yAxisWidth}
                     tick={{ fontSize: 12 }}
+                    tickLine={false}
+                    axisLine={false}
                     tickFormatter={(v: number) => yTickFormatter(v, yAxisTicks?.step)}
                     ticks={yAxisTicks?.ticks}
                     // niceTicks already caps the count; don't let recharts thin it unevenly.
@@ -499,16 +509,16 @@ export function TrendChart({
                   <Customized component={LinkedMarker} />
                   <defs>
                     <linearGradient id={strokeId} x1="0" y1="0" x2="1" y2="0">
-                      <stop offset={solidUntil} stopColor="var(--primary)" />
-                      <stop offset={solidUntil} stopColor="var(--primary)" stopOpacity={0} />
+                      <stop offset={solidUntil} stopColor="var(--trend-line)" />
+                      <stop offset={solidUntil} stopColor="var(--trend-line)" stopOpacity={0} />
                     </linearGradient>
                   </defs>
                   <Area
                     type="monotone"
                     dataKey={isPercentMode ? "netWorthPct" : "netWorth"}
-                    stroke={hasLive ? `url(#${strokeId})` : "var(--primary)"}
-                    fill="var(--primary)"
-                    fillOpacity={0.1}
+                    stroke={hasLive ? `url(#${strokeId})` : "var(--trend-line)"}
+                    fill="var(--trend-fill)"
+                    fillOpacity={1}
                     strokeWidth={2}
                     name={t("seriesName")}
                     isAnimationActive={isAnimationActive}
@@ -518,7 +528,7 @@ export function TrendChart({
                     <Line
                       type="linear"
                       dataKey="liveSegment"
-                      stroke="var(--primary)"
+                      stroke="var(--trend-line)"
                       strokeWidth={2}
                       strokeDasharray="4 4"
                       tooltipType="none"
@@ -534,7 +544,7 @@ export function TrendChart({
                       y={chartData.at(-1)?.liveSegment}
                       r={3.5}
                       fill="var(--card)"
-                      stroke="var(--primary)"
+                      stroke="var(--trend-line)"
                       strokeWidth={2}
                     />
                   )}
@@ -544,7 +554,7 @@ export function TrendChart({
           </div>
         )}
       </CardContent>
-      {footer && <div className="border-t border-border/40 px-4 pt-3 pb-4">{footer}</div>}
+      {footer && <div className="px-(--inset) pt-2 pb-3">{footer}</div>}
     </Card>
   );
 }

@@ -2,17 +2,14 @@
 
 import { useLayoutEffect, useRef, useState } from "react";
 import { DetailPopover, DetailRow, TaiwanTime } from "./detail-popover";
-import { BalanceComposition } from "./balance-composition";
-import { Card, CardContent } from "@/components/ui/card";
+import { Card } from "@/components/ui/card";
 import { signedPct } from "@/lib/chart-formatters";
 import { formatCurrency } from "@/lib/currencies";
 import { useTranslations, useLocale } from "next-intl";
 import { usePrivacyMode } from "@/components/layout/privacy-mode-context";
-import { useDensity } from "@/components/layout/density-context";
 import { useIsMobile } from "@/hooks/use-is-mobile";
 import { RollingNumber } from "./rolling-number";
 import type { NetWorthSummary } from "@/lib/types";
-import { Minus, TrendingUp, TrendingDown, Layers, Wallet } from "lucide-react";
 
 const HIDDEN = "***";
 
@@ -154,8 +151,6 @@ export function NetWorthCard({
   const t = useTranslations("netWorthCard");
   const locale = useLocale();
   const { privacyMode } = usePrivacyMode();
-  const { density } = useDensity();
-  const isCompact = density === "compact";
 
   const rawDelta = previousNetWorth !== undefined ? netWorth - previousNetWorth : 0;
   const hasChange = previousNetWorth !== undefined && previousNetWorth !== 0;
@@ -170,17 +165,11 @@ export function NetWorthCard({
   const delta = unsignedIfZero(rawDelta, deltaDecimals);
   const deltaSign = delta > 0 ? "+" : "";
   const isPositive = rawDelta > 0;
-  const DeltaIcon = flat ? Minus : isPositive ? TrendingUp : TrendingDown;
   const deltaColor = flat
     ? "text-muted-foreground"
     : isPositive
       ? "text-[var(--gain-ink)]"
       : "text-[var(--loss-ink)]";
-  const bgDeltaColor = flat
-    ? "md:bg-muted"
-    : isPositive
-      ? "md:bg-[var(--gain)]/10"
-      : "md:bg-[var(--loss)]/10";
   const snapshotLabel = previousSnapshotDate
     ? new Intl.DateTimeFormat(locale, { month: "short", day: "numeric", timeZone: "UTC" }).format(
         new Date(previousSnapshotDate),
@@ -202,9 +191,9 @@ export function NetWorthCard({
   };
   const assetCount = summary.accounts.filter((a) => a.type === "ASSET").length;
   const liabilityCount = summary.accounts.filter((a) => a.type === "LIABILITY").length;
-  const secondaryValue = (amount: number, className = "") => {
+  const secondaryValue = (amount: number) => {
     if (!secondaryCurrency) return null;
-    const styles = `relative truncate text-xs text-muted-foreground tabular-nums ${className}`;
+    const styles = "relative truncate text-xs text-muted-foreground tabular-nums";
     return secondaryRate === undefined ? (
       <p className={styles}>{privacyMode ? HIDDEN : `— ${secondaryCurrency}`}</p>
     ) : (
@@ -217,150 +206,112 @@ export function NetWorthCard({
     );
   };
 
+  // Assets minus liabilities equals net worth, set like the foot of a balance sheet.
+  const lines = [
+    { label: t("totalAssets"), amount: totalAssets, count: assetCount },
+    { label: t("totalLiabilities"), amount: -totalLiabilities, count: liabilityCount },
+  ];
+
   return (
     <Card
       data-testid="net-worth-card"
-      className={`net-worth-summary relative grid min-w-0 grid-cols-[minmax(0,3fr)_minmax(6.5rem,2fr)] gap-x-3 gap-y-0 md:gap-x-6 md:rounded-2xl md:shadow-sm animate-in fade-in slide-in-from-bottom-4 motion-normal fill-mode-both ${isCompact ? "px-2.5 py-3 md:px-4" : "px-4 py-5 md:px-6 md:py-4"}`}
+      className="relative min-w-0 gap-0 border-t-0! py-0 classic:px-5 classic:py-4 classic:shadow-sm"
     >
-      <div className={`max-md:hidden ${privacyMode ? "hero-mesh-neutral" : meshClass}`} />
-      <CardContent className="relative flex min-w-0 flex-col justify-center px-0">
-        <div className="flex items-center gap-1 max-[360px]:gap-0.5 md:gap-2.5 mb-[5px] md:mb-1.5 whitespace-nowrap overflow-hidden">
-          <div className="h-8 w-8 max-md:mr-0.5 rounded-full bg-primary/10 flex items-center justify-center text-primary shrink-0">
-            <Layers className="h-4 w-4" />
+      <div
+        aria-hidden
+        className={`hidden classic:md:block ${privacyMode ? "hero-mesh-neutral" : meshClass}`}
+      />
+      <dl className="@container relative min-w-0">
+        {lines.map(({ label, amount, count }) => (
+          <div key={label} className="flex items-baseline justify-between gap-4 py-1.5 md:py-2">
+            <dt className="shrink-0 text-[15px]">
+              {label}
+              <span className="sr-only"> {t("accountCount", { count })}</span>
+            </dt>
+            <dd className="relative min-w-0 flex-1 text-right">
+              <FitCurrency
+                amount={unsignedIfZero(amount, 0)}
+                currency={baseCurrency}
+                privacy={privacyMode}
+                className="relative truncate text-[15px] tabular-nums"
+              />
+              {secondaryValue(amount)}
+            </dd>
           </div>
-          <p className="text-xs md:text-sm font-medium text-muted-foreground truncate">
-            {t("netWorth")}
-          </p>
-          <span aria-hidden="true" className="text-xs text-muted-foreground">
-            ·
-          </span>
-          <span className="text-xs font-medium text-muted-foreground">{baseCurrency}</span>
-        </div>
-        <FitCurrency
-          amount={unsignedIfZero(netWorth, 0)}
-          animate
-          currency={baseCurrency}
-          privacy={privacyMode}
-          className="relative text-[28px] max-md:leading-9 md:text-3xl lg:text-4xl font-bold text-foreground tracking-[-0.02em] mt-1 whitespace-nowrap tabular-nums truncate"
-        />
-        {secondaryValue(netWorth, "mt-1")}
-        {hasChange && (
-          <div className="mt-3.5 flex flex-wrap items-center gap-x-3 gap-y-1 md:mt-3">
-            {privacyMode ? (
-              <div className="flex items-center gap-1 md:gap-2 text-xs text-muted-foreground">
-                <span className="rounded-full md:bg-muted md:px-2.5 md:py-1">{HIDDEN}</span>
-                <span>{HIDDEN}</span>
-              </div>
-            ) : (
-              <DetailPopover
-                id="delta"
-                title={t("comparison")}
-                className="flex max-w-full items-center gap-2 max-md:gap-1"
-                trigger={
-                  <>
-                    <span
-                      className={`inline-flex items-center gap-1.5 md:px-2.5 md:py-1 rounded-full text-xs font-semibold ${bgDeltaColor} ${deltaColor} min-w-0 tabular-nums`}
-                    >
-                      <DeltaIcon className="h-3.5 w-3.5 max-md:hidden shrink-0" />
-                      <FitCurrency
-                        amount={delta}
-                        maxDecimals={deltaDecimals}
-                        currency={baseCurrency}
-                        prefix={deltaSign}
-                        privacy={privacyMode}
-                        className="relative truncate"
-                      />
-                    </span>
-                    <span className={`shrink-0 text-xs font-semibold tabular-nums ${deltaColor}`}>
-                      <span className="md:hidden">(</span>
-                      {pctLabel}
-                      <span className="md:hidden">)</span>
-                    </span>
-                  </>
-                }
-              >
-                <DetailRow label={t("snapshotTime")}>
-                  <TaiwanTime value={snapshotCreatedAt} />
-                </DetailRow>
-                <DetailRow label={t("snapshotValue")}>
-                  {comparisonMoney(snapshotValue ?? previousNetWorth)}
-                </DetailRow>
-                {adjustment !== 0 && (
-                  <>
-                    <DetailRow label={t("adjustment")}>
-                      {adjustment > 0 ? "+" : ""}
-                      {comparisonMoney(adjustment)}
-                    </DetailRow>
-                    <DetailRow label={t("adjustedBaseline")}>
-                      {comparisonMoney(previousNetWorth)}
-                    </DetailRow>
-                  </>
-                )}
-                <DetailRow label={t("currentValue")}>{comparisonMoney(netWorth)}</DetailRow>
-                <DetailRow separated label={t("difference")}>
-                  <span className={deltaColor}>
-                    {deltaSign}
-                    {formatCurrency(delta, baseCurrency, { maxDecimals: deltaDecimals })} (
-                    {pctLabel})
-                  </span>
-                </DetailRow>
-              </DetailPopover>
-            )}
-            {snapshotLabel && (
-              <p className="max-md:sr-only text-xs text-muted-foreground">
-                {t("sinceSnapshot", { date: snapshotLabel })}
-              </p>
-            )}
-          </div>
-        )}
-      </CardContent>
-
-      <div className="relative grid min-w-0 self-center gap-6 text-right md:gap-4">
-        {[
-          {
-            label: t("totalAssets"),
-            mobileLabel: t("assets"),
-            amount: totalAssets,
-            count: assetCount,
-            Icon: Wallet,
-            color: "text-[var(--gain-ink)]",
-          },
-          {
-            label: t("totalLiabilities"),
-            mobileLabel: t("liabilities"),
-            amount: totalLiabilities,
-            count: liabilityCount,
-            Icon: TrendingDown,
-            color: "text-[var(--loss-ink)]",
-          },
-        ].map(({ label, mobileLabel, amount, count, Icon, color }) => (
-          <CardContent key={label} className="flex min-w-0 flex-col justify-center px-0">
-            <div className="flex items-center justify-end gap-1 md:gap-1.5 whitespace-nowrap overflow-hidden">
-              <Icon className={`size-3.5 md:size-4 shrink-0 ${color}`} />
-              <p className="text-xs md:text-sm font-medium text-muted-foreground truncate">
-                <span className="md:hidden">{mobileLabel}</span>
-                <span className="hidden md:inline">{label}</span>
-              </p>
-              <span className="min-w-4 shrink-0 rounded-[5px] bg-foreground/[0.06] px-1 text-center text-[11px] leading-4 font-medium text-muted-foreground tabular-nums">
-                <span aria-hidden="true">{count}</span>
-                <span className="sr-only">{t("accountCount", { count })}</span>
-              </span>
-            </div>
+        ))}
+        <div className="flex items-baseline justify-between gap-x-4 border-t border-rule border-b-[3px] @max-[18rem]:flex-col @max-[18rem]:items-stretch [border-bottom-style:double] pt-3 pb-2.5">
+          <dt className="shrink-0 text-[15px] font-semibold">
+            {t("netWorth")} <span>{baseCurrency}</span>
+          </dt>
+          <dd data-testid="net-worth-total" className="relative min-w-0 flex-1 text-right">
             <FitCurrency
-              amount={unsignedIfZero(amount, 0)}
+              amount={unsignedIfZero(netWorth, 0)}
+              animate
               currency={baseCurrency}
               privacy={privacyMode}
-              className={`relative text-base md:text-xl font-semibold ${color} whitespace-nowrap tabular-nums truncate`}
+              className="relative truncate text-[34px] leading-[1.15] font-semibold tracking-[-0.02em] whitespace-nowrap tabular-nums xl:text-[40px]"
             />
-            {secondaryValue(amount)}
-          </CardContent>
-        ))}
-      </div>
-      <BalanceComposition
-        assets={totalAssets}
-        liabilities={totalLiabilities}
-        privacy={privacyMode}
-      />
+            {secondaryValue(netWorth)}
+          </dd>
+        </div>
+      </dl>
+      {hasChange && (
+        <div className="relative mt-2.5 flex min-h-5 flex-wrap items-center justify-between gap-x-3 gap-y-1 text-sm">
+          <p className="text-muted-foreground">
+            {snapshotLabel && t("sinceSnapshot", { date: snapshotLabel })}
+          </p>
+          {privacyMode ? (
+            <div className="flex items-center gap-2 text-muted-foreground">
+              <span>{HIDDEN}</span>
+              <span>{HIDDEN}</span>
+            </div>
+          ) : (
+            <DetailPopover
+              id="delta"
+              title={t("comparison")}
+              className={`flex max-w-full items-center gap-2 font-medium tabular-nums ${deltaColor}`}
+              trigger={
+                <>
+                  <FitCurrency
+                    amount={delta}
+                    maxDecimals={deltaDecimals}
+                    currency={baseCurrency}
+                    prefix={deltaSign}
+                    privacy={privacyMode}
+                    className="relative truncate"
+                  />
+                  <span className="shrink-0">{pctLabel}</span>
+                </>
+              }
+            >
+              <DetailRow label={t("snapshotTime")}>
+                <TaiwanTime value={snapshotCreatedAt} />
+              </DetailRow>
+              <DetailRow label={t("snapshotValue")}>
+                {comparisonMoney(snapshotValue ?? previousNetWorth)}
+              </DetailRow>
+              {adjustment !== 0 && (
+                <>
+                  <DetailRow label={t("adjustment")}>
+                    {adjustment > 0 ? "+" : ""}
+                    {comparisonMoney(adjustment)}
+                  </DetailRow>
+                  <DetailRow label={t("adjustedBaseline")}>
+                    {comparisonMoney(previousNetWorth)}
+                  </DetailRow>
+                </>
+              )}
+              <DetailRow label={t("currentValue")}>{comparisonMoney(netWorth)}</DetailRow>
+              <DetailRow separated label={t("difference")}>
+                <span className={deltaColor}>
+                  {deltaSign}
+                  {formatCurrency(delta, baseCurrency, { maxDecimals: deltaDecimals })} ({pctLabel})
+                </span>
+              </DetailRow>
+            </DetailPopover>
+          )}
+        </div>
+      )}
     </Card>
   );
 }

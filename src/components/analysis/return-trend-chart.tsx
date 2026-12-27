@@ -15,7 +15,7 @@ import { useLocale, useTranslations } from "next-intl";
 import { CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ChartEmptyState } from "./chart-empty-state";
 import { ChartContainer, ChartTooltip, type ChartConfig } from "@/components/ui/chart";
-import { attachMonthLabels, getMonthTickInterval } from "@/lib/chart-formatters";
+import { attachMonthLabels } from "@/lib/chart-formatters";
 import { usePrivacyMode } from "@/components/layout/privacy-mode-context";
 import { useDensity } from "@/components/layout/density-context";
 import { useChartAnimation } from "@/hooks/use-chart-animation";
@@ -93,7 +93,6 @@ export const ReturnTrendChart = memo(function ReturnTrendChart({ points }: Props
   const { handlers: crosshairHandlers } = useChartCrosshair();
   const { isAnimationActive, onAnimationEnd } = useChartAnimation();
   useEffect(() => startTransition(() => setMounted(true)), []);
-  const xAxisInterval = getMonthTickInterval(points.length, density === "compact" ? 5 : 6);
 
   const hasData = points.some((p) => p.monthlyReturn !== null);
   const chartData = useMemo(() => attachMonthLabels(points, locale), [points, locale]);
@@ -149,17 +148,20 @@ export const ReturnTrendChart = memo(function ReturnTrendChart({ points }: Props
                   margin={{ top: 8, right: 4, left: 0, bottom: 12 }}
                   {...crosshairHandlers}
                 >
-                  <CartesianGrid strokeDasharray="3 3" className="stroke-muted" />
+                  <CartesianGrid vertical={false} stroke="var(--border)" />
                   <ReferenceLine y={0} stroke="var(--border)" strokeWidth={1.5} />
                   <XAxis
                     dataKey="label"
-                    interval={xAxisInterval}
+                    interval="preserveStartEnd"
+                    minTickGap={16}
                     tick={{ fontSize: 11 }}
-                    angle={-45}
-                    textAnchor="end"
-                    height={48}
+                    tickLine={false}
+                    axisLine={false}
+                    tickMargin={8}
                   />
                   <YAxis
+                    tickLine={false}
+                    axisLine={false}
                     width={50}
                     tick={{ fontSize: 12 }}
                     tickFormatter={(v: number) => (privacyMode ? "" : `${Math.round(v * 100)}%`)}
@@ -171,7 +173,7 @@ export const ReturnTrendChart = memo(function ReturnTrendChart({ points }: Props
                   <Bar
                     dataKey="monthlyReturn"
                     name={t("seriesMonthlyReturn")}
-                    radius={[3, 3, 0, 0]}
+                    radius={[2, 2, 0, 0]}
                     maxBarSize={28}
                     isAnimationActive={isAnimationActive}
                     onAnimationEnd={onAnimationEnd}

@@ -57,7 +57,7 @@ export function PrivacySecurity() {
       <h2 className="text-lg font-semibold text-foreground">{t("privacy.title")}</h2>
       <Card className="overflow-hidden p-0">
         <CardContent className="p-0">
-          <div className="flex flex-col gap-3 border-b bg-muted/20 p-4 sm:flex-row sm:items-start sm:justify-between">
+          <div className="flex flex-col gap-3 border-b classic:bg-muted/20 px-(--inset) py-4 sm:flex-row sm:items-start sm:justify-between">
             <div className="flex gap-3">
               <RowIcon>
                 <ShieldCheckIcon className="size-4" aria-hidden="true" />
@@ -77,7 +77,7 @@ export function PrivacySecurity() {
             </Badge>
           </div>
 
-          <div className="flex flex-col gap-4 border-b p-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex flex-col gap-4 border-b px-(--inset) py-4 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex gap-3">
               <RowIcon>
                 {privacyMode ? (
@@ -114,7 +114,7 @@ export function PrivacySecurity() {
             </Button>
           </div>
 
-          <div className="flex gap-3 p-4">
+          <div className="flex gap-3 px-(--inset) py-4">
             <RowIcon>
               <ShieldCheckIcon className="size-4" aria-hidden="true" />
             </RowIcon>

@@ -97,14 +97,14 @@ export function GoalCard({ data, baseCurrency, accounts, defaultCurrency }: Goal
       <Card
         id={`goal-${goal.id}`}
         tabIndex={-1}
-        className="focus:ring-2 focus:ring-ring border border-border/50 bg-card card-gradient shadow-sm hover:shadow-lg transition-all motion-normal rounded-xl overflow-hidden"
+        className="row-card focus:ring-2 focus:ring-ring classic:border classic:border-border/50 classic:card-gradient classic:shadow-sm classic:hover:shadow-lg transition-all motion-normal classic:overflow-hidden"
       >
-        <CardContent className="p-5 space-y-4">
+        <CardContent className="space-y-4 classic:p-5">
           {/* Header row */}
           <div className="flex items-start justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
               <div
-                className={`h-9 w-9 rounded-full flex items-center justify-center shrink-0 ${isCompleted ? "bg-primary/20 text-primary" : "bg-muted text-muted-foreground"}`}
+                className={`hidden classic:flex h-9 w-9 rounded-full items-center justify-center shrink-0 ${isCompleted ? "bg-primary/20 text-primary" : "bg-muted text-muted-foreground"}`}
               >
                 {isCompleted ? (
                   <CheckCircle2 className="h-5 w-5" aria-hidden="true" />
@@ -113,7 +113,7 @@ export function GoalCard({ data, baseCurrency, accounts, defaultCurrency }: Goal
                 )}
               </div>
               <div className="min-w-0">
-                <p className="font-semibold text-sm leading-snug truncate">{goal.name}</p>
+                <p className="font-semibold leading-snug truncate">{goal.name}</p>
                 <p className="text-xs text-muted-foreground mt-0.5">
                   {scopeLabel}
                   {scopeDetail && ` · ${scopeDetail}`}
@@ -155,10 +155,10 @@ export function GoalCard({ data, baseCurrency, accounts, defaultCurrency }: Goal
               aria-valuemin={0}
               aria-valuemax={100}
               aria-label={goal.name}
-              className="h-2.5 w-full rounded-full bg-muted/60 overflow-hidden"
+              className="h-1.5 w-full bg-muted overflow-hidden classic:h-2.5 classic:rounded-full classic:bg-muted/60"
             >
               <div
-                className={`h-full rounded-full transition-all motion-normal ${isCompleted ? "bg-primary" : "bg-primary/80"}`}
+                className={`h-full classic:rounded-full transition-all motion-normal ${isCompleted ? "bg-primary" : "bg-primary classic:bg-primary/80"}`}
                 style={{ width: `${progressClamped}%` }}
               />
             </div>

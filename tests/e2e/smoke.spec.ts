@@ -201,7 +201,7 @@ test("3. dashboard renders the net-worth card and trend chart section", async ({
 
     await expect(netWorthCard).not.toContainText("***");
     // The total rolls in (from zero on desktop) and every digit settles on its real value.
-    const total = netWorthCard.locator("[title]").first();
+    const total = netWorthCard.getByTestId("net-worth-total").locator("[title]").first();
     await expect
       .poll(() =>
         total.evaluate((element) => {
@@ -213,42 +213,21 @@ test("3. dashboard renders the net-worth card and trend chart section", async ({
         }),
       )
       .toBe(true);
-    const cards = netWorthCard.locator("[data-slot=card-content]");
-    await expect(
-      cards.nth(1).getByText(isMobile ? "Assets" : "Total Assets", { exact: true }),
-    ).toBeVisible();
-    const heights = () => cards.evaluateAll((nodes) => nodes.map((node) => node.clientHeight));
+    // Assets, liabilities and the net worth they add up to, top to bottom.
+    const lines = netWorthCard.locator("dl > div");
+    await expect(lines.locator("dt")).toHaveText([
+      /^Total Assets/,
+      /^Total Liabilities/,
+      /^Net Worth/,
+    ]);
+    const heights = () => lines.evaluateAll((nodes) => nodes.map((node) => node.clientHeight));
     const visibleHeights = await heights();
-    expect(visibleHeights).toHaveLength(3);
-    const [net, assets, debts] = await cards.evaluateAll((nodes) =>
-      nodes.map((node) => node.getBoundingClientRect().toJSON()),
-    );
-    const composition = netWorthCard.getByTestId("balance-composition");
-    await expect(netWorthCard).toHaveAttribute("data-slot", "card");
-    await expect(netWorthCard.locator("[data-slot=card]")).toHaveCount(0);
-    expect(assets.left).toBeGreaterThan(net.right);
-    expect(debts.left).toBe(assets.left);
-    expect(debts.top).toBeGreaterThan(assets.bottom);
-    await expect(composition).toBeVisible();
-    await expect(composition.locator("dd")).toHaveCount(2);
+    await expect(lines.last()).toHaveCSS("border-bottom-style", "double");
     if (isMobile) {
       await expect(page.getByTestId("dashboard-highlight")).toBeHidden();
-      expect(debts.top - assets.bottom).toBeCloseTo(24);
-      const totals = netWorthCard
-        .locator(":scope > div")
-        .filter({ has: page.locator("[data-slot=card-content]") })
-        .last();
-      await expect(totals).toHaveCSS("border-left-width", "0px");
-      await expect(cards.nth(2)).toHaveCSS("border-top-width", "0px");
       await expect(
         netWorthCard.locator("details, summary, button:not([data-testid=delta-trigger])"),
       ).toHaveCount(0);
-      await expect(cards.first().locator(":scope > [title]").first()).toHaveCSS(
-        "font-size",
-        "28px",
-      );
-      await expect(cards.nth(1).getByText(/^\d+$/, { exact: true }).first()).toBeVisible();
-      await expect(netWorthCard).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
       await page.locator("header").getByRole("button", { name: "Hide values" }).tap();
     } else {
       const highlight = page.getByTestId("dashboard-highlight");
@@ -257,12 +236,11 @@ test("3. dashboard renders the net-worth card and trend chart section", async ({
       await expect(changes).toBeVisible();
       const summary = await netWorthCard.boundingBox();
       const label = await changes.boundingBox();
-      expect(label!.x).toBeGreaterThan(summary!.x + summary!.width);
-      expect(label!.y).toBeGreaterThanOrEqual(summary!.y);
-      expect(label!.y).toBeLessThan(summary!.y + summary!.height);
+      expect(label!.x).toBeCloseTo(summary!.x);
+      expect(label!.y).toBeGreaterThan(summary!.y + summary!.height);
       const menu = highlight.getByRole("heading").getByRole("button");
       await expect(menu).toHaveAccessibleName("Net Worth Change");
-      await expect(page.getByTitle("Choose top-right card")).toHaveCount(1);
+      await expect(page.getByTitle("Choose what shows below net worth")).toHaveCount(1);
       await menu.press("Enter");
       const options = page.getByRole("menuitemradio");
       await expect(options).toHaveCount(3);
@@ -294,7 +272,6 @@ test("3. dashboard renders the net-worth card and trend chart section", async ({
     await expect(netWorthCard.locator("[title]")).toHaveCount(0);
     await expect(netWorthCard).not.toContainText("%");
     expect(await heights()).toEqual(visibleHeights);
-    await expect(composition.locator("[style*=width]")).toHaveCount(0);
   } finally {
     const deleteRes = await page.request.delete("/api/accounts", {
       data: { ids: [accountBody.data.id] },

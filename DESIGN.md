@@ -1,22 +1,22 @@
 ---
 name: astt
-description: A native-feeling personal finance cockpit for net worth, holdings, history, goals, projections, and portfolio analysis.
+description: A private balance sheet for assets, debts and net worth over time, native on the phone and dense on the desktop.
 colors:
   background: "oklch(0.99 0.003 260)"
   foreground: "oklch(0.15 0.02 260)"
   card: "oklch(1 0 0)"
   card-foreground: "oklch(0.15 0.02 260)"
-  primary: "oklch(0.6 0.16 150)"
+  primary: "oklch(0.485 0.16 150)"
   primary-foreground: "oklch(0.98 0.005 150)"
   secondary: "oklch(0.96 0.01 260)"
   secondary-foreground: "oklch(0.2 0.02 260)"
   muted: "oklch(0.96 0.01 260)"
-  muted-foreground: "oklch(0.55 0.02 260)"
+  muted-foreground: "oklch(0.53 0.02 260)"
   destructive: "oklch(0.6 0.18 20)"
   border: "oklch(0.9 0.02 260)"
   input: "oklch(0.63 0.02 260)"
-  ring: "oklch(0.6 0.16 150)"
-  sidebar: "oklch(0.98 0.005 260)"
+  ring: "oklch(0.485 0.16 150)"
+  sidebar: "{colors.background}"
   chart-1: "oklch(0.6 0.16 150)"
   chart-2: "oklch(0.65 0.12 210)"
   chart-3: "oklch(0.6 0.15 260)"
@@ -98,17 +98,16 @@ components:
     height: "2rem"
     padding: "0.25rem 0.625rem"
     typography: "{typography.body}"
-  card-default:
-    backgroundColor: "{colors.card}"
-    textColor: "{colors.card-foreground}"
-    rounded: "{rounded.xl}"
-    padding: "1rem"
-  badge-primary:
-    backgroundColor: "{colors.primary}"
-    textColor: "{colors.primary-foreground}"
-    rounded: "{rounded.full}"
-    height: "1.25rem"
-    padding: "0.125rem 0.5rem"
+  section-default:
+    backgroundColor: "transparent"
+    textColor: "{colors.foreground}"
+    rounded: "0"
+    padding: "1rem 0"
+  badge-default:
+    backgroundColor: "transparent"
+    textColor: "{colors.foreground}"
+    rounded: "0"
+    padding: "0"
     typography: "{typography.label}"
 ---
 
@@ -116,33 +115,43 @@ components:
 
 ## 1. Overview
 
-**Creative North Star: "The Native Ledger"**
+**Creative North Star: "The Private Balance Sheet"**
 
-astt should feel like a private financial instrument that happens to live in the browser: native in motion, calm in color, and exacting with numbers. The system borrows heavily from iOS for mobile behavior, then becomes denser and more keyboard-friendly on desktop.
+astt records what someone owns and owes, and how that changes over months and years. It is not a bookkeeping app for single transactions. The home page therefore reads like a balance sheet: assets, less debts, equals net worth, then the trend that led there, then every account that adds up to the same total.
 
-The visual atmosphere is restrained and breathable. The active color schema supplies the brand accent, chart family, gain/loss semantics, and net-worth hero wash. Data can carry richer color, but the chrome should stay quiet so financial information remains the center of gravity.
+Structure comes from rules, alignment and type weight, the way a printed statement does it, not from boxes. On the phone the app keeps native iOS manners; on the desktop it becomes denser and more keyboard-friendly.
 
-The system explicitly rejects generic fintech navy-and-gold dashboards, crypto-neon trading terminals, decorative SaaS glassmorphism, spreadsheet-like clutter on mobile, and web dialogs that break the installed-app illusion.
+The system rejects generic fintech navy-and-gold dashboards, crypto-neon trading terminals, decorative SaaS glassmorphism, the same rounded card repeated for every module, spreadsheet-like clutter on mobile, and web dialogs that break the installed-app illusion.
 
 **Key Characteristics:**
 
+- Conclusion and total first, then what they are made of.
+- Sections divided by rules on one flat canvas.
+- Tabular, right-aligned numbers; one emphasis per row.
 - Native mobile patterns: large titles, floating tab bar, bottom sheets, swipe actions, haptics, safe areas.
-- Dense but legible desktop patterns: collapsible sidebar, command palette, sticky headers, keyboard shortcuts, compact mode.
-- Data-first restraint: tinted surfaces, thin rings, tabular numbers, soft state color.
-- One color schema controls chart tokens, gain/loss, and dashboard hero gradients. The astt mark stays green.
+- Dense but legible desktop patterns: collapsible sidebar, command palette, keyboard shortcuts, compact mode.
 - Motion with purpose: pull feedback, route direction, theme reveal, skeleton loading, chart crosshair state.
+
+### Two Looks
+
+Settings offers a Style switch. It changes the look only: layout, content and order are the same in both.
+
+- **Plain** (default): this document. No attribute on `<html>`.
+- **Classic**: the earlier cards, shadows, ambient gradients, net-worth mesh and saturated dark palette, under `data-look="classic"`. An inline script restores it before first paint.
+
+Design for Plain first. Use the `classic:` variant for the few utilities that differ, `list-panel` for a table or list of rows, and `px-(--inset)` for padding that only exists inside a box. Never use a look to add, remove or move content.
 
 ## 2. Colors
 
-The default palette is a cool financial neutral field with emerald as the active voice and a richer chart spectrum reserved for data. Additional schemas are available from Settings: Anthropic, Ocean, Violet, Amber, and Rose. Each schema retints the same semantic roles rather than adding separate market-convention toggles.
+The default palette is a near-neutral field with green as the active voice and a chart spectrum reserved for data. Additional schemas are available from Settings: Anthropic, Ocean, Violet, Amber, and Rose. Each schema retints the same semantic roles rather than adding separate market-convention toggles.
 
 ### Primary
 
-- **Schema Primary**: Used for primary actions, active navigation, chart series 1, focus rings, and default gain styling. Its role is signal, not decoration.
+- **Schema Primary**: Used for the one primary action on a page, chart series 1, progress, focus rings, and default gain styling. Its role is signal, not decoration. The net-worth trend is `--foreground`, not primary.
 
 ### Secondary
 
-- **Quiet Slate Wash**: Used for secondary controls, muted panels, segmented controls, hover states, and low-priority grouping surfaces.
+- **Quiet Slate Wash**: Used for secondary controls and hover states.
 
 ### Tertiary
 
@@ -150,14 +159,21 @@ The default palette is a cool financial neutral field with emerald as the active
 
 ### Neutral
 
-- **Paper Background**: The light base, almost white with a cool blue tint, used for the main page canvas.
+- **Paper Background**: The light base, almost white with a cool blue tint, used for the main page canvas and the sidebar. It is a single color with no gradient.
 - **Ink Foreground**: The default text color, a cool near-black tuned away from pure black.
-- **Card Plane**: The top surface for cards, dialogs, popovers, and sheets.
-- **Hairline Border**: The structural divider color for cards, sidebars, sticky headers, and list rows.
+- **Card Plane**: The top surface for dialogs, popovers, sheets, and Classic cards.
+- **Rule** (`--rule`): The strong line that opens a section or closes a total. Softer than the text, stronger than a hairline.
+- **Hairline Border**: The structural divider between rows, and the edge of the sidebar and sticky headers.
 - **Control Stroke** (`--input`): The boundary of fields, selects, outline buttons, and slider tracks. It keeps at least 3:1 on background, card, popover, and muted in every schema and both themes. Never use it for dividers or as a fill; quiet field tints come from `--secondary` and `--muted`.
 - **Muted Text**: Secondary labels, timestamps, hints, placeholders, and helper copy.
 
+### Dark
+
+Every schema shares one near-neutral charcoal: background `oklch(0.205 0.004 160)`, foreground `oklch(0.945 0.003 160)`, muted text `oklch(0.72 0.008 160)`, hairline `oklch(0.32 0.006 160)`, rule `oklch(0.63 0.008 160)`. The schema changes only `--primary`, `--ring` and the chart tokens, at chroma 0.11 or less. The iOS launch image and the browser theme color use the same background (`#161816` in `src/lib/ios-startup.ts`); run `pnpm generate:ios-startup` after changing it.
+
 ### Semantic Direction
+
+- `--warning` marks caution (stale prices, unpriced holdings, the demo banner). It is not a direction and not an error.
 
 - `--gain` and `--loss` are semantic tokens controlled by the active color schema. Do not add Taiwan/US red-up or green-up switches.
 - `--gain` always follows the schema identity (`--chart-1`). `--loss` defaults to `--chart-2`, but a schema whose `chart-1`/`chart-2` hues sit too close (Ocean, Violet, Amber, Rose all started within ~20–40°) overrides `--loss` with a distinct counter-hue so direction stays legible. Keep loss off the red/green axis (cool, non-locale) rather than forcing a red down-color.
@@ -167,7 +183,7 @@ The default palette is a cool financial neutral field with emerald as the active
 
 ### Named Rules
 
-**The Schema Is Color Authority Rule.** Color Schema owns primary, chart, gain/loss, and hero-gradient colors. Do not create separate color preferences for direction or icons.
+**The Schema Is Color Authority Rule.** Color Schema owns primary, chart, and gain/loss colors. Do not create separate color preferences for direction or icons. The Style switch chooses how surfaces are drawn, not their hue.
 
 **The Chart Color Boundary Rule.** High-chroma spectrum colors belong in charts and semantic status only. Product chrome stays neutral.
 
@@ -185,14 +201,16 @@ The default palette is a cool financial neutral field with emerald as the active
 
 - **Display** (700, 2.25rem, 1.1): Mobile large titles and the largest net-worth value. Use sparingly.
 - **Headline** (700, 1.875rem, 1.2): Page titles and major section openings on desktop.
-- **Title** (500, 1rem, 1.375): Card titles, dialog titles, table group labels, and component headers.
+- **Title** (600, 1rem, 1.375): Section titles, dialog titles, total rows, and component headers.
 - **Body** (400, 1rem, 1.5): Default reading text, form input text, descriptions, and table content. Cap prose around 65-75 characters.
 - **Label** (500, 0.875rem, 1.25): Buttons, nav labels, helper labels, chips, and compact UI captions.
-- **Mono** (500, 0.875rem, 1.25): Keyboard hints, currency codes, technical values, and fixed-width comparisons.
+- **Mono** (500, 0.875rem, 1.25): Keyboard hints, tickers, and technical values. Money and currency codes use the sans with tabular numbers.
 
 ### Named Rules
 
 **The Tabular Money Rule.** Financial values must use stable width behavior where possible, especially in animated counts, tables, histories, and summaries.
+
+**The Plain Label Rule.** Labels are sentence case at normal tracking. No small uppercase kickers with wide letter-spacing, no icon beside a title, and no subtitle unless the number could be misread without it.
 
 **The Native Scale Rule.** Do not add display fonts or fluid marketing typography inside product surfaces. Use the system sans stack and fixed product sizes.
 
@@ -200,19 +218,25 @@ The default palette is a cool financial neutral field with emerald as the active
 
 ## 4. Elevation
 
-The system uses tonal layering first, thin rings second, and shadows as state feedback. Cards rest on subtle surface/ring contrast; stronger shadows appear on hover, mobile floating navigation, popovers, bottom bars, and pull-to-refresh indicators.
+The page is flat. Lines separate content; only things that float above the page have a shadow.
+
+### Lines
+
+- **2px `--rule`**: opens a section, table or list.
+- **1px `--border`**: separates rows, and repeated items such as watchlist stocks or goals.
+- **1px `--rule`**: closes a subtotal.
+- **3px double `--rule`**: net worth only, on the headline and at the foot of the account table.
 
 ### Shadow Vocabulary
 
-- **Resting Card** (`shadow-sm` plus `ring-foreground/10` or `border-border/50`): Default card depth without making every panel float.
-- **Interactive Lift** (`hover:shadow-lg` with `hover:-translate-y-1`): Dashboard metric cards and premium cards only.
+- **Overlays**: Popovers, menus, dialogs and sheets.
 - **Mobile Dock** (`0 8px 24px -8px rgba(0,0,0,0.3)`): Floating bottom navigation, stronger in dark mode.
-- **Dark Ambient Panel** (`0 4px 24px -4px rgba(0,0,0,0.5)`): Dark-mode glass/premium cards where tonal contrast needs help.
 - **App Icon Shadow**: Preserve existing `drop-shadow-lg` and dark-mode SVG shadow treatment.
+- **Classic only**: resting card shadow, hover lift on goal cards, and the net-worth mesh.
 
 ### Named Rules
 
-**The Surface Before Shadow Rule.** Use background, border, ring, and spacing before adding a shadow. Shadows are earned by overlays, hover, or floating navigation.
+**The Line Before Surface Rule.** Use spacing and a line before a background, and a background before a shadow. Shadows belong to overlays and floating navigation.
 
 **The No Decorative Glass Rule.** Blur is allowed for sticky or fixed overlays where content passes underneath. Do not use decorative glass cards as a default surface.
 
@@ -231,26 +255,26 @@ Buttons are compact, native, and stateful rather than ornamental.
 
 Every control takes a 44×44px tap on coarse pointers. Keep small controls visually small with the transparent `touch-target` hit area when nothing else to tap lies within it; otherwise make the control itself taller (`mobileTouch`, `pointer-coarse:`). Desktop sizes do not change.
 
-### Chips
+### Chips and Labels
 
-Chips are rounded pills for filters, ranges, deltas, and small state labels.
+- **Words, not capsules:** Currency, category, asset type, transaction type and change are plain text.
+- **Ranges and units:** Text buttons with the current one in bold over a 2px underline.
+- **Pills** are for filters the user can remove, and the active tab of the mobile dock.
 
-- **Style:** `h-5`, full-pill radius, `px-2`, text-xs medium.
-- **State:** Active chips use primary fill or a primary tint. Inactive chips are muted text with hover fill.
+### Sections
 
-### Cards / Containers
+A section is a rule, a title, and rows. `Card` draws it: in Plain it has a 2px rule on top and no border, radius, background, shadow or side padding.
 
-Cards frame data modules, not entire page sections.
+- **Once per page:** Show a number or a view once. When another page holds the full version, link to it instead of repeating a small one. The activity calendar lives on History and the treemap on Accounts.
+- **Lists over charts for a few parts:** Allocation, currency exposure and concentration are ranked rows with a share. Keep charts for change over time or many parts.
+- **Rows:** Label left, amounts right with tabular numbers. Debts and their totals are negative.
+- **Nesting:** Never a box inside a section. Use spacing or a hairline.
 
-- **Corner Style:** Rounded-xl for base cards, rounded-2xl for mobile grouped cards and hero metrics.
-- **Background:** Card token for ordinary surfaces; `background/80` with border/ring for premium cards and sticky translucent layers.
-- **Shadow Strategy:** Resting cards stay subtle; hover lift is reserved for dashboard metric cards.
-- **Border:** Thin ring or hairline border only.
-- **Internal Padding:** Base cards use 16px; compact cards use 12px; hero cards use 16-24px depending on density.
+### Net Worth
 
-### Net Worth Hero
+Total assets, total debts and net worth are three rows of one statement, with the net worth largest and closed by a double rule. The change since the last snapshot sits below it. The desktop pairs it with a large trend chart: a `--foreground` line with no fill, horizontal gridlines and level labels.
 
-The net-worth card may carry a soft animated mesh and bottom accent, but both must derive from schema tokens (`--gain`, `--loss`, `--primary`, and chart tokens). The mesh is a data/state wash, not a marketing hero.
+The account table repeats the same arithmetic with every account, its change over the past 90 days and its share, and ends on the same net worth. When the history is shorter than 90 days, leave the change column out rather than show a partial period.
 
 ### App Icon / Favicon
 
@@ -267,9 +291,9 @@ Fields should feel native and low-friction for financial entry.
 
 ### Navigation
 
-Navigation changes shape by device but keeps the same vocabulary of icons and active tint.
+Navigation changes shape by device but keeps the same icons and order.
 
-- **Desktop Sidebar:** 256px expanded or 72px collapsed, sidebar background at 80% opacity with backdrop blur. Mark the current page with a neutral tint (5% foreground in light mode, 9% in dark mode), a primary-colored icon, and medium-weight sidebar text. Keep the active row free of borders and shadows.
+- **Desktop Sidebar:** 256px expanded or 72px collapsed, on the page background behind a hairline. Mark the current page with bold full-strength text and icon; other rows stay muted. No tint, border or shadow.
 - **Mobile Header:** Safe-area aware, large-title synchronized, with logo fading away as the page title collapses.
 - **Mobile Tab Bar:** Floating full-pill dock modeled on Facebook's iOS tab bar: 49px tall, 12px side gutters, max-width 28rem, opaque surface. It sits `--mobile-dock-offset` above the screen bottom — sinking 12px into the home-indicator safe area (22px on a notched iPhone) and keeping 12px where there is none. Icon-only, five items only. Active item uses a primary icon and a primary tint pill inset 6px/5px within its full-height tap cell; inactive icons stay muted until hover/tap. Without visible labels, each tab's name ships as its `aria-label`.
 - **Command Entry:** The desktop sidebar uses a flat search row with a platform-specific monospace keyboard hint.
@@ -280,7 +304,7 @@ Dialogs use popover surfaces, rounded-xl corners, thin rings, and compact text. 
 
 ### Charts
 
-Charts should be quiet until touched. Use schema chart tokens for all series. Crosshair, range chips, and sticky value callouts must prioritize readability over decorative animation. Heatmaps and trend states should use semantic gain/loss tokens with iconography or labels when direction matters. Text on a colored tile takes a near-black or near-white ink from the tile's own color and keeps 4.5:1; never fade it with opacity.
+Charts should be quiet until touched. Use schema chart tokens for all series. Draw horizontal gridlines only, keep axis labels level, and drop labels that do not fit instead of angling them. Crosshair, ranges, and sticky value callouts must prioritize readability over decorative animation. Heatmaps and trend states should use semantic gain/loss tokens with iconography or labels when direction matters. Text on a colored tile takes a near-black or near-white ink from the tile's own color and keeps 4.5:1; never fade it with opacity.
 
 ## 6. Do's and Don'ts
 
@@ -293,6 +317,7 @@ Charts should be quiet until touched. Use schema chart tokens for all series. Cr
 - **Do** provide hover, focus-visible, active, disabled, loading, error, empty, compact, privacy, dark, and reduced-motion states for product components.
 - **Do** keep chart palettes distinct and role-based. Data can be colorful; chrome should stay restrained.
 - **Do** treat Color Schema as the only color customization surface.
+- **Do** check both looks, both themes and every schema when changing a shared surface.
 
 ### Don't:
 
@@ -302,5 +327,7 @@ Charts should be quiet until touched. Use schema chart tokens for all series. Cr
 - **Don't** introduce spreadsheet-like clutter on mobile. Mobile lists should be grouped, touch-safe, and disclosure-driven.
 - **Don't** use web dialogs where a bottom sheet is expected on mobile.
 - **Don't** use side-stripe borders, gradient text, hero-metric marketing layouts, or repeated identical icon-card grids in new work.
+- **Don't** wrap every module in the same rounded card, or put an icon and a subtitle on a title that is already clear.
+- **Don't** add glows, gradients or patterns to a surface. The app mark is the only gradient.
 - **Don't** use pure black, pure white, full-saturation inactive states, or color as decoration without a data or state role.
 - **Don't** add separate up/down color settings, icon-style variants, or locale-driven direction colors.

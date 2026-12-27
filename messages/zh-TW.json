@@ -186,6 +186,10 @@
     "refreshing": "更新中...",
     "refreshExchangeRates": "更新匯率",
     "creating": "建立中...",
+    "look": "風格",
+    "lookDescription": "只改變外觀，版面與內容相同",
+    "lookPlain": "簡潔",
+    "lookClassic": "經典",
     "density": "顯示密度",
     "densityDescription": "調整卡片與列的間距",
     "densityComfortable": "舒適",
@@ -290,7 +294,7 @@
     "emptyAction": "新增您的第一個帳戶",
     "emptyHint": "系統每日擷取快照，隨著歷史累積，圖表會逐漸顯示。",
     "summary": {
-      "choose": "選擇右上角卡片",
+      "choose": "選擇要放在淨資產下方的內容",
       "changes": "淨資產變化",
       "goals": "目標進度",
       "currency": "貨幣曝險",
@@ -862,8 +866,6 @@
     "cellToday": "{label}，今天"
   },
   "netWorthCard": {
-    "assets": "總資產",
-    "liabilities": "總負債",
     "netWorth": "淨資產",
     "totalAssets": "總資產",
     "totalLiabilities": "總負債",
@@ -952,22 +954,23 @@
   "concentration": {
     "title": "集中度",
     "subtitle": "最大持倉佔總資產的比重。",
-    "largestPosition": "最大持倉",
     "level_low": "分散良好",
     "level_moderate": "中度集中",
     "level_high": "高度集中"
   },
   "accountsSummary": {
     "title": "所有帳戶",
-    "noAccounts": "尚無帳戶。",
-    "addFirstAccount": "新增您的第一個帳戶",
     "colAccount": "帳戶",
     "colCategory": "類別",
     "colType": "類型",
     "colValue": "價值（{currency}）",
     "colShare": "佔比",
     "colPercentage": "%",
-    "total": "小計"
+    "total": "小計",
+    "colChange": "近 {days} 天",
+    "totalAssets": "資產合計",
+    "totalLiabilities": "負債合計",
+    "netWorth": "淨資產"
   },
   "accountsList": {
     "addItem": "新增持倉",
@@ -1519,9 +1522,6 @@
     "internalTestButton": "內部測試登入",
     "internalTestPasswordPlaceholder": "內部測試密碼",
     "or": "或",
-    "trust1": "登入驗證由您的部署環境掌控",
-    "trust2": "您的資料私密保存，絕不出售",
-    "trust3": "只有您能查看自己的投資組合",
     "footerBefore": "您的資料受到保護。閱讀我們的",
     "footerLink": "隱私政策",
     "tooManyAttempts": "登入嘗試次數過多，請幾分鐘後再試。",

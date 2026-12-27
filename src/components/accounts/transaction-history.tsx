@@ -111,7 +111,7 @@ function SwipeableTxRow({
         },
       ]}
       onFullSwipe={onDelete}
-      className="flex items-center gap-3 px-4 py-3.5 bg-card hover:bg-muted/40 active:bg-muted/60 transition-colors relative z-10"
+      className="flex items-center gap-3 px-(--inset) py-3.5 bg-background classic:bg-card hover:bg-muted active:bg-muted transition-colors relative z-10"
     >
       <div className="flex-1 min-w-0">
         <div className="flex items-center gap-2">
@@ -681,10 +681,10 @@ export function TransactionHistory({
         ) : (
           dateGroups.map(({ dateKey, items }) => (
             <div key={dateKey}>
-              <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground mb-2 px-1">
+              <p className="text-xs font-semibold text-muted-foreground mb-1 classic:mb-2 classic:px-1">
                 {dateKey}
               </p>
-              <div className="rounded-2xl overflow-hidden border border-border/40 bg-card">
+              <div className="overflow-hidden border-t border-border classic:rounded-2xl classic:border classic:border-border/40 classic:bg-card">
                 {items.map((tx, index) => {
                   const isCash = (tx as SerializedTransaction & { isCash?: boolean }).isCash;
                   const typeVariant = cashTypeVariant(tx.type, Boolean(isCash));
@@ -704,7 +704,7 @@ export function TransactionHistory({
                   if (pendingDeleteIds.has(tx.id)) return null;
                   return (
                     <div key={tx.id}>
-                      {index > 0 && <div className="h-px bg-border/60 mx-4" />}
+                      {index > 0 && <div className="h-px bg-border/60 mx-(--inset)" />}
                       <SwipeableTxRow
                         tx={tx}
                         typeLabel={typeLabel}

@@ -186,6 +186,10 @@
     "refreshing": "Refreshing...",
     "refreshExchangeRates": "Refresh Exchange Rates",
     "creating": "Creating...",
+    "look": "Style",
+    "lookDescription": "Changes the look only. Layout and content stay the same",
+    "lookPlain": "Plain",
+    "lookClassic": "Classic",
     "density": "Display Density",
     "densityDescription": "Control the spacing of cards and rows",
     "densityComfortable": "Comfortable",
@@ -290,7 +294,7 @@
     "emptyAction": "Add your first account",
     "emptyHint": "Snapshots are captured daily, so charts fill in as your history grows.",
     "summary": {
-      "choose": "Choose top-right card",
+      "choose": "Choose what shows below net worth",
       "changes": "Net Worth Change",
       "goals": "Goal Progress",
       "currency": "Currency Exposure",
@@ -337,7 +341,7 @@
       },
       "aside": {
         "title": "What unlocks next",
-        "description": "Once an account exists, this view becomes your live cockpit for changes, allocation, exposure, goals, and performance.",
+        "description": "Once an account exists, this page shows your net worth, what changed, and what it is made of.",
         "progressLabel": "Next step",
         "progressHint": "Totals and allocation appear as soon as you add an account. The charts start with the first record, made automatically at 05:30 Taiwan time."
       }
@@ -508,7 +512,7 @@
       "steps": {
         "accounts": {
           "title": "Add accounts",
-          "description": "Choose the balances and holdings that should feed the cockpit."
+          "description": "Choose the balances and holdings to include."
         },
         "snapshots": {
           "title": "Capture snapshots",
@@ -862,8 +866,6 @@
     "cellToday": "{label}, today"
   },
   "netWorthCard": {
-    "assets": "Assets",
-    "liabilities": "Liabilities",
     "netWorth": "Net Worth",
     "totalAssets": "Total Assets",
     "totalLiabilities": "Total Liabilities",
@@ -952,22 +954,23 @@
   "concentration": {
     "title": "Concentration",
     "subtitle": "Largest positions as a share of total assets.",
-    "largestPosition": "Largest position",
     "level_low": "Well diversified",
     "level_moderate": "Moderately concentrated",
     "level_high": "Highly concentrated"
   },
   "accountsSummary": {
     "title": "All Accounts",
-    "noAccounts": "No accounts yet.",
-    "addFirstAccount": "Add your first account",
     "colAccount": "Account",
     "colCategory": "Category",
     "colType": "Type",
     "colValue": "Value ({currency})",
     "colShare": "Share",
     "colPercentage": "%",
-    "total": "Total"
+    "total": "Total",
+    "colChange": "Past {days} days",
+    "totalAssets": "Total assets",
+    "totalLiabilities": "Total liabilities",
+    "netWorth": "Net worth"
   },
   "accountsList": {
     "addItem": "Add Holding",
@@ -1519,9 +1522,6 @@
     "internalTestButton": "Internal Test Login",
     "internalTestPasswordPlaceholder": "Internal test password",
     "or": "or",
-    "trust1": "Authentication stays under your deployment's control",
-    "trust2": "Your data is private & never sold",
-    "trust3": "Only you can see your portfolio",
     "footerBefore": "Your data stays private. Read our",
     "footerLink": "Privacy Policy",
     "tooManyAttempts": "Too many sign-in attempts. Try again in a few minutes.",

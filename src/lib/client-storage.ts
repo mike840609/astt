@@ -26,6 +26,7 @@ export const CLIENT_STORAGE_KEYS = {
   dashboardSummary: key("dashboard-summary", "asset-tracker:dashboard-summary"),
   recentCommands: (userId: string) =>
     key(`recent-commands:${userId}`, `asset-tracker:recent-commands:${userId}`),
+  look: key("look", "asset-tracker:look"),
   density: key("density", "asset-tracker:density"),
   projectionAmount: (userId: string, currency: string, field: "expenses" | "savings") =>
     `${PROJECTION_AMOUNT_PREFIX}${userId}:${currency}:${field}`,

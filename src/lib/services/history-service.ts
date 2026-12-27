@@ -1,6 +1,7 @@
 import "server-only";
 import { cacheLife, cacheTag } from "next/cache";
 import { prisma } from "@/lib/prisma";
+import { taiwanCalendarDay } from "@/lib/app-day";
 import { getAllExchangeRates, resolveRate } from "./exchange-rate-service";
 import { getCachedNetWorthSummary } from "./net-worth-service";
 import type { Decimal } from "@/generated/prisma/internal/prismaNamespace";
@@ -514,10 +515,14 @@ export async function getRawHistoryWithBreakdown(
   userId: string,
   targetBaseCurrency: string,
   from?: Date,
+  to?: Date,
 ): Promise<RawHistoryData> {
   const [snapshotsRaw, accountsRaw, allRatesMap] = await Promise.all([
     prisma.netWorthSnapshot.findMany({
-      where: { userId, ...(from ? { date: { gte: from } } : {}) },
+      where: {
+        userId,
+        ...(from || to ? { date: { ...(from && { gte: from }), ...(to && { lte: to }) } } : {}),
+      },
       select: { date: true, breakdown: true, baseCurrency: true, createdAt: true },
       orderBy: { date: "asc" },
     }),
@@ -587,6 +592,34 @@ export async function getRawHistoryWithBreakdown(
   const deletedAccounts = Array.from(deletedTypes, ([id, type]) => ({ id, type }));
 
   return { snapshots, accounts, unattributedDates, deletedAccounts };
+}
+
+/** A daily snapshot can be missing; look back this far before giving up. */
+const BASELINE_GAP_DAYS = 7;
+
+/**
+ * Per-account values `days` ago in the target currency, from the closest
+ * snapshot on or before that business day. Null when none stored a breakdown.
+ */
+export async function getAccountValuesBefore(
+  userId: string,
+  targetBaseCurrency: string,
+  days: number,
+): Promise<Record<string, number> | null> {
+  "use cache";
+  cacheTag("snapshots");
+  cacheTag(`history:${userId}`);
+  cacheTag("accounts");
+  cacheTag(`accounts:${userId}`);
+  cacheTag("exchange-rates");
+  cacheLife("hours");
+
+  const cutoff = taiwanCalendarDay(new Date());
+  cutoff.setUTCDate(cutoff.getUTCDate() - days);
+  const from = new Date(cutoff);
+  from.setUTCDate(from.getUTCDate() - BASELINE_GAP_DAYS);
+  const { snapshots } = await getRawHistoryWithBreakdown(userId, targetBaseCurrency, from, cutoff);
+  return snapshots.findLast((snapshot) => snapshot.hasBreakdown)?.accountValues ?? null;
 }
 
 /**

@@ -6,13 +6,12 @@ import { DeferredDashboardSection } from "@/components/dashboard/deferred-dashbo
 import { allowsPrefetch, scheduleMobilePrefetch } from "@/components/layout/mobile-prefetch";
 
 describe("dashboard startup", () => {
-  it("keeps the heatmap loading pattern without generating hundreds of cells", () => {
+  it("loads the trend with a handful of placeholders", () => {
     const html = renderToStaticMarkup(createElement(TrendChartSkeleton));
-    expect(html.match(/heatmap-placeholder/g)).toHaveLength(2);
     expect(html.match(/data-slot="skeleton"/g)?.length).toBeLessThan(10);
   });
 
-  it.each(["trend", "heatmap", "planning", "portfolio", "accounts"] as const)(
+  it.each(["trend", "portfolio", "accounts"] as const)(
     "reserves space for %s on phones and preserves desktop HTML",
     (stage) => {
       const render = (mobile: boolean) => {

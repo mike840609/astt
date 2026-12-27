@@ -179,7 +179,7 @@ export function DailyChangeChart({ snapshots, baseCurrency, className }: Props) 
                 margin={{ top: 8, right: 2, left: 0, bottom: 8 }}
                 {...crosshairHandlers}
               >
-                <CartesianGrid strokeDasharray="3 3" className="stroke-muted" vertical={false} />
+                <CartesianGrid vertical={false} stroke="var(--border)" />
                 <ReferenceLine y={0} stroke="var(--border)" strokeWidth={1} />
                 <XAxis
                   dataKey="label"
@@ -203,7 +203,7 @@ export function DailyChangeChart({ snapshots, baseCurrency, className }: Props) 
                 />
                 <Bar
                   dataKey="change"
-                  radius={[3, 3, 3, 3]}
+                  radius={[1, 1, 1, 1]}
                   isAnimationActive={isAnimationActive}
                   onAnimationEnd={onAnimationEnd}
                 >

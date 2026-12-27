@@ -30,12 +30,12 @@ export function AccountsNavPanel({
       aria-label={t("nav.accounts")}
       className="hidden lg:flex flex-col w-44 xl:w-52 shrink-0 gap-1 pt-0.5 sticky top-6 self-start"
     >
-      <p className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground px-2 pb-1">
+      <p className="text-[10px] font-semibold text-muted-foreground px-2 pb-1">
         {t("nav.accounts")}
       </p>
       {assets.length > 0 && (
         <div className="space-y-0.5">
-          <p className="text-[10px] uppercase tracking-wider text-muted-foreground px-2 pt-1 pb-0.5">
+          <p className="text-[10px] text-muted-foreground px-2 pt-1 pb-0.5">
             {t("accountsList.assets")}
           </p>
           {assets.map((account) => (
@@ -45,7 +45,7 @@ export function AccountsNavPanel({
       )}
       {liabilities.length > 0 && (
         <div className="space-y-0.5 mt-2">
-          <p className="text-[10px] uppercase tracking-wider text-muted-foreground px-2 pt-1 pb-0.5">
+          <p className="text-[10px] text-muted-foreground px-2 pt-1 pb-0.5">
             {t("accountsList.liabilities")}
           </p>
           {liabilities.map((account) => (
@@ -71,11 +71,11 @@ function NavItem({
       transitionTypes={["nav-forward"]}
       className={`flex items-center gap-2 px-2 py-1.5 rounded-lg text-sm transition-colors ${
         isActive
-          ? "bg-primary/10 text-primary font-medium"
+          ? "font-semibold text-foreground classic:bg-primary/10 classic:font-medium classic:text-primary"
           : "text-muted-foreground hover:bg-muted/60 hover:text-foreground"
       }`}
     >
-      <span className="shrink-0">{icon}</span>
+      <span className="hidden shrink-0 classic:inline">{icon}</span>
       <span className="truncate min-w-0">{account.name}</span>
     </Link>
   );

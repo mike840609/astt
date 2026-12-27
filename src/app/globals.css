@@ -3,6 +3,18 @@
 @import "shadcn/tailwind.css";
 
 @custom-variant dark (&:is(.dark *));
+/* Surfaces that only the optional "classic" look draws. See "Looks" below. */
+@custom-variant classic (&:is([data-look="classic"] *));
+
+/* A table or a list of rows: a rule on top in the plain look, a box in the classic one. */
+@utility list-panel {
+  border-top: 2px solid var(--rule);
+  [data-look="classic"] & {
+    border: 1px solid var(--border);
+    border-radius: var(--radius-xl);
+    background: var(--card);
+  }
+}
 
 @theme inline {
   /* Motion token system */
@@ -42,6 +54,7 @@
   --color-ring: var(--ring);
   --color-input: var(--input);
   --color-border: var(--border);
+  --color-rule: var(--rule);
   --color-destructive: var(--destructive);
   --color-warning: var(--warning);
   --color-warning-foreground: var(--warning-foreground);
@@ -101,6 +114,13 @@
      color schema below too. Dividers and cards use the quieter --border. */
   --input: oklch(0.63 0.02 260);
   --ring: oklch(0.485 0.16 150);
+
+  /* Heavy rule that opens a section or closes a total. */
+  --rule: oklch(0.32 0.012 260);
+  /* Side padding of a section: 0 when a rule draws it, 1rem inside a classic card. */
+  --inset: 0rem;
+  --trend-line: var(--foreground);
+  --trend-fill: transparent;
 
   --chart-1: oklch(0.6 0.16 150); /* Emerald */
   --chart-2: oklch(0.65 0.12 210); /* Cyan */
@@ -168,6 +188,7 @@
   --border: oklch(0.3 0.038 200);
   --input: oklch(0.52 0.038 200);
   --ring: oklch(0.8 0.17 170);
+  --rule: oklch(0.62 0.012 200);
 
   --chart-1: oklch(0.8 0.17 170);
   --chart-2: oklch(0.78 0.15 220);
@@ -353,9 +374,9 @@
            dark:bg-card/80 dark:border-border/60 dark:shadow-[0_4px_24px_-4px_rgba(0,0,0,0.5)];
   }
   .card-gradient {
-    @apply relative overflow-hidden;
+    @apply relative;
   }
-  .card-gradient::after {
+  [data-look="classic"] .card-gradient::after {
     content: "";
     @apply absolute inset-0 bg-gradient-to-br from-primary/5 via-transparent to-transparent pointer-events-none
            dark:from-primary/8 dark:to-chart-3/5;
@@ -367,17 +388,6 @@
   .scrollbar-none::-webkit-scrollbar {
     display: none;
   }
-  .premium-card {
-    @apply bg-background/80 border border-border/50 shadow-sm
-           dark:bg-card/80 dark:border-border/60 dark:shadow-[0_4px_24px_-4px_rgba(0,0,0,0.5)]
-           relative overflow-hidden rounded-2xl p-1 hover:shadow-lg transition-all duration-300 hover:-translate-y-1;
-  }
-  .premium-card::after {
-    content: "";
-    @apply absolute inset-0 bg-gradient-to-br from-primary/5 via-transparent to-transparent pointer-events-none
-           dark:from-primary/8 dark:to-chart-3/5;
-  }
-
   /* A transparent 44 px hit area for a control that stays visually small. Only
      where nothing else to tap lies within it; otherwise make the control taller. */
   .touch-target {
@@ -467,20 +477,6 @@
 
   .ios-tab-pop {
     animation: ios-tab-pop 320ms var(--ease-spring) both;
-  }
-
-  .float-soft {
-    animation: float-soft 3.2s ease-in-out infinite;
-  }
-}
-
-@media (width < 48rem) {
-  .net-worth-summary {
-    background-color: color-mix(in srgb, var(--primary) 2%, var(--card));
-  }
-
-  .dark .net-worth-summary {
-    background-color: color-mix(in srgb, var(--primary) 4%, var(--card));
   }
 }
 
@@ -576,19 +572,6 @@
   }
 }
 
-/* Empty-state illustration drift: a gentle, symmetric float (transform-only, no
-   bounce or overshoot) that keeps a first-run screen feeling alive without
-   pulling focus. ease-in-out so it settles softly at both extremes. */
-@keyframes float-soft {
-  0%,
-  100% {
-    transform: translateY(0);
-  }
-  50% {
-    transform: translateY(-6px);
-  }
-}
-
 /* ─── Skeleton loading shimmer ───────────────────────────────────────────────
    A highlight band sweeps across placeholders so the loading state is obvious
    rather than reading as a static gray block. Applied via [data-slot="skeleton"]
@@ -612,15 +595,6 @@
   background-size: 200% 100%;
   background-repeat: no-repeat;
   animation: skeleton-shimmer 1.6s ease-in-out infinite;
-}
-
-.heatmap-placeholder {
-  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 14 14' preserveAspectRatio='none'%3E%3Crect width='10' height='10' rx='2'/%3E%3C/svg%3E");
-  mask-repeat: repeat;
-}
-
-.heatmap-placeholder:first-child {
-  mask-size: 22.4px 14px;
 }
 
 /* ─── History tab entrance motion ────────────────────────────────────────────
@@ -766,9 +740,6 @@
     animation: none;
   }
   .ios-tab-pop {
-    animation: none;
-  }
-  .float-soft {
     animation: none;
   }
   .history-cell-in,
@@ -1183,6 +1154,146 @@ html[data-vt-theme]::view-transition-new(root) {
   background-image:
     radial-gradient(ellipse 80% 50% at 50% -10%, oklch(0.76 0.18 15 / 0.08), transparent),
     radial-gradient(ellipse 60% 40% at 100% 80%, oklch(0.8 0.14 330 / 0.05), transparent);
+}
+
+/* ─── Looks ──────────────────────────────────────────────────────────────────
+   Settings offers two looks. "plain" is the default: one flat canvas, rules
+   instead of cards, near-neutral dark surfaces, no gradients. "classic" keeps
+   the earlier cards, shadows, ambient gradients and saturated dark palette.
+   A look never changes layout or content; use the classic: variant for the few
+   utilities that differ. */
+[data-look="classic"] {
+  --inset: 1rem;
+  --trend-line: var(--primary);
+  --trend-fill: color-mix(in oklab, var(--primary) 10%, transparent);
+}
+
+:root:not([data-look="classic"]) body {
+  background-image: none;
+}
+
+/* One neutral charcoal for every color schema; the schema colors only what it means. */
+:root.dark:not([data-look="classic"]) {
+  --background: oklch(0.205 0.004 160);
+  --foreground: oklch(0.945 0.003 160);
+  --card: oklch(0.235 0.005 160);
+  --card-foreground: oklch(0.945 0.003 160);
+  --popover: oklch(0.25 0.005 160);
+  --popover-foreground: oklch(0.945 0.003 160);
+  --secondary: oklch(0.275 0.005 160);
+  --secondary-foreground: oklch(0.945 0.003 160);
+  --muted: oklch(0.265 0.005 160);
+  --muted-foreground: oklch(0.72 0.008 160);
+  --accent: oklch(0.295 0.006 160);
+  --accent-foreground: oklch(0.945 0.003 160);
+  --border: oklch(0.32 0.006 160);
+  --input: oklch(0.57 0.008 160);
+  --rule: oklch(0.63 0.008 160);
+  --sidebar-foreground: oklch(0.945 0.003 160);
+  --sidebar-accent: oklch(0.275 0.005 160);
+  --sidebar-accent-foreground: oklch(0.945 0.003 160);
+  --sidebar-border: oklch(0.32 0.006 160);
+  --primary: oklch(0.78 0.1 158);
+  --primary-foreground: oklch(0.2 0.02 158);
+  --ring: oklch(0.78 0.1 158);
+  --chart-1: oklch(0.78 0.1 158);
+  --chart-2: oklch(0.74 0.1 235);
+}
+
+:root.dark:not([data-look="classic"])[data-color-schema="anthropic"] {
+  --primary: oklch(0.75 0.1 40);
+  --primary-foreground: oklch(0.2 0.02 40);
+  --ring: oklch(0.75 0.1 40);
+  --chart-1: oklch(0.75 0.1 40);
+}
+
+:root.dark:not([data-look="classic"])[data-color-schema="ocean"] {
+  --primary: oklch(0.76 0.095 228);
+  --primary-foreground: oklch(0.2 0.02 228);
+  --ring: oklch(0.76 0.095 228);
+  --chart-1: oklch(0.76 0.095 228);
+}
+
+:root.dark:not([data-look="classic"])[data-color-schema="violet"] {
+  --primary: oklch(0.76 0.105 285);
+  --primary-foreground: oklch(0.2 0.02 285);
+  --ring: oklch(0.76 0.105 285);
+  --chart-1: oklch(0.76 0.105 285);
+}
+
+:root.dark:not([data-look="classic"])[data-color-schema="amber"] {
+  --primary: oklch(0.8 0.11 72);
+  --primary-foreground: oklch(0.2 0.02 72);
+  --ring: oklch(0.8 0.11 72);
+  --chart-1: oklch(0.8 0.11 72);
+}
+
+:root.dark:not([data-look="classic"])[data-color-schema="rose"] {
+  --primary: oklch(0.77 0.105 12);
+  --primary-foreground: oklch(0.2 0.02 12);
+  --ring: oklch(0.77 0.105 12);
+  --chart-1: oklch(0.77 0.105 12);
+}
+
+/* In the plain look a card is a section: a rule on top, nothing around it. Unlayered,
+   so the padding, radius and shadow utilities that callers add for classic give way. */
+:root:not([data-look="classic"]) [data-slot="card"] {
+  overflow: visible;
+  border: 0 solid var(--rule);
+  border-top-width: 2px;
+  border-radius: 0;
+  background: transparent;
+  padding-inline: 0;
+}
+:root:not([data-look="classic"]) [data-slot="card"]:not(:focus-visible) {
+  box-shadow: none;
+}
+:root:not([data-look="classic"])
+  [data-slot="card"]
+  :is([data-slot="card-header"], [data-slot="card-content"]) {
+  border-radius: 0;
+  padding-inline: 0;
+}
+
+:root:not([data-look="classic"]) [data-slot="card-title"] {
+  font-weight: 600;
+}
+
+/* The sidebar shares the canvas; its border is the only edge it needs. */
+:root:not([data-look="classic"]) {
+  --sidebar: var(--background);
+}
+
+/* First and last table columns line up with the section title. */
+:root:not([data-look="classic"]) .list-panel :is(th, td):first-child:not(.pl-9) {
+  padding-left: 0;
+}
+
+/* Currency, category and direction are words, not capsules. */
+:root:not([data-look="classic"]) [data-slot="badge"] {
+  height: auto;
+  border-width: 0;
+  border-radius: 0;
+  background: transparent;
+  padding: 0;
+  font-size: 0.75rem;
+}
+
+:root:not([data-look="classic"]) [data-slot="badge"][data-variant="default"] {
+  color: var(--foreground);
+}
+
+/* Cards that repeat as a list are rows, not sections: a hairline is enough. */
+:root:not([data-look="classic"]) [data-slot="card"].row-card {
+  border-top-width: 1px;
+  border-color: var(--border);
+}
+
+/* The treemap's tile detail sits flush above the account list it repeats. */
+:root:not([data-look="classic"]) .heatmap-detail {
+  border: 0 !important;
+  background: transparent !important;
+  padding: 0;
 }
 
 /* Warning toast lane — the warning icon is configured in sonner.tsx; tint it and

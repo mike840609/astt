@@ -94,17 +94,17 @@ export function FreshnessBadge({
   const hint = kind === "snapshot" ? t("snapshotHint") : undefined;
   const tone =
     isStale || warning
-      ? "border-warning/35 bg-warning/10 text-warning"
+      ? "text-warning classic:border-warning/35 classic:bg-warning/10"
       : subtle
-        ? "border-transparent bg-transparent text-muted-foreground px-0 sm:px-0"
+        ? "text-muted-foreground classic:border-transparent classic:px-0 classic:sm:px-0"
         : kind === "snapshot"
-          ? "border-border/70 bg-muted/30"
-          : "border-primary/25 bg-primary/5 text-primary-ink";
+          ? "text-muted-foreground classic:border-border/70 classic:bg-muted/30 classic:text-foreground"
+          : "text-muted-foreground classic:border-primary/25 classic:bg-primary/5 classic:text-primary-ink";
 
   return (
     <span
       className={cn(
-        "inline-flex shrink-0 items-center gap-1 rounded-full border px-1.5 py-0.5 sm:px-2.5 sm:py-1 text-xs whitespace-nowrap",
+        "inline-flex shrink-0 items-center gap-1 text-xs whitespace-nowrap classic:rounded-full classic:border classic:px-1.5 classic:py-0.5 classic:sm:px-2.5 classic:sm:py-1",
         tone,
         className,
       )}

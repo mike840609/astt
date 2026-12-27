@@ -35,6 +35,7 @@ import { useLocale, useTranslations } from "next-intl";
 import { SUPPORTED_LOCALES, DEFAULT_LOCALE, type Locale } from "@/i18n/config";
 import { useDensity, type Density } from "@/components/layout/density-context";
 import { useColorSchema, type ColorSchema } from "@/components/layout/color-schema-context";
+import { useLook, type Look } from "@/components/layout/look-context";
 import { ThemeToggle } from "@/components/layout/theme-toggle";
 import { Check, ChevronsUpDown, Clock, RefreshCw, Save } from "lucide-react";
 
@@ -171,9 +172,43 @@ function CurrencyPicker({
   );
 }
 
+function ChoiceButtons<T extends string>({
+  value,
+  options,
+  onChange,
+}: {
+  value: T | null;
+  options: [T, string][];
+  onChange: (value: T) => void;
+}) {
+  return (
+    <div className="flex w-full items-center gap-1 rounded-lg border p-1 bg-muted/30 sm:w-fit">
+      {options.map(([option, label]) => {
+        const isActive = value === option;
+        return (
+          <button
+            key={option}
+            type="button"
+            onClick={() => onChange(option)}
+            className={`flex flex-1 min-h-[44px] items-center justify-center rounded-md px-3 py-1.5 text-sm transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 sm:flex-none md:min-h-0 ${
+              isActive
+                ? "bg-background border border-border classic:shadow-sm text-foreground font-semibold"
+                : "border border-transparent text-muted-foreground font-medium hover:text-foreground"
+            }`}
+            aria-pressed={isActive}
+          >
+            {label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 export function AppearanceSettings() {
   const t = useTranslations();
   const { density, isReady: isDensityReady, setDensity } = useDensity();
+  const { look, isReady: isLookReady, setLook } = useLook();
   const { colorSchema, isReady: isColorSchemaReady, setColorSchema } = useColorSchema();
   const isHydrated = useSyncExternalStore(
     subscribeToHydrationReady,
@@ -192,7 +227,7 @@ export function AppearanceSettings() {
       <Card className="overflow-hidden p-0">
         <CardContent className="p-0">
           {/* Theme Row */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between p-4 border-b gap-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between px-(--inset) py-4 border-b gap-4">
             <div className="space-y-1">
               <p className="text-sm font-medium">{t("settings.theme")}</p>
               <p className="text-sm text-muted-foreground">{t("settings.themeDescription")}</p>
@@ -201,7 +236,7 @@ export function AppearanceSettings() {
           </div>
 
           {/* Color Schema Row */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between p-4 border-b gap-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between px-(--inset) py-4 border-b gap-4">
             <div className="space-y-1">
               <p className="text-sm font-medium">{t("settings.colorSchema")}</p>
               <p className="text-sm text-muted-foreground">
@@ -238,35 +273,36 @@ export function AppearanceSettings() {
             </div>
           </div>
 
+          {/* Look Row */}
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between px-(--inset) py-4 border-b gap-4">
+            <div className="space-y-1">
+              <p className="text-sm font-medium">{t("settings.look")}</p>
+              <p className="text-sm text-muted-foreground">{t("settings.lookDescription")}</p>
+            </div>
+            <ChoiceButtons<Look>
+              value={isHydrated && isLookReady ? look : null}
+              onChange={setLook}
+              options={[
+                ["plain", t("settings.lookPlain")],
+                ["classic", t("settings.lookClassic")],
+              ]}
+            />
+          </div>
+
           {/* Density Row */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between p-4 gap-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between px-(--inset) py-4 gap-4">
             <div className="space-y-1">
               <p className="text-sm font-medium">{t("settings.density")}</p>
               <p className="text-sm text-muted-foreground">{t("settings.densityDescription")}</p>
             </div>
-            <div className="flex w-full items-center gap-1 rounded-lg border p-1 bg-muted/30 sm:w-fit">
-              {(["comfortable", "compact"] as Density[]).map((d) => {
-                const isActive = isHydrated && isDensityReady && density === d;
-
-                return (
-                  <button
-                    key={d}
-                    type="button"
-                    onClick={() => setDensity(d)}
-                    className={`flex flex-1 min-h-[44px] items-center justify-center rounded-md px-3 py-1.5 text-sm transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 sm:flex-none md:min-h-0 ${
-                      isActive
-                        ? "bg-background border border-border shadow-sm text-foreground font-semibold"
-                        : "border border-transparent text-muted-foreground font-medium hover:text-foreground"
-                    }`}
-                    aria-pressed={isActive}
-                  >
-                    {d === "comfortable"
-                      ? t("settings.densityComfortable")
-                      : t("settings.densityCompact")}
-                  </button>
-                );
-              })}
-            </div>
+            <ChoiceButtons<Density>
+              value={isHydrated && isDensityReady ? density : null}
+              onChange={setDensity}
+              options={[
+                ["comfortable", t("settings.densityComfortable")],
+                ["compact", t("settings.densityCompact")],
+              ]}
+            />
           </div>
         </CardContent>
       </Card>
@@ -341,7 +377,7 @@ export function SettingsForm({
       <Card className="overflow-hidden p-0">
         <CardContent className="p-0">
           {/* Currency Row */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between p-4 border-b gap-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between px-(--inset) py-4 border-b gap-4">
             <div className="min-w-0 flex-1 space-y-1">
               <p id="base-currency-label" className="text-sm font-medium">
                 {t("settings.baseCurrency")}
@@ -361,7 +397,7 @@ export function SettingsForm({
             />
           </div>
 
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between p-4 border-b gap-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between px-(--inset) py-4 border-b gap-4">
             <div className="min-w-0 flex-1 space-y-1">
               <p id="secondary-currency-label" className="text-sm font-medium">
                 {t("settings.secondaryCurrency")}
@@ -384,7 +420,7 @@ export function SettingsForm({
           </div>
 
           {/* Language Row */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between p-4 border-b gap-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between px-(--inset) py-4 border-b gap-4">
             <div className="min-w-0 flex-1 space-y-1">
               <label htmlFor="language-select" className="text-sm font-medium">
                 {t("settings.language")}
@@ -407,7 +443,7 @@ export function SettingsForm({
             </div>
           </div>
 
-          <div className="flex flex-col gap-3 bg-muted/20 p-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex flex-col gap-3 classic:bg-muted/20 px-(--inset) py-4 sm:flex-row sm:items-center sm:justify-between">
             <p role="status" className="text-sm text-muted-foreground">
               {preferencesChanged
                 ? t("settings.preferencesUnsaved")
@@ -488,7 +524,7 @@ export function MarketDataSettings({ freshness }: { freshness: MarketFreshness }
       </h2>
       <Card className="overflow-hidden p-0">
         <CardContent className="p-0">
-          <div className="flex flex-col gap-4 p-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex flex-col gap-4 px-(--inset) py-4 sm:flex-row sm:items-center sm:justify-between">
             <div className="space-y-2">
               <div className="space-y-1">
                 <p className="text-sm font-medium">{t("settings.syncMarketDataTitle")}</p>

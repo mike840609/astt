@@ -165,9 +165,11 @@ export const InvestmentCostBasisChart = memo(function InvestmentCostBasisChart({
                 initialDimension={{ width: 1, height: chartHeight }}
               >
                 <BarChart data={points} margin={{ top: 8, right: 4, left: 0, bottom: 12 }}>
-                  <CartesianGrid strokeDasharray="3 3" className="stroke-muted" />
+                  <CartesianGrid vertical={false} stroke="var(--border)" />
                   <XAxis dataKey="label" tick={{ fontSize: 11 }} height={32} />
                   <YAxis
+                    tickLine={false}
+                    axisLine={false}
                     width={50}
                     tick={{ fontSize: 12 }}
                     tickFormatter={(v) => (privacyMode ? "" : formatChartTick(v, locale))}
@@ -185,7 +187,7 @@ export const InvestmentCostBasisChart = memo(function InvestmentCostBasisChart({
                   />
                   <Bar
                     dataKey="value"
-                    radius={[4, 4, 0, 0]}
+                    radius={[2, 2, 0, 0]}
                     maxBarSize={72}
                     isAnimationActive={isAnimationActive}
                     onAnimationEnd={onAnimationEnd}

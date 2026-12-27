@@ -6,6 +6,8 @@ import { AppLaunch } from "@/components/layout/app-launch";
 import { iosStartupImages, startupColors } from "@/lib/ios-startup";
 import { ThemeProvider } from "@/components/layout/theme-provider";
 import { ColorSchemaProvider } from "@/components/layout/color-schema-context";
+import { LookProvider } from "@/components/layout/look-context";
+import { CLIENT_STORAGE_KEYS } from "@/lib/client-storage";
 import { LazyToaster } from "@/components/layout/lazy-toaster";
 import { PwaInstallPrompt } from "@/components/layout/pwa-install-prompt";
 import { PwaInstallHint } from "@/components/layout/pwa-install-hint";
@@ -81,6 +83,13 @@ export const viewport: Viewport = {
 };
 
 const enableVercelInsights = process.env.VERCEL === "1";
+// Apply the saved look before first paint, so "classic" never flashes as "plain".
+const lookBootstrapScript = `
+  try {
+    if (localStorage.getItem(${JSON.stringify(CLIENT_STORAGE_KEYS.look.current)}) === 'classic')
+      document.documentElement.dataset.look = 'classic';
+  } catch {}
+`;
 const localeBootstrapScript = `
   (() => {
     const cookie = document.cookie
@@ -139,6 +148,7 @@ export default function RootLayout({
     >
       <head>
         <script dangerouslySetInnerHTML={{ __html: localeBootstrapScript }} />
+        <script dangerouslySetInnerHTML={{ __html: lookBootstrapScript }} />
         {enableVercelInsights ? (
           <>
             <link rel="preconnect" href="https://va.vercel-scripts.com" crossOrigin="anonymous" />
@@ -151,23 +161,25 @@ export default function RootLayout({
       <body className="h-full flex flex-col md:flex-row overflow-hidden bg-background text-foreground">
         <ThemeProvider attribute="class" defaultTheme="dark" enableSystem disableTransitionOnChange>
           <ColorSchemaProvider>
-            {/*
-             * LocaleProviders reads the NEXT_LOCALE cookie — a runtime API.
-             * Suspense keeps this cookie read out of the prerender pass so
-             * static routes can produce a ◐ (Partial Prerender) shell.
-             * The fallback is a non-null element to avoid the Next.js
-             * "empty fallback above document body" anti-pattern.
-             */}
-            <Suspense fallback={<AppLaunch />}>
-              <LocaleProviders>{children}</LocaleProviders>
-            </Suspense>
-            <LazyToaster />
-            {enableVercelInsights ? (
-              <>
-                <Analytics />
-                <CustomSpeedInsights />
-              </>
-            ) : null}
+            <LookProvider>
+              {/*
+               * LocaleProviders reads the NEXT_LOCALE cookie — a runtime API.
+               * Suspense keeps this cookie read out of the prerender pass so
+               * static routes can produce a ◐ (Partial Prerender) shell.
+               * The fallback is a non-null element to avoid the Next.js
+               * "empty fallback above document body" anti-pattern.
+               */}
+              <Suspense fallback={<AppLaunch />}>
+                <LocaleProviders>{children}</LocaleProviders>
+              </Suspense>
+              <LazyToaster />
+              {enableVercelInsights ? (
+                <>
+                  <Analytics />
+                  <CustomSpeedInsights />
+                </>
+              ) : null}
+            </LookProvider>
           </ColorSchemaProvider>
         </ThemeProvider>
         <Script id="pwa-sw" strategy="afterInteractive">{`

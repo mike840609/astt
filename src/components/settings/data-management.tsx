@@ -150,7 +150,7 @@ function DemoDataManagement() {
     <section className="space-y-3 w-full">
       <h2 className="text-lg font-semibold">{t("title")}</h2>
       <Card>
-        <CardContent className="space-y-2 p-4">
+        <CardContent className="space-y-2 px-(--inset) py-4">
           <p className="text-sm font-medium">{t("demoTitle")}</p>
           <p className="text-sm text-muted-foreground">{t("demoDescription")}</p>
           <Link
@@ -288,7 +288,7 @@ function FormalDataManagement() {
       <Card className="overflow-hidden p-0">
         <CardContent className="p-0">
           <ExportBackupRow />
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between p-4 gap-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between px-(--inset) py-4 gap-4">
             <div className="flex-1 space-y-1">
               <p className="text-sm font-medium">{t("import")}</p>
               <p className="text-sm text-muted-foreground">{t("importDescription")}</p>
@@ -564,7 +564,7 @@ function ExportBackupRow() {
   };
 
   return (
-    <div className="flex flex-col gap-4 border-b p-4 sm:flex-row sm:items-center sm:justify-between">
+    <div className="flex flex-col gap-4 border-b px-(--inset) py-4 sm:flex-row sm:items-center sm:justify-between">
       <div className="space-y-1">
         <p className="text-sm font-medium">{t("privacy.exportBackup")}</p>
         <p className="max-w-[55ch] text-sm text-muted-foreground">

@@ -427,14 +427,14 @@ export function RecurringInvestments({
       ) : rules.length === 0 ? (
         !loadError && <p className="text-sm text-muted-foreground">{t("empty")}</p>
       ) : (
-        <ul className="rounded-xl border border-border/50 overflow-hidden divide-y divide-border/50">
+        <ul className="overflow-hidden border-t divide-y divide-border/50 classic:rounded-xl classic:border classic:border-border/50">
           {rules.map((rule) => {
             const ended = rule.endDate !== null && rule.nextRunDate > rule.endDate;
             const inactive = !rule.isActive || ended;
             return (
               <li
                 key={rule.id}
-                className={`flex items-center gap-3 px-3.5 py-3 bg-card ${inactive ? "opacity-55" : ""}`}
+                className={`flex items-center gap-3 py-3 classic:bg-card classic:px-3.5 ${inactive ? "opacity-55" : ""}`}
               >
                 <div className="flex-1 min-w-0">
                   <div className="flex items-baseline gap-2 flex-wrap">

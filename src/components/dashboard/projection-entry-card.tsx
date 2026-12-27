@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useTranslations } from "next-intl";
-import { TrendingUp, ArrowRight } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 import { SummaryTitle, useSummaryHighlight } from "./dashboard-summary";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 
@@ -16,13 +16,7 @@ export function ProjectionEntryCard() {
   const t = useTranslations("goalsMilestone");
   const highlighted = useSummaryHighlight("goals");
   return (
-    <Card
-      className={
-        highlighted
-          ? "justify-center rounded-2xl"
-          : "gap-0 py-0 transition-colors hover:bg-muted/30"
-      }
-    >
+    <Card className={highlighted ? "gap-2" : "gap-0 py-0 transition-colors hover:bg-muted/30"}>
       {highlighted && (
         <CardHeader>
           <SummaryTitle panel="goals" />
@@ -30,14 +24,11 @@ export function ProjectionEntryCard() {
       )}
       <Link
         href="/goals#projections"
-        className={`group block rounded-xl focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring ${highlighted ? "" : "py-4"}`}
+        className={`group block classic:rounded-xl focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring ${highlighted ? "" : "py-4"}`}
       >
         <CardContent className="space-y-1.5">
           <div className="flex items-center justify-between gap-2">
-            <span className="flex items-center gap-2">
-              <TrendingUp className="h-4 w-4 text-primary" aria-hidden="true" />
-              <span className="text-sm font-medium text-foreground">{t("projectionTitle")}</span>
-            </span>
+            <span className="text-sm font-medium text-foreground">{t("projectionTitle")}</span>
             <ArrowRight
               className="h-4 w-4 text-muted-foreground transition-transform group-hover:translate-x-0.5 motion-reduce:transform-none"
               aria-hidden="true"

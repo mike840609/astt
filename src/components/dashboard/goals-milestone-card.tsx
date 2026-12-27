@@ -32,14 +32,14 @@ export function GoalsMilestoneCard({
   const progressClamped = featured ? Math.max(0, Math.min(100, featured.progressPercent)) : 0;
 
   return (
-    <Card className="lg:justify-center lg:rounded-2xl">
+    <Card className="gap-2">
       <CardHeader className="pb-2">
         <div className="flex items-center justify-between gap-3">
           <SummaryTitle panel="goals">{t("title")}</SummaryTitle>
           <Link
             href="/goals#goals"
             title={t("viewAll", { count: totalGoals })}
-            className="relative flex shrink-0 items-center gap-1 after:absolute after:-inset-2 text-xs text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+            className="touch-target flex shrink-0 items-center gap-1 text-xs text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background"
           >
             <span className={highlighted ? "@max-[16rem]/card-header:sr-only" : undefined}>
               {t("viewAll", { count: totalGoals })}
@@ -73,10 +73,10 @@ export function GoalsMilestoneCard({
               aria-valuemin={0}
               aria-valuemax={100}
               aria-label={featured.goal.name}
-              className="h-2 w-full rounded-full bg-muted/60 overflow-hidden"
+              className="h-1.5 w-full overflow-hidden bg-muted classic:h-2 classic:rounded-full"
             >
               <div
-                className="h-full origin-left rounded-full bg-primary/80 motion-safe:transition-transform motion-safe:duration-700 motion-safe:ease-out motion-safe:starting:scale-x-0"
+                className="h-full origin-left bg-primary classic:rounded-full classic:bg-primary/80 motion-safe:transition-transform motion-safe:duration-700 motion-safe:ease-out motion-safe:starting:scale-x-0"
                 style={{ width: `${privacyMode ? 0 : progressClamped}%` }}
               />
             </div>

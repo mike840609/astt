@@ -72,6 +72,7 @@ test("an option holding and a category goal have no English labels", async ({ pa
     await expect(largest.getByText(/AAPL 2029年1月19日/)).toBeVisible();
     await expect(largest.getByText(/Jan 19/)).toHaveCount(0);
 
+    await page.goto("/accounts");
     const tiles = page.locator("svg text").filter({ hasText: "E2E zh-TW" }).first();
     await tiles.scrollIntoViewIfNeeded();
     // The label lets clicks through to the tile below it.

@@ -21,7 +21,7 @@ export async function VersionCard() {
     <section className="space-y-3 w-full">
       <h2 className="text-lg font-semibold text-foreground">{t("versionTitle")}</h2>
       <Card className="overflow-hidden p-0">
-        <CardContent className="p-4 space-y-4">
+        <CardContent className="px-(--inset) py-4 space-y-4">
           <div className="flex items-end justify-between gap-3">
             <div className="space-y-0.5">
               <p className="text-xs text-muted-foreground">{t("versionCurrent")}</p>
@@ -34,7 +34,7 @@ export async function VersionCard() {
             </span>
           </div>
 
-          <div className="space-y-2 rounded-md bg-muted/30 p-4">
+          <div className="space-y-2 rounded-md bg-muted/30 px-(--inset) py-4">
             <p className="text-xs font-medium text-muted-foreground">
               {t("versionWhatsNew", { version: `v${APP_VERSION}` })}
             </p>
@@ -56,7 +56,7 @@ export async function VersionCard() {
           {/* The license claim is the point of this block, so it reads as a
               sentence rather than a bare link, and "MIT License" resolves to the
               license text itself so the claim is verifiable. */}
-          <div className="flex gap-3 rounded-md border border-primary/20 bg-primary/5 p-4">
+          <div className="flex gap-3 rounded-md border border-primary/20 bg-primary/5 px-(--inset) py-4">
             <GitHubMark className="mt-0.5 h-4 w-4 text-foreground/70" />
             <div className="space-y-1">
               <p className="text-sm font-medium text-foreground">{t("versionOpenSourceTitle")}</p>

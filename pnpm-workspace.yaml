@@ -30,10 +30,12 @@ overrides:
   "@babel/core@7": ^7.29.1
   "@hono/node-server@1": ^1.19.15
   "baseline-browser-mapping@2": ^2.11.0
-  "body-parser@2": ^2.3.0
+  "body-parser@2": ^2.4.0
   "brace-expansion@1": ^1.1.21
   "brace-expansion@>=3 <6": ^5.0.12
   "browserslist@4": ^4.28.7
+  "cross-spawn@7": ^7.1.1
+  "effect@3": ^3.22.1
   "ip-address@10": ^10.7.1
   "js-yaml@4": ^4.3.2
   "nanoid@3": ^3.3.18
@@ -41,6 +43,8 @@ overrides:
   "postcss@8": ^8.5.23
   "qs@6": ^6.16.1
   vite: ^8.1.6
+  "ws@7": ^7.5.14
+  "eslint-plugin-react-hooks>zod": ^4.6.6
 
 # Dependencies allowed to run install/build lifecycle scripts (pnpm blocks these
 # by default for security). This preserves npm's run-all-build-scripts behavior.

@@ -52,7 +52,7 @@ import { commitPendingDeletes, showUndoDeleteToast } from "@/lib/undo-delete";
 import type { AccountPriceMap } from "@/lib/services/account-service";
 import { groupHoldingsByUnderlying, type HoldingGroupItem } from "@/lib/options";
 import { dayChange, holdingGain, type HoldingCost } from "@/lib/holding-performance";
-import { accountPrimaryAction, showsHoldings } from "@/lib/account-layout";
+import { acceptsPurchases, accountPrimaryAction, showsHoldings } from "@/lib/account-layout";
 
 type SortOrder = "asc" | "desc";
 
@@ -196,7 +196,7 @@ export function AccountDetail({
   }, [holdingsWithValue, sortField, sortDirection]);
 
   useQuickAction("buy", () => {
-    if (account.type === "ASSET" && account.category !== "BANK") setShowHoldingForm(true);
+    if (acceptsPurchases(account)) setShowHoldingForm(true);
   });
   // Category OTHER may still buy later, so it keeps recurring investments.
   const isCashOnly = !hasHoldingsArea && account.category !== "OTHER";

@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { SidebarTooltip } from "@/components/layout/sidebar-tooltip";
+import { acceptsPurchases } from "@/lib/account-layout";
 import { cn } from "@/lib/utils";
 import {
   ChevronRight,
@@ -30,9 +31,7 @@ export type QuickAccount = Pick<
   "id" | "name" | "category" | "currency" | "type"
 >;
 export function eligibleAccounts(accounts: QuickAccount[], action: "buy" | "balance" | "cash") {
-  return action === "buy"
-    ? accounts.filter((a) => a.type === "ASSET" && a.category !== "BANK")
-    : accounts;
+  return action === "buy" ? accounts.filter(acceptsPurchases) : accounts;
 }
 
 export const accountActions = [

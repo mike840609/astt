@@ -16,7 +16,7 @@ import { CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ChartEmptyState } from "./chart-empty-state";
 import { ChartContainer, ChartTooltip, type ChartConfig } from "@/components/ui/chart";
 import { formatCurrency } from "@/lib/currencies";
-import { formatChartTick, formatMonthLabel, getMonthTickInterval } from "@/lib/chart-formatters";
+import { formatChartTick, formatMonthLabel } from "@/lib/chart-formatters";
 import { usePrivacyMode } from "@/components/layout/privacy-mode-context";
 import { useDensity } from "@/components/layout/density-context";
 import type { CashFlowBucket } from "@/lib/services/analysis-service";
@@ -111,7 +111,6 @@ export const CashFlowChart = memo(function CashFlowChart({ buckets, baseCurrency
   const { handlers: crosshairHandlers } = useChartCrosshair();
   const { isAnimationActive, onAnimationEnd } = useChartAnimation();
   useEffect(() => startTransition(() => setMounted(true)), []);
-  const xAxisInterval = getMonthTickInterval(buckets.length, density === "compact" ? 5 : 6);
 
   // Break the net-delta line on padded months instead of dragging it to zero.
   const chartData = useMemo(
@@ -184,17 +183,20 @@ export const CashFlowChart = memo(function CashFlowChart({ buckets, baseCurrency
                   margin={{ top: 8, right: 4, left: 0, bottom: 12 }}
                   {...crosshairHandlers}
                 >
-                  <CartesianGrid strokeDasharray="3 3" className="stroke-muted" />
+                  <CartesianGrid vertical={false} stroke="var(--border)" />
                   <ReferenceLine y={0} stroke="var(--border)" strokeWidth={1.5} />
                   <XAxis
                     dataKey="label"
-                    interval={xAxisInterval}
+                    interval="preserveStartEnd"
+                    minTickGap={16}
                     tick={{ fontSize: 11 }}
-                    angle={-45}
-                    textAnchor="end"
-                    height={48}
+                    tickLine={false}
+                    axisLine={false}
+                    tickMargin={8}
                   />
                   <YAxis
+                    tickLine={false}
+                    axisLine={false}
                     width={50}
                     tick={{ fontSize: 12 }}
                     tickFormatter={(v) => (privacyMode ? "" : formatChartTick(v, locale))}
@@ -229,7 +231,7 @@ export const CashFlowChart = memo(function CashFlowChart({ buckets, baseCurrency
                     dataKey="marketPerformance"
                     name={t("seriesMarket")}
                     stackId="a"
-                    radius={[4, 4, 0, 0]}
+                    radius={[2, 2, 0, 0]}
                     isAnimationActive={isAnimationActive}
                     onAnimationEnd={onAnimationEnd}
                   >

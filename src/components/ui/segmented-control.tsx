@@ -17,7 +17,7 @@ type SegmentedControlVariant = "pill" | "boxed" | "underline";
 type SegmentedControlSize = "xs" | "sm" | "md";
 
 const rootVariants: Record<SegmentedControlVariant, string> = {
-  pill: "inline-flex flex-wrap items-center gap-1 rounded-full p-1",
+  pill: "inline-flex flex-wrap items-center gap-1 classic:rounded-full classic:p-1",
   boxed: "inline-flex w-fit items-center gap-1 rounded-lg border bg-muted/30 p-1",
   underline: "flex border-b",
 };
@@ -25,7 +25,7 @@ const rootVariants: Record<SegmentedControlVariant, string> = {
 /* The selected surface lives on a shared sliding indicator (one per group via
    layoutId), so the item classes only carry text treatment for each state. */
 const itemVariants: Record<SegmentedControlVariant, string> = {
-  pill: "rounded-full text-muted-foreground not-aria-pressed:hover:bg-muted aria-pressed:text-primary-foreground",
+  pill: "text-muted-foreground hover:text-foreground aria-pressed:font-semibold aria-pressed:text-foreground classic:rounded-full classic:aria-pressed:font-normal classic:not-aria-pressed:hover:bg-muted classic:aria-pressed:text-primary-foreground",
   boxed:
     "rounded-md text-muted-foreground font-medium hover:text-foreground aria-pressed:text-foreground aria-pressed:font-semibold",
   underline:
@@ -33,7 +33,7 @@ const itemVariants: Record<SegmentedControlVariant, string> = {
 };
 
 const indicatorVariants: Record<SegmentedControlVariant, string> = {
-  pill: "absolute inset-0 bg-primary",
+  pill: "absolute inset-x-1 bottom-0 h-0.5 bg-foreground classic:inset-0 classic:h-auto classic:bg-primary",
   boxed: "absolute inset-0 border border-border bg-background shadow-sm",
   underline: "absolute inset-x-0 bottom-0 h-0.5 bg-primary",
 };

@@ -186,6 +186,10 @@
     "refreshing": "更新中...",
     "refreshExchangeRates": "刷新汇率",
     "creating": "生成中...",
+    "look": "风格",
+    "lookDescription": "只改变外观，版面与内容相同",
+    "lookPlain": "简洁",
+    "lookClassic": "经典",
     "density": "显示密度",
     "densityDescription": "调整卡片和列表的间距",
     "densityComfortable": "宽松",
@@ -290,7 +294,7 @@
     "emptyAction": "添加你的第一个账户",
     "emptyHint": "系统每日自动生成快照，随着历史数据积累，图表会逐步展示。",
     "summary": {
-      "choose": "选择右上角卡片",
+      "choose": "选择要放在净资产下方的内容",
       "changes": "净资产变化",
       "goals": "目标进度",
       "currency": "货币敞口",
@@ -862,8 +866,6 @@
     "cellToday": "{label}，今天"
   },
   "netWorthCard": {
-    "assets": "总资产",
-    "liabilities": "总负债",
     "netWorth": "净资产",
     "totalAssets": "总资产",
     "totalLiabilities": "总负债",
@@ -952,22 +954,23 @@
   "concentration": {
     "title": "集中度",
     "subtitle": "最大持仓占总资产比重。",
-    "largestPosition": "最大持仓",
     "level_low": "分散良好",
     "level_moderate": "中度集中",
     "level_high": "高度集中"
   },
   "accountsSummary": {
     "title": "全部账户",
-    "noAccounts": "暂无账户。",
-    "addFirstAccount": "添加你的第一个账户",
     "colAccount": "账户",
     "colCategory": "分类",
     "colType": "类型",
     "colValue": "价值（{currency}）",
     "colShare": "占比",
     "colPercentage": "%",
-    "total": "小计"
+    "total": "小计",
+    "colChange": "近 {days} 天",
+    "totalAssets": "资产合计",
+    "totalLiabilities": "负债合计",
+    "netWorth": "净资产"
   },
   "accountsList": {
     "addItem": "新增持仓",
@@ -1519,9 +1522,6 @@
     "internalTestButton": "内部测试登录",
     "internalTestPasswordPlaceholder": "内部测试密码",
     "or": "或",
-    "trust1": "登录校验由你的部署环境控制",
-    "trust2": "你的数据私密存储，绝不会出售",
-    "trust3": "只有你可以查看自己的投资组合",
     "footerBefore": "你的数据受到保护。阅读我们的",
     "footerLink": "隐私政策",
     "tooManyAttempts": "登录尝试次数过多，请几分钟后再试。",

@@ -116,20 +116,20 @@ export function HistoryTable({ snapshots, baseCurrency }: Props) {
           {monthGroups.map(({ monthKey, label, items }) => (
             <div key={monthKey} role="rowgroup">
               <div className="sticky top-0 z-10 bg-background">
-                <div role="row" className="px-1 pt-1 pb-3">
+                <div role="row" className="pt-1 pb-3 classic:px-1">
                   <span
                     role="columnheader"
                     aria-colspan={3}
-                    className="text-xs font-semibold uppercase tracking-widest text-muted-foreground/70"
+                    className="text-xs font-semibold text-muted-foreground/70"
                   >
                     {label}
                   </span>
                 </div>
                 <div
                   aria-hidden="true"
-                  className="hidden md:block overflow-hidden rounded-t-2xl border border-border/40 bg-card"
+                  className="hidden md:block overflow-hidden border-y border-t-2 border-t-rule classic:rounded-t-2xl classic:border classic:border-border/40 classic:bg-card"
                 >
-                  <div className="grid grid-cols-[100px_1fr_1fr_120px] gap-4 px-4 py-2 bg-muted/30 text-xs font-medium text-muted-foreground">
+                  <div className="grid grid-cols-[100px_1fr_1fr_120px] gap-4 px-(--inset) py-2 classic:bg-muted/30 text-xs font-medium text-muted-foreground">
                     <div>{t("colDate")}</div>
                     <div className="text-right">{t("colAssets")}</div>
                     <div className="text-right">{t("colLiabilities")}</div>
@@ -137,7 +137,7 @@ export function HistoryTable({ snapshots, baseCurrency }: Props) {
                   </div>
                 </div>
               </div>
-              <div className="rounded-2xl md:rounded-t-none overflow-hidden border md:border-t-0 border-border/40 bg-card">
+              <div className="overflow-hidden classic:rounded-2xl classic:md:rounded-t-none classic:border classic:md:border-t-0 classic:border-border/40 classic:bg-card">
                 {items.map((row, index) => {
                   const dayLabel = format.dateTime(new Date(row.date), {
                     timeZone: "UTC",
@@ -156,11 +156,13 @@ export function HistoryTable({ snapshots, baseCurrency }: Props) {
                       ref={row.id === boundaryId ? lastRow : undefined}
                       className="[contain-intrinsic-size:auto_3.5rem] [content-visibility:auto]"
                     >
-                      {index > 0 && <div aria-hidden="true" className="h-px bg-border/60 mx-4" />}
+                      {index > 0 && (
+                        <div aria-hidden="true" className="h-px bg-border/60 mx-(--inset)" />
+                      )}
                       <div
                         role="row"
                         className={cn(
-                          "group/snapshot-row flex flex-col gap-1 px-4 transition-colors hover:bg-muted/30 md:grid md:grid-cols-[100px_1fr_1fr_120px] md:gap-4 md:items-center",
+                          "group/snapshot-row flex flex-col gap-1 px-(--inset) transition-colors hover:bg-muted/30 md:grid md:grid-cols-[100px_1fr_1fr_120px] md:gap-4 md:items-center",
                           isCompact ? "py-2" : "py-3.5",
                         )}
                       >

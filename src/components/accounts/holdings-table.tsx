@@ -113,11 +113,11 @@ export function HoldingsTable({
     const weight = value !== null && totalValue > 0 ? (value / totalValue) * 100 : null;
     return (
       <div className="flex flex-col items-end gap-1">
-        <span className="tabular-nums text-xs text-muted-foreground">
+        <span className="tabular-nums text-muted-foreground classic:text-xs">
           {privacyMode ? "—" : weight !== null ? `${weight.toFixed(1)}%` : "—"}
         </span>
         {!privacyMode && weight !== null && (
-          <div className="w-14 h-1 bg-muted rounded-full overflow-hidden">
+          <div className="hidden classic:block w-14 h-1 bg-muted rounded-full overflow-hidden">
             <div
               className="h-full bg-primary rounded-full"
               style={{ width: `${Math.min(weight, 100)}%` }}
@@ -216,10 +216,10 @@ export function HoldingsTable({
   }
 
   return (
-    <div className="rounded-xl border border-border/40 overflow-x-auto bg-card">
+    <div className="list-panel overflow-x-auto">
       {/* Tighter cells below 52rem, so that everyday amounts fit without scrolling. */}
       <table className="w-full text-sm @max-[52rem]/account:[&_:is(td,th):not(:first-child)]:px-2">
-        <thead className="sticky top-0 bg-muted/70 backdrop-blur-sm border-b border-border/40">
+        <thead className="sticky top-0 bg-background border-b border-border/40 classic:bg-muted/70 classic:backdrop-blur-sm">
           <tr>
             {COLUMNS.map((col, i) => {
               const isSorted = !!col.field && sortField === col.field;
@@ -232,7 +232,7 @@ export function HoldingsTable({
                   aria-sort={
                     isSorted ? (sortDirection === "asc" ? "ascending" : "descending") : undefined
                   }
-                  className={`px-3 py-2.5 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground whitespace-nowrap ${
+                  className={`px-3 py-2.5 text-xs font-medium text-muted-foreground whitespace-nowrap ${
                     col.align === "right" ? "text-right" : "text-left"
                   } ${col.className ?? ""}`}
                 >
@@ -263,7 +263,7 @@ export function HoldingsTable({
             const expanded = !collapsedGroups.has(item.underlying);
             return (
               <Fragment key={`group:${item.underlying}`}>
-                <tr className="bg-muted/20">
+                <tr className="classic:bg-muted/20">
                   <td className={`px-3 ${tdPy} font-mono font-semibold whitespace-nowrap`}>
                     <button
                       type="button"

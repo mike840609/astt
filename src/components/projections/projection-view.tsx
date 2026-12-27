@@ -651,11 +651,11 @@ function ProjectionCalculator({ userId, projectionData, baseCurrency }: Props) {
       )}
 
       {/* Collapsible guide */}
-      <Card className="border-border/50 bg-muted/30">
+      <Card className="classic:border-border/50 classic:bg-muted/30">
         <button
           type="button"
           onClick={toggleGuide}
-          className="flex w-full items-center justify-between px-6 py-4 text-left"
+          className="flex w-full items-center min-h-11 justify-between text-left classic:px-6 classic:py-4"
           aria-expanded={guideOpen}
         >
           <span className="text-base font-semibold">{t("howItWorks")}</span>
@@ -673,7 +673,7 @@ function ProjectionCalculator({ userId, projectionData, baseCurrency }: Props) {
                 { num: "3", title: t("step3Title"), desc: t("step3Desc") },
               ].map((step) => (
                 <div key={step.num} className="flex gap-3">
-                  <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-primary/15 text-xs font-bold text-primary">
+                  <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center text-sm font-semibold classic:rounded-full classic:bg-primary/15 classic:text-xs classic:font-bold classic:text-primary">
                     {step.num}
                   </span>
                   <div className="space-y-1">
@@ -684,10 +684,10 @@ function ProjectionCalculator({ userId, projectionData, baseCurrency }: Props) {
               ))}
             </div>
 
-            <div className="space-y-3 rounded-lg bg-primary/8 px-4 py-4">
+            <div className="space-y-3 border-t pt-4 classic:rounded-lg classic:border-t-0 classic:bg-primary/8 classic:px-4 classic:pb-4">
               <p className="text-sm font-semibold text-foreground">{t("fireRuleTitle")}</p>
               <p className="text-sm leading-relaxed text-muted-foreground">{t("fireRuleBody")}</p>
-              <p className="inline-block rounded bg-background/60 px-3 py-2 font-mono text-sm font-medium text-foreground">
+              <p className="classic:inline-block text-sm classic:rounded classic:bg-background/60 classic:px-3 classic:py-2 classic:font-mono font-medium text-foreground">
                 {t("fireRuleExample")}
               </p>
               <p className="text-sm leading-relaxed text-muted-foreground">

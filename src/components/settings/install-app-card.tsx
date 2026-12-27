@@ -24,12 +24,12 @@ export async function InstallAppCard() {
     <section className="space-y-3 w-full">
       <h2 className="text-lg font-semibold text-foreground">{t("title")}</h2>
       <Card className="overflow-hidden p-0">
-        <CardContent className="p-4 space-y-4">
+        <CardContent className="px-(--inset) py-4 space-y-4">
           <div className="space-y-1">
             <p className="text-sm font-medium">{t("platform")}</p>
             <p className="text-sm text-muted-foreground">{t("description")}</p>
           </div>
-          <ol className="list-decimal list-inside space-y-2 text-sm text-muted-foreground bg-muted/30 p-4 rounded-md">
+          <ol className="list-decimal list-inside space-y-2 text-sm text-muted-foreground bg-muted/30 px-(--inset) py-4 rounded-md">
             <li>{t("step1")}</li>
             <li>
               <span className="inline-flex items-center gap-1.5">

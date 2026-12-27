@@ -48,16 +48,24 @@ const combinations = [undefined, ...schemas].flatMap((schema) => {
     ...(schema && tokens(`:root[data-color-schema="${schema}"]`)),
     ...(schema && tokens(`.dark[data-color-schema="${schema}"]`)),
   };
+  // The plain look swaps the dark palette for one neutral charcoal.
+  const plainDark = ':root.dark:not([data-look="classic"])';
+  const plain = {
+    ...dark,
+    ...tokens(plainDark),
+    ...(schema && tokens(`${plainDark}[data-color-schema="${schema}"]`)),
+  };
   const name = schema ?? "emerald";
   return [
     { name: `${name} light`, palette: light },
-    { name: `${name} dark`, palette: dark },
+    { name: `${name} dark plain`, palette: plain },
+    { name: `${name} dark classic`, palette: dark },
   ];
 });
 
 describe("control stroke (--input)", () => {
-  it("covers every color schema in both themes", () => {
-    expect(combinations).toHaveLength(12);
+  it("covers every color schema in light, dark and classic dark", () => {
+    expect(combinations).toHaveLength(18);
   });
 
   // WCAG 1.4.11: fields, selects, outline buttons and slider tracks must stand
@@ -70,5 +78,21 @@ describe("control stroke (--input)", () => {
 
   it.each(combinations)("$name keeps dividers quieter than controls", ({ palette }) => {
     expect(contrast(palette.border, palette.card)).toBeLessThan(2);
+  });
+});
+
+describe("text on the plain dark palette", () => {
+  const plain = combinations.filter(({ name }) => name.endsWith("dark plain"));
+
+  it.each(plain)("$name keeps text and actions readable", ({ palette }) => {
+    for (const surface of ["background", "card", "popover", "muted"]) {
+      expect(contrast(palette.foreground, palette[surface]), surface).toBeGreaterThanOrEqual(7);
+      expect(
+        contrast(palette["muted-foreground"], palette[surface]),
+        surface,
+      ).toBeGreaterThanOrEqual(4.5);
+    }
+    expect(contrast(palette.primary, palette.background)).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(palette["primary-foreground"], palette.primary)).toBeGreaterThanOrEqual(4.5);
   });
 });

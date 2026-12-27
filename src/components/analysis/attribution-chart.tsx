@@ -230,7 +230,7 @@ export const AttributionChart = memo(function AttributionChart({ items, baseCurr
                     dataKey="marketPerformance"
                     name={t("attrMarket")}
                     stackId="split"
-                    radius={[0, 4, 4, 0]}
+                    radius={[0, 2, 2, 0]}
                     isAnimationActive={isAnimationActive}
                     onAnimationEnd={onAnimationEnd}
                   >

@@ -6,14 +6,10 @@ import { Suspense, cache } from "react";
 import { getMarketFreshness } from "@/lib/services/market-freshness";
 import { LargeTitleHeading } from "@/components/layout/large-title-heading";
 import { NetWorthCard } from "@/components/dashboard/net-worth-card";
-import {
-  LazyAllocationChart,
-  LazyCurrencyExposureChart,
-  LazyPortfolioHeatmap as PortfolioHeatmap,
-} from "@/components/dashboard/lazy-charts";
+import { AllocationCard, CurrencyExposureCard } from "@/components/dashboard/allocation-card";
 import { TrendChartSkeleton } from "@/components/dashboard/trend-chart-skeleton";
 import { computeConcentration } from "@/lib/services/analysis-service";
-import { AccountsRow } from "./accounts-row";
+import { ACCOUNT_CHANGE_DAYS, accountChanges } from "./account-changes";
 import { AccountsSummary } from "@/components/dashboard/accounts-summary";
 import { DashboardActions } from "@/components/dashboard/dashboard-actions";
 import {
@@ -24,11 +20,10 @@ import {
 import { getAllExchangeRates, resolveRate } from "@/lib/services/exchange-rate-service";
 import { getOrCreateSettings } from "@/lib/services/settings-service";
 import {
+  getAccountValuesBefore,
   getFullNormalizedHistory,
   getLatestSnapshotBaseline,
 } from "@/lib/services/history-service";
-import { HistoryHeatmap } from "@/components/history/history-heatmap";
-import { ActiveDayBoundary } from "@/components/history/active-day-context";
 import { computeGoalsWithProgress } from "@/lib/services/goal-service";
 import { DashboardSummary, SummarySlot } from "./dashboard-summary";
 import { PeriodChangesCard } from "./period-changes-card";
@@ -39,17 +34,16 @@ import { GoalsMilestoneCard } from "@/components/dashboard/goals-milestone-card"
 import { ProjectionEntryCard } from "@/components/dashboard/projection-entry-card";
 import { WatchlistCard } from "@/components/dashboard/watchlist-card";
 import {
-  ChartCardSkeleton,
-  PortfolioHeatmapSkeleton,
   NetWorthSkeleton,
   GoalsCardSkeleton,
   ChangesCardSkeleton,
-  AccountsRowSkeleton,
+  AccountsSkeleton,
+  ShareCardSkeleton,
   WatchlistCardSkeleton,
 } from "@/components/dashboard/dashboard-skeleton";
 import { ConcentrationCard } from "./concentration-card";
 import Link from "next/link";
-import { ArrowRight, History } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 import { getTranslations } from "next-intl/server";
 import { Skeleton } from "@/components/ui/skeleton";
 import { DashboardOnboarding } from "./dashboard-onboarding";
@@ -121,8 +115,7 @@ async function NetWorthSection({
 }
 
 /**
- * Allocation donut — asset composition by category.
- * Lives in the portfolio overview. Shares the cached summary (data-cache dedup).
+ * Asset composition by category. Shares the cached summary (data-cache dedup).
  */
 async function AllocationSection({
   userId,
@@ -134,18 +127,17 @@ async function AllocationSection({
   const summary = await getCachedNetWorthSummary(userId, baseCurrency);
   if (summary.accounts.length === 0) return null;
 
-  return <LazyAllocationChart summary={summary} />;
+  return <AllocationCard summary={summary} />;
 }
 
 /**
- * Currency exposure donut — value split by currency.
- * Pairs with the portfolio heatmap row. Shares the cached summary (data-cache dedup).
+ * Value split by currency. Shares the cached summary (data-cache dedup).
  */
 async function CurrencySection({ userId, baseCurrency }: { userId: string; baseCurrency: string }) {
   const summary = await getCachedNetWorthSummary(userId, baseCurrency);
   if (summary.accounts.length === 0) return null;
 
-  return <LazyCurrencyExposureChart summary={summary} />;
+  return <CurrencyExposureCard summary={summary} />;
 }
 
 /**
@@ -188,21 +180,13 @@ async function GoalsMilestoneSection({
 }
 
 /**
- * Trend chart + history heatmap — streams behind its Suspense boundary so the
+ * Trend chart — streams behind its Suspense boundary so the
  * dashboard shell never waits on snapshot history. Uses the same full-history
  * fetcher as the History tab: both render the same TrendChart behind one shared
  * range key. Project only after normalization so historical FX, annotations
  * and every range stay in sync with the History page.
  */
-async function TrendSection({
-  userId,
-  baseCurrency,
-  mobile,
-}: {
-  userId: string;
-  baseCurrency: string;
-  mobile: boolean;
-}) {
+async function TrendSection({ userId, baseCurrency }: { userId: string; baseCurrency: string }) {
   const [history, summary, t] = await Promise.all([
     getFullNormalizedHistory(userId, baseCurrency),
     getCachedNetWorthSummary(userId, baseCurrency),
@@ -217,32 +201,21 @@ async function TrendSection({
     totalLiabilities: summary.totalLiabilities,
   };
   return (
-    <ActiveDayBoundary>
-      <TrendChartSection
-        baseCurrency={baseCurrency}
-        snapshots={snapshots}
-        live={live}
-        footer={
-          <>
-            <DeferredDashboardSection mobile={mobile} stage="heatmap">
-              <HistoryHeatmap snapshots={snapshots} baseCurrency={baseCurrency} showWeekControls />
-            </DeferredDashboardSection>
-            {/* Mobile-only entry point — the trend chart is the preview; this
-              names the History destination inline. Desktop uses the sidebar route. */}
-            <Link
-              href="/history"
-              className="md:hidden mt-3 flex min-h-11 items-center justify-between gap-2 rounded-sm border-t border-border/40 text-xs text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background"
-            >
-              <span className="flex items-center gap-1.5">
-                <History className="h-3.5 w-3.5" aria-hidden="true" />
-                {t("viewFullHistory")}
-              </span>
-              <ArrowRight className="h-3 w-3" aria-hidden="true" />
-            </Link>
-          </>
-        }
-      />
-    </ActiveDayBoundary>
+    <TrendChartSection
+      baseCurrency={baseCurrency}
+      snapshots={snapshots}
+      live={live}
+      footer={
+        // The daily activity calendar lives on the History page.
+        <Link
+          href="/history"
+          className="flex min-h-11 items-center justify-between gap-2 rounded-sm text-[13px] text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary md:ml-auto md:min-h-8 md:w-fit"
+        >
+          {t("viewFullHistory")}
+          <ArrowRight className="size-3.5" aria-hidden="true" />
+        </Link>
+      }
+    />
   );
 }
 
@@ -267,38 +240,27 @@ async function WatchlistSection({ userId }: { userId: string }) {
   return <WatchlistCard stocks={stocks} />;
 }
 
-/** Both columns use the same balances. Cash-only accounts have no positions. */
+/** Every account with its change and share, closed by the net worth they add up to. */
 async function AccountsSection({ userId, baseCurrency }: { userId: string; baseCurrency: string }) {
-  const summary = await getCachedNetWorthSummary(userId, baseCurrency);
+  const [summary, baseline] = await Promise.all([
+    getCachedNetWorthSummary(userId, baseCurrency),
+    getAccountValuesBefore(userId, baseCurrency, ACCOUNT_CHANGE_DAYS),
+  ]);
   if (summary.accounts.length === 0) return null;
 
-  const concentration = computeConcentration(summary);
-  return (
-    <AccountsRow
-      concentration={concentration.top.length > 0 ? <ConcentrationCard {...concentration} /> : null}
-      accounts={<AccountsSummary summary={summary} />}
-    />
-  );
+  return <AccountsSummary summary={summary} changes={accountChanges(summary.accounts, baseline)} />;
 }
 
-/**
- * Portfolio composition heatmap.
- * Sits between current exposure and account detail as a visual bridge.
- */
-async function PortfolioHeatmapSection({
+/** Cash-only users have no positions, so nothing renders. */
+async function ConcentrationSection({
   userId,
   baseCurrency,
 }: {
   userId: string;
   baseCurrency: string;
 }) {
-  const summary = await getCachedNetWorthSummary(userId, baseCurrency);
-  const hasAssets = summary.accounts.some(
-    (account) => account.type === "ASSET" && account.totalValueInBaseCurrency > 0,
-  );
-  if (!hasAssets) return null;
-
-  return <PortfolioHeatmap summary={summary} fillHeight />;
+  const concentration = computeConcentration(await getCachedNetWorthSummary(userId, baseCurrency));
+  return concentration.top.length > 0 ? <ConcentrationCard {...concentration} /> : null;
 }
 
 /* ---------- Orchestrator ---------- */
@@ -348,7 +310,7 @@ export async function DashboardContent({ userId, title }: { userId: string; titl
           </Suspense>
         ),
         currency: (
-          <Suspense fallback={<ChartCardSkeleton />}>
+          <Suspense fallback={<ShareCardSkeleton />}>
             <CurrencySection userId={userId} baseCurrency={baseCurrency} />
           </Suspense>
         ),
@@ -361,8 +323,9 @@ export async function DashboardContent({ userId, title }: { userId: string; titl
         </Suspense>
       </div>
 
-      <div className="grid grid-cols-1 gap-4 sm:gap-6 lg:grid-cols-12">
-        <div className="grid min-w-0 grid-cols-1 lg:col-span-8">
+      {/* The totals and what they add up to, beside the trend that led there. */}
+      <div className="grid grid-cols-1 gap-7 lg:grid-cols-12 lg:gap-x-10 xl:gap-x-14">
+        <div className="flex min-w-0 flex-col gap-7 lg:col-span-4">
           <Suspense fallback={<NetWorthSkeleton />}>
             <NetWorthSection
               userId={userId}
@@ -370,56 +333,49 @@ export async function DashboardContent({ userId, title }: { userId: string; titl
               secondaryCurrency={settings.secondaryCurrency}
             />
           </Suspense>
+          <div data-testid="dashboard-highlight" className="hidden min-w-0 lg:block">
+            <SummarySlot position="changes" />
+          </div>
         </div>
-        <div className="min-w-0 lg:col-span-8 lg:col-start-1 lg:row-start-2">
+        <div className="min-w-0 lg:col-span-8">
           <Suspense fallback={<TrendChartSkeleton />}>
             <DeferredDashboardSection mobile={mobile} stage="trend">
-              <TrendSection userId={userId} baseCurrency={baseCurrency} mobile={mobile} />
+              <TrendSection userId={userId} baseCurrency={baseCurrency} />
             </DeferredDashboardSection>
           </Suspense>
         </div>
-        <div
-          data-testid="dashboard-highlight"
-          className="hidden min-w-0 grid-cols-1 lg:col-span-4 lg:col-start-9 lg:row-start-1 lg:grid"
-        >
-          <SummarySlot position="changes" />
+      </div>
+
+      <DeferredDashboardSection mobile={mobile} stage="accounts">
+        <div data-testid="dashboard-accounts">
+          <Suspense fallback={<AccountsSkeleton />}>
+            <AccountsSection userId={userId} baseCurrency={baseCurrency} />
+          </Suspense>
         </div>
-        <DeferredDashboardSection mobile={mobile} stage="planning">
-          <div className="flex min-w-0 flex-col gap-3 sm:gap-6 lg:col-span-4">
+      </DeferredDashboardSection>
+
+      <DeferredDashboardSection mobile={mobile} stage="portfolio">
+        <div
+          data-testid="portfolio-overview-row"
+          className="grid grid-cols-1 items-start gap-7 md:grid-cols-2 lg:grid-cols-3 lg:gap-x-10 xl:gap-x-14"
+        >
+          <Suspense fallback={<ShareCardSkeleton />}>
+            <ConcentrationSection userId={userId} baseCurrency={baseCurrency} />
+          </Suspense>
+          <div className="flex min-w-0 flex-col gap-7">
+            <Suspense fallback={<ShareCardSkeleton />}>
+              <AllocationSection userId={userId} baseCurrency={baseCurrency} />
+            </Suspense>
+            <SummarySlot position="currency" />
+          </div>
+          <div className="flex min-w-0 flex-col gap-7">
             <SummarySlot position="goals" />
             <Suspense fallback={<WatchlistCardSkeleton />}>
               <WatchlistSection userId={userId} />
             </Suspense>
           </div>
-        </DeferredDashboardSection>
-      </div>
-
-      <DeferredDashboardSection mobile={mobile} stage="portfolio">
+        </div>
         <UpcomingEvents dashboard />
-
-        <div
-          data-testid="portfolio-overview-row"
-          className="grid grid-cols-1 gap-3 sm:gap-6 lg:grid-cols-12 animate-in fade-in slide-in-from-bottom-10 motion-slow fill-mode-both delay-100"
-        >
-          <div className="flex min-w-0 flex-col gap-3 sm:gap-6 lg:col-span-4 lg:col-start-9 lg:row-start-1">
-            <Suspense fallback={<ChartCardSkeleton />}>
-              <AllocationSection userId={userId} baseCurrency={baseCurrency} />
-            </Suspense>
-            <SummarySlot position="currency" />
-          </div>
-          <div className="flex min-w-0 flex-col lg:col-span-8 lg:col-start-1 lg:row-start-1 lg:min-h-0 lg:contain-size lg:[&>*]:min-h-0 lg:[&>*]:flex-1">
-            <Suspense fallback={<PortfolioHeatmapSkeleton />}>
-              <PortfolioHeatmapSection userId={userId} baseCurrency={baseCurrency} />
-            </Suspense>
-          </div>
-        </div>
-      </DeferredDashboardSection>
-      <DeferredDashboardSection mobile={mobile} stage="accounts">
-        <div className="animate-in fade-in slide-in-from-bottom-12 motion-slow fill-mode-both delay-150">
-          <Suspense fallback={<AccountsRowSkeleton />}>
-            <AccountsSection userId={userId} baseCurrency={baseCurrency} />
-          </Suspense>
-        </div>
       </DeferredDashboardSection>
     </DashboardSummary>
   );

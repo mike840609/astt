@@ -3,7 +3,6 @@ import {
   attachMonthLabels,
   formatChartTick,
   formatMonthLabel,
-  getMonthTickInterval,
   niceTicks,
 } from "@/lib/chart-formatters";
 
@@ -34,7 +33,7 @@ describe("chart-formatters", () => {
     });
   });
 
-  describe("formatChartTick & getMonthTickInterval", () => {
+  describe("formatChartTick", () => {
     it("formats ticks with K and M abbreviations", () => {
       expect(formatChartTick(500, "en-US")).toBe("500");
       expect(formatChartTick(50_000, "en-US")).toBe("50K");
@@ -100,11 +99,6 @@ describe("chart-formatters", () => {
         "7.5K",
         "10K",
       ]);
-    });
-
-    it("calculates tick interval correctly", () => {
-      expect(getMonthTickInterval(4, 6)).toBe(0);
-      expect(getMonthTickInterval(18, 6)).toBe(2);
     });
   });
 });

@@ -215,7 +215,7 @@ export function AnalysisView({
             "sticky top-[env(safe-area-inset-top)] md:top-0 z-40 flex items-center justify-between gap-2 py-2",
             "md:-mx-2 md:px-2 md:transition-[background-color,box-shadow,backdrop-filter]",
             isStuck &&
-              "bg-background/80 dark:bg-card/80 backdrop-blur-md shadow-sm ring-1 ring-border/50",
+              "border-b bg-background classic:border-b-0 classic:bg-background/80 classic:dark:bg-card/80 classic:backdrop-blur-md classic:shadow-sm classic:ring-1 classic:ring-border/50",
           )}
         >
           <FreshnessBadge kind="snapshot" timestamp={latestSnapshotAt} mobileShort />
@@ -226,7 +226,7 @@ export function AnalysisView({
             value={range}
             onValueChange={setRange}
             aria-label={t("title")}
-            className="flex-nowrap pointer-coarse:gap-0 bg-background/80 dark:bg-card/70 ring-1 ring-border/50 backdrop-blur-md"
+            className="flex-nowrap pointer-coarse:gap-0 classic:bg-background/80 classic:dark:bg-card/70 classic:ring-1 classic:ring-border/50 classic:backdrop-blur-md"
             itemClassName="px-2 py-1.5 sm:px-2 sm:py-1"
           />
         </div>
@@ -280,7 +280,7 @@ export function AnalysisView({
                           baseCurrency={baseCurrency}
                         />
                       </div>
-                      <div className="min-w-0 border-t border-border/60 bg-muted/20 px-4 py-4 xl:border-t-0 xl:border-l xl:bg-muted/25 group-data-[size=sm]/card:px-3 group-data-[size=sm]/card:py-3">
+                      <div className="min-w-0 border-t border-border/60 py-4 classic:bg-muted/20 classic:px-4 xl:border-t-0 xl:border-l xl:pl-6 classic:xl:bg-muted/25 classic:group-data-[size=sm]/card:px-3 group-data-[size=sm]/card:py-3">
                         <KpiTiles
                           kpis={series.kpis}
                           baseCurrency={baseCurrency}

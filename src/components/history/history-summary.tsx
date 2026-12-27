@@ -141,9 +141,7 @@ export function HistorySummary({ snapshots, baseCurrency, className }: Props) {
           className="history-rise-in flex flex-col gap-0.5 pb-3"
           style={{ "--i": 0 } as CSSProperties}
         >
-          <span className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
-            {t("current")}
-          </span>
+          <span className="text-[11px] font-medium text-muted-foreground">{t("current")}</span>
           <span className="text-2xl font-semibold leading-none tabular-nums text-foreground">
             {money(stats.current)}
           </span>
@@ -250,9 +248,7 @@ function Stat({
 }) {
   return (
     <div className={cn("history-rise-in flex flex-col gap-0.5", className)} style={style}>
-      <span className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
-        {label}
-      </span>
+      <span className="text-[11px] font-medium text-muted-foreground">{label}</span>
       <span
         className={cn(
           "text-base font-semibold leading-tight tabular-nums",

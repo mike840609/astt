@@ -315,7 +315,7 @@ export function PortfolioHeatmap({
   const renderDetailCard = (className?: string) =>
     currentDetail ? (
       <div
-        className={cn("rounded-xl border bg-muted/20 p-3", className)}
+        className={cn("heatmap-detail classic:rounded-xl border p-3", className)}
         style={{
           backgroundColor: tintFill(currentDetail.color, 9),
           borderColor: borderTint(currentDetail.color, 28),
@@ -373,7 +373,7 @@ export function PortfolioHeatmap({
     currentDetail ? (
       <div
         className={cn(
-          "grid min-h-11 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 rounded-lg border px-2.5 py-2 shadow-sm shadow-foreground/5",
+          "heatmap-detail grid min-h-11 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 border px-2.5 py-2 classic:rounded-lg classic:shadow-sm classic:shadow-foreground/5",
           className,
         )}
         style={{
@@ -410,7 +410,7 @@ export function PortfolioHeatmap({
             </CardDescription>
           </div>
           <div className="flex w-full max-w-full shrink-0 flex-col gap-2 sm:w-auto sm:items-end">
-            <div className="w-full rounded-lg border border-border/60 bg-background/60 px-2.5 py-1.5 text-xs text-muted-foreground sm:w-fit">
+            <div className="w-full text-sm classic:rounded-lg classic:border classic:border-border/60 classic:bg-background/60 classic:px-2.5 classic:py-1.5 classic:text-xs text-muted-foreground sm:w-fit">
               <span className="font-medium">{t("heatmapTotalAssetsLabel")}</span>{" "}
               <span className="tabular-nums text-foreground">
                 {privacyMode
@@ -437,7 +437,7 @@ export function PortfolioHeatmap({
         )}
       >
         {accounts.length === 0 ? (
-          <div className="flex min-h-[220px] items-center justify-center rounded-xl border border-dashed border-border/60 bg-muted/20 px-6 text-center text-sm text-muted-foreground">
+          <div className="flex min-h-[220px] items-center justify-center border-y border-border px-6 classic:rounded-xl classic:border classic:border-dashed classic:border-border/60 classic:bg-muted/20 text-center text-sm text-muted-foreground">
             {t("heatmapEmpty")}
           </div>
         ) : (

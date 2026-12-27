@@ -1,7 +1,7 @@
 "use client";
 
 import { useLocale, useTranslations } from "next-intl";
-import { ArrowDownRight, ArrowUpRight, CalendarDays, ChevronDown, Info } from "lucide-react";
+import { ArrowDownRight, ArrowUpRight, ChevronDown, Info } from "lucide-react";
 import { formatCurrency } from "@/lib/currencies";
 import { useCountUp } from "@/hooks/use-count-up";
 import { usePrivacyMode } from "@/components/layout/privacy-mode-context";
@@ -133,17 +133,16 @@ function LeadMetric({
   const tone: Tone = privacyMode || amount === null ? "neutral" : toneFor(amount);
   const pillClass =
     tone === "negative"
-      ? "bg-[var(--loss)]/10 text-[var(--loss-ink)]"
+      ? "classic:bg-[var(--loss)]/10 text-[var(--loss-ink)]"
       : tone === "positive"
-        ? "bg-[var(--gain)]/10 text-[var(--gain-ink)]"
-        : "bg-muted text-muted-foreground";
+        ? "classic:bg-[var(--gain)]/10 text-[var(--gain-ink)]"
+        : "classic:bg-muted text-muted-foreground";
 
   return (
     <div className="min-w-0 space-y-2">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="flex min-w-0 items-center gap-1.5 text-xs font-semibold text-foreground">
-            <CalendarDays className="size-3.5 shrink-0" aria-hidden />
             <span>{title}</span>
           </div>
           <div className="mt-0.5 text-[11px] leading-tight text-muted-foreground">{helper}</div>
@@ -160,7 +159,7 @@ function LeadMetric({
         />
         {!privacyMode && pct && (
           <span
-            className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold tabular-nums ${pillClass}`}
+            className={`shrink-0 text-sm font-semibold tabular-nums classic:rounded-full classic:px-2 classic:py-0.5 classic:text-[11px] ${pillClass}`}
           >
             {pct}
           </span>
@@ -298,8 +297,11 @@ export function KpiTiles({ kpis, baseCurrency, rangeLabel, investmentReturnPct }
   );
 
   const methodologyBox = (
-    <div className="flex items-start gap-2 rounded-md bg-muted/50 px-2.5 py-2 text-xs leading-snug text-muted-foreground">
-      <Info className="mt-0.5 size-3.5 shrink-0 text-foreground/50" aria-hidden />
+    <div className="flex items-start gap-2 text-xs classic:rounded-md classic:bg-muted/50 classic:px-2.5 classic:py-2 leading-snug text-muted-foreground">
+      <Info
+        className="mt-0.5 hidden size-3.5 classic:block shrink-0 text-foreground/50"
+        aria-hidden
+      />
       <div className="min-w-0">
         <div className="font-medium text-foreground">{t("methodologyShortTitle")}</div>
         <p className="mt-0.5">{t("kpiMethodology", { range: rangeLabel })}</p>
@@ -315,7 +317,7 @@ export function KpiTiles({ kpis, baseCurrency, rangeLabel, investmentReturnPct }
           <h2 className="min-w-0 text-sm font-semibold leading-tight text-foreground">
             {t("analysisSummary")}
           </h2>
-          <span className="shrink-0 rounded-full bg-background px-2 py-0.5 text-[11px] font-medium text-muted-foreground ring-1 ring-border/70">
+          <span className="shrink-0 text-xs font-medium text-muted-foreground classic:rounded-full classic:bg-background classic:px-2 classic:py-0.5 classic:text-[11px] classic:ring-1 classic:ring-border/70">
             {rangeLabel}
           </span>
         </div>

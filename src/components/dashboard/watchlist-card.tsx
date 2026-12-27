@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useLocale, useTranslations } from "next-intl";
-import { ArrowRight, ChartCandlestick, Plus, TrendingDown, TrendingUp } from "lucide-react";
+import { ArrowRight, Plus, TrendingDown, TrendingUp } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { usePrivacyMode } from "@/components/layout/privacy-mode-context";
@@ -28,7 +28,7 @@ function HeaderLink({
       href={href}
       aria-label={ariaLabel}
       className={cn(
-        "flex shrink-0 items-center gap-1 text-xs text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background",
+        "touch-target flex shrink-0 items-center gap-1 text-xs text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background",
         className,
       )}
     >
@@ -73,16 +73,11 @@ function WatchlistRow({ stock }: { stock: SerializedTrackedStock }) {
     recordPeriodDays !== null ? t("recordPeriod", { days: recordPeriodDays }) : null;
 
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 border-t border-border/50 py-2.5 first:border-t-0 first:pt-0 last:pb-0">
+    <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 border-t border-border py-2.5 first:border-t-0">
       <div className="min-w-0">
         <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
-          <span className="truncate font-mono text-sm font-semibold tracking-normal">
-            {stock.symbol}
-          </span>
-          <Badge
-            variant="outline"
-            className="border-primary/20 bg-primary/5 px-1.5 text-xs font-medium text-primary"
-          >
+          <span className="truncate text-sm font-medium">{stock.symbol}</span>
+          <Badge variant="outline" className="text-xs font-normal text-muted-foreground">
             {stock.currency}
           </Badge>
         </div>
@@ -94,10 +89,10 @@ function WatchlistRow({ stock }: { stock: SerializedTrackedStock }) {
           {stock.changePercent !== null ? (
             <span
               className={cn(
-                "inline-flex items-center gap-1 rounded-full px-2 py-1 font-mono text-sm font-semibold tabular-nums leading-none",
+                "inline-flex items-center gap-1 text-sm font-medium tabular-nums leading-none classic:rounded-full classic:px-2 classic:py-1",
                 isGain
-                  ? "bg-[var(--gain)]/15 text-[var(--gain-ink)]"
-                  : "bg-[var(--loss)]/15 text-[var(--loss-ink)]",
+                  ? "text-[var(--gain-ink)] classic:bg-[var(--gain)]/15"
+                  : "text-[var(--loss-ink)] classic:bg-[var(--loss)]/15",
               )}
             >
               <DirectionIcon className="h-3 w-3 shrink-0" aria-hidden="true" />
@@ -109,7 +104,7 @@ function WatchlistRow({ stock }: { stock: SerializedTrackedStock }) {
             </span>
           )}
         </div>
-        <p className="mt-1 text-right font-mono text-xs font-medium whitespace-nowrap text-muted-foreground tabular-nums">
+        <p className="mt-1 text-right text-xs whitespace-nowrap text-muted-foreground tabular-nums">
           <span className="@max-[16rem]:sr-only">{recordPeriodLabel ?? t("unavailable")}</span>
           <span
             aria-hidden
@@ -131,16 +126,10 @@ export function WatchlistCard({ stocks }: { stocks: SerializedTrackedStock[] }) 
   const previewStocks = stocks.slice(0, PREVIEW_LIMIT);
 
   return (
-    <Card className="lg:grow">
+    <Card className="gap-2">
       <CardHeader className="pb-2">
         <div className="flex items-center justify-between gap-3">
-          <div className="flex min-w-0 items-center gap-2">
-            <ChartCandlestick
-              className="size-4 shrink-0 text-primary lg:text-muted-foreground lg:stroke-[1.75]"
-              aria-hidden="true"
-            />
-            <CardTitle className="truncate">{t("title")}</CardTitle>
-          </div>
+          <CardTitle className="truncate">{t("title")}</CardTitle>
           {/* Mobile keeps the watchlist in the Plan hub (/goals). Linking there
               directly skips the /stocks redirect, whose viewport prefetch the
               browser blocked; a display:none link is never prefetched. */}
@@ -153,9 +142,9 @@ export function WatchlistCard({ stocks }: { stocks: SerializedTrackedStock[] }) 
         </div>
       </CardHeader>
 
-      <CardContent className="@container pt-0 lg:flex lg:grow lg:flex-col">
+      <CardContent className="@container pt-0">
         {previewStocks.length > 0 ? (
-          <div className="lg:flex lg:grow lg:flex-col lg:[&>div]:grow">
+          <div>
             {previewStocks.map((stock) => (
               <WatchlistRow key={stock.id} stock={stock} />
             ))}

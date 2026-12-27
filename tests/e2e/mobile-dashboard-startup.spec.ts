@@ -34,7 +34,9 @@ test("mobile dashboard loads the visible total first and reveals lower cards onc
     await page.addInitScript((schemaKey) => {
       localStorage.setItem(schemaKey, "ocean");
       const checkTotal = () => {
-        const total = document.querySelector<HTMLElement>('[data-testid="net-worth-card"] [title]');
+        const total = document.querySelector<HTMLElement>(
+          '[data-testid="net-worth-total"] [title]',
+        );
         if (!total) {
           if (performance.now() < 15000) requestAnimationFrame(checkTotal);
           return;
@@ -75,8 +77,8 @@ test("mobile dashboard loads the visible total first and reveals lower cards onc
     await main.evaluate((el) => {
       el.scrollTop = 400;
     });
-    const grid = main.getByRole("grid");
-    await expect(grid).toBeInViewport();
+    const history = main.getByRole("link", { name: "View full history" });
+    await expect(history).toBeInViewport();
     await main.evaluate((el) => {
       el.scrollTop = el.scrollHeight;
     });
@@ -92,7 +94,7 @@ test("mobile dashboard loads the visible total first and reveals lower cards onc
       el.scrollTop = 0;
     });
     await expect(card).toBeInViewport();
-    await expect(grid).toBeAttached();
+    await expect(history).toBeAttached();
     await expect(overview).toBeAttached();
     await overview.scrollIntoViewIfNeeded();
     await expect(overview).toBeInViewport();

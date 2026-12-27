@@ -90,54 +90,6 @@ const CATEGORY_ICONS: Record<string, LucideIcon> = {
   OTHER: Folder,
 };
 
-const CATEGORY_COLORS: Record<string, { bg: string; border: string; text: string }> = {
-  BANK: {
-    bg: "bg-blue-50 dark:bg-blue-950/60",
-    border: "border-blue-200 dark:border-blue-800/40",
-    text: "text-blue-700 dark:text-blue-300",
-  },
-  BROKERAGE: {
-    bg: "bg-emerald-50 dark:bg-emerald-950/60",
-    border: "border-emerald-200 dark:border-emerald-800/40",
-    text: "text-emerald-700 dark:text-emerald-300",
-  },
-  CRYPTO_WALLET: {
-    bg: "bg-amber-50 dark:bg-amber-950/60",
-    border: "border-amber-200 dark:border-amber-800/40",
-    text: "text-amber-700 dark:text-amber-300",
-  },
-  PROPERTY: {
-    bg: "bg-violet-50 dark:bg-violet-950/60",
-    border: "border-violet-200 dark:border-violet-800/40",
-    text: "text-violet-700 dark:text-violet-300",
-  },
-  VEHICLE: {
-    bg: "bg-slate-50 dark:bg-slate-950/60",
-    border: "border-slate-200 dark:border-slate-800/40",
-    text: "text-slate-700 dark:text-slate-300",
-  },
-  CREDIT_CARD: {
-    bg: "bg-red-50 dark:bg-red-950/60",
-    border: "border-red-200 dark:border-red-800/40",
-    text: "text-red-700 dark:text-red-300",
-  },
-  LOAN: {
-    bg: "bg-orange-50 dark:bg-orange-950/60",
-    border: "border-orange-200 dark:border-orange-800/40",
-    text: "text-orange-700 dark:text-orange-300",
-  },
-  MORTGAGE: {
-    bg: "bg-pink-50 dark:bg-pink-950/60",
-    border: "border-pink-200 dark:border-pink-800/40",
-    text: "text-pink-700 dark:text-pink-300",
-  },
-  OTHER: {
-    bg: "bg-gray-50 dark:bg-gray-950/60",
-    border: "border-gray-200 dark:border-gray-800/40",
-    text: "text-gray-700 dark:text-gray-300",
-  },
-};
-
 type AccountType = "ASSET" | "LIABILITY";
 
 type ReorderDraftAccount = {
@@ -486,7 +438,7 @@ export function AccountsList({
       {accounts.length > 0 && (
         <div
           data-slot="accounts-header"
-          className="flex flex-col gap-4 md:flex-row md:flex-wrap md:items-end md:justify-between md:pb-6 md:border-b md:border-border/60"
+          className="flex flex-col gap-4 md:flex-row md:flex-wrap md:items-end md:justify-between classic:md:pb-6 classic:md:border-b classic:md:border-border/60"
         >
           <div className="flex flex-col gap-1">
             <h2 className="text-sm font-medium text-muted-foreground">
@@ -499,9 +451,7 @@ export function AccountsList({
               >
                 {privacyMode ? HIDDEN : formatCurrency(netWorth, baseCurrency)}
               </span>
-              <span className="text-sm font-mono text-muted-foreground bg-muted/50 px-1.5 py-0.5 rounded-sm">
-                {baseCurrency}
-              </span>
+              <span className="text-sm text-muted-foreground">{baseCurrency}</span>
             </div>
           </div>
 
@@ -570,30 +520,28 @@ export function AccountsList({
           {accounts.length > 0 && (
             <div
               data-slot="accounts-table"
-              className="hidden lg:block rounded-xl border overflow-x-auto max-[84rem]:[&_:is(th,td)]:px-3"
+              className="hidden lg:block list-panel overflow-x-auto max-[84rem]:[&_:is(th,td)]:px-3"
             >
               <table className="w-full text-sm">
                 <thead>
-                  <tr className="border-b bg-muted/30">
-                    <th className="px-4 py-3 text-left font-semibold">
-                      {t("accountsList.colName")}
-                    </th>
-                    <th className="px-4 py-3 text-left font-semibold">
+                  <tr className="border-b text-muted-foreground classic:bg-muted/30 classic:text-foreground">
+                    <th className="px-4 py-3 text-left font-medium">{t("accountsList.colName")}</th>
+                    <th className="px-4 py-3 text-left font-medium">
                       {t("accountsList.colCategory")}
                     </th>
-                    <th className="hidden min-[84rem]:table-cell px-4 py-3 text-left font-semibold w-16">
+                    <th className="hidden min-[84rem]:table-cell px-4 py-3 text-left font-medium w-16">
                       {t("accountsList.colCurrency")}
                     </th>
-                    <th className="px-4 py-3 text-left font-semibold">
+                    <th className="px-4 py-3 text-left font-medium">
                       {t("accountsList.colHoldings")}
                     </th>
-                    <th className="hidden min-[84rem]:table-cell px-4 py-3 text-right font-semibold">
+                    <th className="hidden min-[84rem]:table-cell px-4 py-3 text-right font-medium">
                       {t("accountsList.colNative")}
                     </th>
-                    <th className="px-4 py-3 text-right font-semibold">
+                    <th className="px-4 py-3 text-right font-medium">
                       {t("accountsList.colValue")}
                     </th>
-                    <th className="hidden lg:table-cell px-4 py-3 text-right font-semibold w-24">
+                    <th className="hidden lg:table-cell px-4 py-3 text-right font-medium w-24">
                       {t("accountsList.colAllocation")}
                     </th>
                     <th className="w-12 px-4 py-3">
@@ -604,10 +552,10 @@ export function AccountsList({
                 <tbody className="divide-y divide-border/60">
                   {assets.length > 0 && (
                     <>
-                      <tr className="bg-[var(--gain)]/8">
+                      <tr className="classic:bg-[var(--gain)]/8">
                         <td
                           colSpan={8}
-                          className="px-4 py-2 text-xs font-semibold uppercase tracking-widest text-[var(--gain-ink)]"
+                          className="px-4 pt-4 pb-2 font-semibold classic:py-2 classic:text-xs classic:text-[var(--gain-ink)]"
                         >
                           {t("accountsList.assets")}
                         </td>
@@ -635,10 +583,10 @@ export function AccountsList({
                   )}
                   {liabilities.length > 0 && (
                     <>
-                      <tr className="bg-[var(--loss)]/8">
+                      <tr className="classic:bg-[var(--loss)]/8">
                         <td
                           colSpan={8}
-                          className="px-4 py-2 text-xs font-semibold uppercase tracking-widest text-[var(--loss-ink)]"
+                          className="px-4 pt-4 pb-2 font-semibold classic:py-2 classic:text-xs classic:text-[var(--loss-ink)]"
                         >
                           {t("accountsList.liabilities")}
                         </td>
@@ -734,10 +682,10 @@ export function AccountsList({
             <div className="space-y-6">
               {assets.length > 0 && (
                 <div>
-                  <h3 className="text-sm font-semibold text-muted-foreground uppercase tracking-wider mb-3">
+                  <h3 className="text-sm font-semibold text-muted-foreground mb-3">
                     {t("accountsList.assets")}
                   </h3>
-                  <div className="rounded-xl border overflow-hidden divide-y divide-border/60">
+                  <div className="list-panel overflow-hidden divide-y divide-border/60">
                     {assets.map((account, index) => (
                       <MobileAccountRow
                         key={account.id}
@@ -760,10 +708,10 @@ export function AccountsList({
 
               {liabilities.length > 0 && (
                 <div>
-                  <h3 className="text-sm font-semibold text-muted-foreground uppercase tracking-wider mb-3">
+                  <h3 className="text-sm font-semibold text-muted-foreground mb-3">
                     {t("accountsList.liabilities")}
                   </h3>
-                  <div className="rounded-xl border overflow-hidden divide-y divide-border/60">
+                  <div className="list-panel overflow-hidden divide-y divide-border/60">
                     {liabilities.map((account, index) => (
                       <MobileAccountRow
                         key={account.id}
@@ -787,12 +735,12 @@ export function AccountsList({
           </div>
 
           {archivedAccounts.length > 0 && (
-            <div className="rounded-xl border overflow-hidden">
+            <div className="list-panel overflow-hidden">
               <button
                 type="button"
                 onClick={() => setShowArchived((prev) => !prev)}
                 aria-expanded={showArchived}
-                className="w-full px-4 py-3 flex items-center justify-between bg-muted/30 hover:bg-muted/50 transition-colors"
+                className="w-full px-(--inset) py-3 flex items-center justify-between classic:bg-muted/30 hover:bg-muted/50 transition-colors"
               >
                 <span className="text-sm font-semibold">{t("accountsList.archivedSection")}</span>
                 <span className="inline-flex items-center gap-2 text-xs text-muted-foreground">
@@ -812,7 +760,7 @@ export function AccountsList({
                   {archivedAccounts.map((account) => (
                     <div
                       key={account.id}
-                      className="px-4 py-3 flex items-center justify-between gap-3"
+                      className="px-(--inset) py-3 flex items-center justify-between gap-3"
                     >
                       <div className="min-w-0">
                         <p className="font-medium truncate">{account.name}</p>
@@ -964,14 +912,14 @@ function ReorderTypeSection({
   if (items.length === 0) return null;
 
   return (
-    <div className="rounded-xl border overflow-hidden">
-      <div className="px-4 py-3 bg-muted/30 font-semibold text-sm">{title}</div>
-      <div className="p-3 space-y-3">
+    <div className="list-panel overflow-hidden">
+      <div className="px-(--inset) pt-3 font-semibold text-sm classic:bg-muted/30 classic:pb-3">
+        {title}
+      </div>
+      <div className="py-3 classic:px-3 space-y-3">
         {pinned.length > 0 && (
           <div className="space-y-2">
-            <p className="text-xs uppercase tracking-wider text-muted-foreground">
-              {t("accountsList.pinnedGroup")}
-            </p>
+            <p className="text-xs text-muted-foreground">{t("accountsList.pinnedGroup")}</p>
             <Reorder.Group
               axis="y"
               values={pinned}
@@ -991,9 +939,7 @@ function ReorderTypeSection({
         )}
 
         <div className="space-y-2">
-          <p className="text-xs uppercase tracking-wider text-muted-foreground">
-            {t("accountsList.otherGroup")}
-          </p>
+          <p className="text-xs text-muted-foreground">{t("accountsList.otherGroup")}</p>
           <Reorder.Group
             axis="y"
             values={unpinned}
@@ -1099,8 +1045,6 @@ function DesktopAccountRow({
 }) {
   const { privacyMode } = usePrivacyMode();
   const t = useTranslations();
-  const colors = CATEGORY_COLORS[account.category] ?? CATEGORY_COLORS.OTHER;
-  const CategoryIcon = CATEGORY_ICONS[account.category] ?? Folder;
   const label = t(`categories.${account.category}`, { defaultValue: account.category });
   const nativeValue = getAccountValue(account, priceMap, ratesMap);
   const isSameCurrency = account.currency === baseCurrency;
@@ -1120,20 +1064,15 @@ function DesktopAccountRow({
           title={account.name}
         >
           {account.isPinned && (
-            <Pin className="inline h-3 w-3 mr-1 text-amber-500 dark:text-amber-400" />
+            <Pin className="inline h-3 w-3 mr-1 text-muted-foreground classic:text-amber-500 classic:dark:text-amber-400" />
           )}
           {account.name}
         </Link>
       </td>
       <td className="px-4 py-3.5">
-        <span
-          className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium border ${colors.bg} ${colors.border} ${colors.text}`}
-        >
-          <CategoryIcon className="h-3.5 w-3.5" />
-          <span>{label}</span>
-        </span>
+        <span className="text-muted-foreground">{label}</span>
       </td>
-      <td className="hidden min-[84rem]:table-cell px-4 py-3.5 text-xs font-mono text-muted-foreground w-16">
+      <td className="hidden min-[84rem]:table-cell px-4 py-3.5 text-muted-foreground w-16">
         {account.currency}
       </td>
       <td className="px-4 py-3.5 text-sm text-muted-foreground tabular-nums">
@@ -1165,12 +1104,12 @@ function DesktopAccountRow({
       </td>
       <td className="hidden lg:table-cell px-4 py-3.5 text-right w-24">
         <div className="flex flex-col items-end gap-1">
-          <span className="tabular-nums text-xs text-muted-foreground">
+          <span className="tabular-nums text-muted-foreground classic:text-xs">
             {privacyMode ? "—" : pct !== null ? `${pct.toFixed(1)}%` : "—"}
           </span>
           {!privacyMode && pct !== null && (
             <div
-              className="w-14 h-1 bg-muted rounded-full overflow-hidden"
+              className="hidden classic:block w-14 h-1 bg-muted rounded-full overflow-hidden"
               style={
                 barColor
                   ? { backgroundColor: `color-mix(in oklch, ${barColor} 16%, var(--muted))` }
@@ -1236,7 +1175,7 @@ function MobileSummaryStrip({
       <div className="flex items-center gap-4">
         <div>
           <p className="text-xs text-muted-foreground">{t("accountsList.assets")}</p>
-          <p className="font-semibold tabular-nums text-[var(--gain-ink)]">
+          <p className="font-semibold tabular-nums">
             {privacyMode
               ? HIDDEN
               : formatCurrency(totalAssets, baseCurrency, { compact: true, locale })}
@@ -1244,7 +1183,7 @@ function MobileSummaryStrip({
         </div>
         <div>
           <p className="text-xs text-muted-foreground">{t("accountsList.liabilities")}</p>
-          <p className="font-semibold tabular-nums text-[var(--loss-ink)]">
+          <p className="font-semibold tabular-nums">
             {privacyMode
               ? HIDDEN
               : formatCurrency(totalLiabilities, baseCurrency, { compact: true, locale })}
@@ -1297,7 +1236,7 @@ function MobileAccountRow({
   return (
     <div
       data-slot="account-row"
-      className="group flex items-center bg-card hover:bg-muted/40 active:bg-muted/60 transition-colors motion-safe:stagger-rise"
+      className="group flex items-center classic:bg-card hover:bg-muted/40 active:bg-muted/60 transition-colors motion-safe:stagger-rise"
       style={{ "--i": Math.min(index, STAGGER_CAP) } as React.CSSProperties}
     >
       <Link
@@ -1307,14 +1246,19 @@ function MobileAccountRow({
         transitionTypes={["nav-forward"]}
         className="min-w-0 flex-1"
       >
-        <div className={`flex items-center gap-3 pl-4 pr-1 ${isCompact ? "py-2.5" : "py-3.5"}`}>
-          <div className="flex items-center justify-center h-9 w-9 rounded-lg bg-muted/60 shrink-0">
+        <div
+          className={`flex items-center gap-3 pl-(--inset) pr-1 ${isCompact ? "py-2.5" : "py-3.5"}`}
+        >
+          <div className="hidden classic:flex items-center justify-center h-9 w-9 rounded-lg bg-muted/60 shrink-0">
             <CategoryIcon className="h-4 w-4 text-muted-foreground" />
           </div>
           <div className="flex-1 min-w-0">
             <div className="flex items-center gap-1.5">
               {account.isPinned && (
-                <Pin className="h-3 w-3 text-amber-500 dark:text-amber-400 shrink-0" aria-hidden />
+                <Pin
+                  className="h-3 w-3 text-muted-foreground classic:text-amber-500 classic:dark:text-amber-400 shrink-0"
+                  aria-hidden
+                />
               )}
               <p className="font-medium text-sm truncate">{account.name}</p>
             </div>

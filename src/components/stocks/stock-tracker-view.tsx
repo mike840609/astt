@@ -451,7 +451,7 @@ function StockRow({
           </span>
           <Badge
             variant="outline"
-            className="border-primary/20 bg-primary/5 text-[10px] font-medium text-primary"
+            className="text-[10px] font-medium text-muted-foreground classic:border-primary/20 classic:bg-primary/5 classic:text-primary"
           >
             {stock.currency}
           </Badge>
@@ -509,15 +509,15 @@ function StockRow({
       size="sm"
       style={{ "--i": Math.min(index, STAGGER_CAP) } as CSSProperties}
       className={cn(
-        "focus:ring-2 focus:ring-ring overflow-visible transition-colors md:py-2 motion-safe:stagger-rise",
+        "row-card focus:ring-2 focus:ring-ring overflow-visible transition-colors md:py-2 motion-safe:stagger-rise",
         hasDirection
           ? isGain
-            ? "border-[var(--gain)]/35 bg-[var(--gain)]/5 hover:border-[var(--gain)]/60 hover:bg-[var(--gain)]/8"
-            : "border-[var(--loss)]/35 bg-[var(--loss)]/5 hover:border-[var(--loss)]/60 hover:bg-[var(--loss)]/8"
-          : "hover:border-primary/20 hover:bg-primary/[0.02]",
+            ? "classic:border-[var(--gain)]/35 classic:bg-[var(--gain)]/5 classic:hover:border-[var(--gain)]/60 classic:hover:bg-[var(--gain)]/8"
+            : "classic:border-[var(--loss)]/35 classic:bg-[var(--loss)]/5 classic:hover:border-[var(--loss)]/60 classic:hover:bg-[var(--loss)]/8"
+          : "classic:hover:border-primary/20 classic:hover:bg-primary/[0.02]",
       )}
     >
-      <CardContent className="space-y-3 md:px-3">
+      <CardContent className="space-y-3 classic:md:px-3">
         {isMobile ? null : (
           <div className="hidden items-center gap-5 md:grid md:grid-cols-[minmax(180px,1.5fr)_minmax(280px,1.3fr)_minmax(116px,auto)_1.75rem]">
             {renderIdentity(true)}
@@ -558,10 +558,10 @@ function StockRow({
               {stock.changePercent !== null ? (
                 <span
                   className={cn(
-                    "inline-flex items-center gap-1 rounded-full px-2.5 py-1 font-mono text-sm font-semibold tabular-nums leading-none ring-1 ring-inset",
+                    "inline-flex items-center gap-1 font-mono text-base font-semibold tabular-nums leading-none classic:rounded-full classic:px-2.5 classic:py-1 classic:text-sm classic:ring-1 classic:ring-inset",
                     isGain
-                      ? "bg-[var(--gain)]/15 text-[var(--gain-ink)] ring-[var(--gain)]/25"
-                      : "bg-[var(--loss)]/15 text-[var(--loss-ink)] ring-[var(--loss)]/25",
+                      ? "text-[var(--gain-ink)] classic:bg-[var(--gain)]/15 classic:ring-[var(--gain)]/25"
+                      : "text-[var(--loss-ink)] classic:bg-[var(--loss)]/15 classic:ring-[var(--loss)]/25",
                   )}
                 >
                   <DirectionIcon className="h-3.5 w-3.5 shrink-0" />
@@ -597,10 +597,10 @@ function StockRow({
                 {stock.changePercent !== null ? (
                   <span
                     className={cn(
-                      "inline-flex items-center gap-1 rounded-full px-3 py-1.5 font-mono text-base font-bold tabular-nums leading-none ring-1 ring-inset",
+                      "inline-flex items-center gap-1 font-mono text-base font-semibold tabular-nums leading-none classic:rounded-full classic:px-3 classic:py-1.5 classic:font-bold classic:ring-1 classic:ring-inset",
                       isGain
-                        ? "bg-[var(--gain)]/15 text-[var(--gain-ink)] ring-[var(--gain)]/25"
-                        : "bg-[var(--loss)]/15 text-[var(--loss-ink)] ring-[var(--loss)]/25",
+                        ? "text-[var(--gain-ink)] classic:bg-[var(--gain)]/15 classic:ring-[var(--gain)]/25"
+                        : "text-[var(--loss-ink)] classic:bg-[var(--loss)]/15 classic:ring-[var(--loss)]/25",
                     )}
                   >
                     <DirectionIcon className="h-4 w-4 shrink-0" />
@@ -627,7 +627,7 @@ function StockRow({
               </div>
             </div>
 
-            <div className="flex items-center justify-between gap-3 rounded-lg bg-muted/30 px-3 py-2.5">
+            <div className="flex items-center justify-between gap-3 classic:rounded-lg classic:bg-muted/30 classic:px-3 classic:py-2.5">
               <div className="min-w-0">
                 <p className="text-xs text-muted-foreground">
                   <span className="font-medium text-foreground/80">{t("recorded")}:</span>{" "}
@@ -648,7 +648,7 @@ function StockRow({
         ) : null}
 
         {noteText && (
-          <div className="rounded-lg border border-border/60 bg-background/60 px-3 py-2.5">
+          <div className="classic:rounded-lg classic:border classic:border-border/60 classic:bg-background/60 classic:px-3 classic:py-2.5">
             <p className="whitespace-pre-wrap break-words text-sm leading-relaxed text-foreground">
               <span className="mr-2 text-xs font-medium text-muted-foreground">{t("note")}:</span>
               {noteText}
@@ -698,7 +698,7 @@ function ReorderStockItem({ stock }: { stock: SerializedTrackedStock }) {
           </span>
           <Badge
             variant="outline"
-            className="border-primary/20 bg-primary/5 text-[10px] font-medium text-primary"
+            className="text-[10px] font-medium text-muted-foreground classic:border-primary/20 classic:bg-primary/5 classic:text-primary"
           >
             {stock.currency}
           </Badge>
@@ -888,7 +888,7 @@ export function StockTrackerView({ stocks }: { stocks: SerializedTrackedStock[] 
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-7 w-7 items-center justify-center rounded-md bg-primary/10 text-primary">
+            <div className="hidden h-7 w-7 items-center justify-center rounded-md bg-primary/10 text-primary classic:flex">
               <ChartCandlestick className="h-4 w-4" />
             </div>
             <span className="text-sm font-medium text-foreground">

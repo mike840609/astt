@@ -78,7 +78,7 @@ export function HoldingRow({
         },
       ]}
       onFullSwipe={() => onDelete(h.id)}
-      className={`flex items-center gap-3 ${nested ? "pl-9 pr-4" : "px-4"} ${isCompact ? "py-2" : "py-3.5"} bg-card hover:bg-muted/40 active:bg-muted/60 transition-colors relative z-10`}
+      className={`flex items-center gap-3 ${nested ? "pl-9 pr-(--inset)" : "px-(--inset)"} ${isCompact ? "py-2" : "py-3.5"} bg-background classic:bg-card hover:bg-muted active:bg-muted transition-colors relative z-10`}
     >
       <div className="flex-1 min-w-0">
         <div className="flex items-start gap-3">
@@ -197,7 +197,7 @@ export function HoldingGroupHeader({
       type="button"
       aria-expanded={expanded}
       onClick={onToggle}
-      className={`flex w-full min-h-11 items-center gap-3 px-4 ${isCompact ? "py-2" : "py-3"} bg-muted/20 text-left hover:bg-muted/40 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary`}
+      className={`flex w-full min-h-11 items-center gap-3 px-(--inset) ${isCompact ? "py-2" : "py-3"} classic:bg-muted/20 text-left hover:bg-muted/40 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary`}
     >
       <ChevronRight
         className={`h-4 w-4 shrink-0 text-muted-foreground transition-transform ${expanded ? "rotate-90" : ""}`}

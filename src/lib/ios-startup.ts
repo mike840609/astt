@@ -16,7 +16,7 @@ const screens = [
   [420, 912, 3],
 ] as const;
 
-export const startupColors = { light: "#f9fafb", dark: "#000d0e" };
+export const startupColors = { light: "#f9fafb", dark: "#161816" };
 
 export const iosStartupImages = screens.flatMap(([width, height, scale]) =>
   (["light", "dark"] as const).map((theme) => ({

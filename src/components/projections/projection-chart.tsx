@@ -148,11 +148,11 @@ export function ProjectionChart({
         <ComposedChart data={data} margin={{ top: 16, right: 16, left: 4, bottom: 4 }}>
           <defs>
             <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="var(--chart-1)" stopOpacity={0.22} />
-              <stop offset="100%" stopColor="var(--chart-1)" stopOpacity={0} />
+              <stop offset="0%" stopColor="var(--trend-fill)" />
+              <stop offset="100%" stopColor="var(--trend-fill)" stopOpacity={0} />
             </linearGradient>
           </defs>
-          <CartesianGrid vertical={false} strokeDasharray="2 4" className="stroke-border/50" />
+          <CartesianGrid vertical={false} stroke="var(--border)" />
           <XAxis
             dataKey="year"
             tickLine={false}

@@ -42,15 +42,14 @@ describe("dashboard / history trend chart parity", () => {
     expect(dashboardSource).not.toContain("getCurrentYearNormalizedHistory");
   });
 
-  it("hands the trend chart and its heatmap footer the same array", () => {
+  it("hands the trend chart the full array and leaves the calendar to History", () => {
     const trendSection = trendSectionSource();
 
-    // One binding, serialized into the RSC payload once. HistoryHeatmap clips
-    // to the current year internally (isOutsideYear), exactly as it already
-    // does on the History tab, which passes it the full array too.
+    // One binding, serialized into the RSC payload once. The daily activity
+    // calendar shows once, on the History page the footer links to.
     expect(trendSection).toContain("snapshots={snapshots}");
-    expect(trendSection).toContain("<HistoryHeatmap snapshots={snapshots}");
-    expect(trendSection).not.toContain("heatmapSnapshots");
+    expect(trendSection).toContain('href="/history"');
+    expect(trendSection).not.toContain("HistoryHeatmap");
     expect(trendSection).not.toContain("trendSnapshots");
   });
 

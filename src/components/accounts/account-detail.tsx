@@ -507,8 +507,8 @@ export function AccountDetail({
             </div>
 
             {holdingsWithValue.length === 0 ? (
-              <div className="flex flex-col items-center justify-center py-12 px-4 text-center rounded-2xl border border-dashed border-border/60 bg-muted/10">
-                <div className="bg-primary/10 p-3 rounded-full mb-3">
+              <div className="flex flex-col items-center justify-center py-12 px-4 text-center border-y border-border classic:rounded-2xl classic:border classic:border-dashed classic:border-border/60 classic:bg-muted/10">
+                <div className="hidden classic:block bg-primary/10 p-3 rounded-full mb-3">
                   <Plus className="w-5 h-5 text-primary" />
                 </div>
                 <p className="text-sm text-muted-foreground mb-4 max-w-xs">
@@ -522,7 +522,7 @@ export function AccountDetail({
             ) : (
               <>
                 {holdingsWithValue.length > 1 && (
-                  <div className="sticky top-14 z-10 bg-background/90 backdrop-blur-sm border-b border-border/40 mb-2 py-2 flex items-center gap-x-1.5 gap-y-2.5 flex-wrap">
+                  <div className="sticky top-14 z-10 bg-background classic:bg-background/90 classic:backdrop-blur-sm border-b border-border/40 mb-2 py-2 flex items-center gap-x-1 gap-y-2.5 flex-wrap classic:gap-x-1.5">
                     <span className="text-xs text-muted-foreground shrink-0">
                       {t("accountDetail.sortLabel")}
                     </span>
@@ -549,10 +549,10 @@ export function AccountDetail({
                       <button
                         key={field}
                         onClick={() => handleSort(field)}
-                        className={`touch-target text-xs px-3 py-2 sm:px-2.5 sm:py-1 pointer-coarse:min-w-11 rounded-full border transition-colors ${
+                        className={`touch-target text-xs px-3 py-2 sm:px-2.5 sm:py-1 pointer-coarse:min-w-11 border-0 transition-colors classic:rounded-full classic:border ${
                           sortField === field
-                            ? "border-primary/40 bg-primary/10 text-primary font-medium"
-                            : "border-border/50 text-muted-foreground hover:text-foreground hover:border-border hover:bg-muted/40"
+                            ? "font-semibold text-foreground classic:border-primary/40 classic:bg-primary/10 classic:font-medium classic:text-primary"
+                            : "text-muted-foreground hover:text-foreground classic:border-border/50 classic:hover:border-border classic:hover:bg-muted/40"
                         }`}
                       >
                         {label}
@@ -561,7 +561,7 @@ export function AccountDetail({
                     ))}
                   </div>
                 )}
-                <div className="rounded-2xl overflow-hidden border border-border/40 bg-card">
+                <div className="list-panel overflow-hidden">
                   <AnimatePresence initial={false}>
                     {mobileRows.map((row, index) => (
                       <motion.div
@@ -574,7 +574,7 @@ export function AccountDetail({
                       >
                         {index > 0 && (
                           <div
-                            className={`h-px ${"nested" in row && row.nested ? "bg-border/40 ml-9 mr-4" : "bg-border/60 mx-4"}`}
+                            className={`h-px ${"nested" in row && row.nested ? "bg-border/40 ml-9 mr-(--inset)" : "bg-border/60 mx-(--inset)"}`}
                           />
                         )}
                         {"group" in row ? (
@@ -632,8 +632,8 @@ export function AccountDetail({
               </Button>
             </div>
             {filteredSortedHoldings.length === 0 ? (
-              <div className="flex flex-col items-center justify-center py-12 px-4 text-center rounded-xl border border-dashed border-border/60 bg-muted/10">
-                <div className="bg-primary/10 p-3 rounded-full mb-3">
+              <div className="flex flex-col items-center justify-center py-12 px-4 text-center border-y border-border classic:rounded-xl classic:border classic:border-dashed classic:border-border/60 classic:bg-muted/10">
+                <div className="hidden classic:block bg-primary/10 p-3 rounded-full mb-3">
                   <Plus className="w-5 h-5 text-primary" />
                 </div>
                 <p className="text-sm text-muted-foreground mb-4 max-w-sm">
@@ -684,7 +684,7 @@ export function AccountDetail({
 
       {/* Mobile Danger Zone */}
       <div className="mt-10 md:hidden pt-6 border-t border-border/40">
-        <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider mb-3">
+        <p className="text-xs font-medium text-muted-foreground mb-3">
           {t("accountDetail.dangerZone", { defaultValue: "Danger Zone" })}
         </p>
         <Button

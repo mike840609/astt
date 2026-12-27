@@ -36,6 +36,29 @@ test("appearance applies independently of pending currency and language settings
   await expect(save).toBeEnabled();
 });
 
+test("the classic look brings cards back without moving anything", async ({ page }) => {
+  const html = page.locator("html");
+  await page.goto("/settings");
+  await expect(html).not.toHaveAttribute("data-look");
+  const card = page.getByRole("main").locator("[data-slot=card]").first();
+  await expect(card).toHaveCSS("border-radius", "0px");
+  await page.getByRole("button", { name: "Classic", exact: true }).click();
+  await expect(html).toHaveAttribute("data-look", "classic");
+  await expect(card).not.toHaveCSS("border-radius", "0px");
+
+  // Restored by the inline script, before the app hydrates.
+  await page.reload({ waitUntil: "commit" });
+  await expect(html).toHaveAttribute("data-look", "classic");
+  const plain = page.getByRole("button", { name: "Plain", exact: true });
+  await expect(page.getByRole("button", { name: "Classic", exact: true })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await plain.click();
+  await expect(html).not.toHaveAttribute("data-look");
+  await expect(plain).toHaveAttribute("aria-pressed", "true");
+});
+
 test("privacy masks the Settings profile and backup actions are grouped", async ({ page }) => {
   await page.goto("/settings");
   const main = page.getByRole("main");

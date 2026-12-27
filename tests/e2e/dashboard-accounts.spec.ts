@@ -6,7 +6,7 @@ import {
   seedAnalysisFixture,
 } from "./analysis-fixture";
 
-test("desktop summary keeps its annual comparisons and recent weeks after resizing", async ({
+test("desktop summary keeps its annual comparisons and links to the full history", async ({
   page,
   isMobile,
 }) => {
@@ -14,7 +14,6 @@ test("desktop summary keeps its annual comparisons and recent weeks after resizi
   const fixture = await seedAnalysisFixture("e2e-dashboard-weeks@preview.local");
   try {
     await authenticateAnalysisFixture(page.context(), fixture);
-    await page.emulateMedia({ reducedMotion: "reduce" });
     await page.setViewportSize({ width: 1680, height: 1000 });
     await page.goto("/");
     const summary = page.getByTestId("dashboard-highlight");
@@ -24,34 +23,17 @@ test("desktop summary keeps its annual comparisons and recent weeks after resizi
       "This year",
       "Past year",
     ]);
-    const labels = page.getByTestId("balance-composition").locator("dt");
-    await expect(labels).toHaveText(["Assets", "Liabilities"]);
-    await expect(labels.first()).toHaveCSS("position", "static");
-    const grid = page.getByRole("grid", { name: /net worth activity/ });
-    const today = grid.getByRole("gridcell", { name: /today/ });
-    await expect(today).toBeInViewport();
-    const earlier = page.getByRole("button", { name: "Show earlier weeks" });
-    const later = page.getByRole("button", { name: "Show later weeks" });
-    // All twelve months fit, but the fixture has older records to page back to.
-    await expect(earlier).toBeEnabled();
-    await expect(later).toBeDisabled();
-    await page.setViewportSize({ width: 1024, height: 1000 });
-    await expect(earlier).toBeVisible();
-    await expect(today).toBeInViewport();
-    const goBack = await earlier.isEnabled();
-    const initialX = (await grid.boundingBox())!.x;
-    await (goBack ? earlier : later).click();
-    await expect.poll(async () => (await grid.boundingBox())!.x).not.toBe(initialX);
-    await expect(goBack ? later : earlier).toBeEnabled();
-    await page.setViewportSize({ width: 1680, height: 1000 });
-    await expect(later).toBeDisabled();
-    await expect(today).toBeInViewport();
+    const main = page.getByRole("main");
+    await expect(main.getByRole("grid")).toHaveCount(0);
+    await main.getByRole("link", { name: "View full history" }).click();
+    await expect(page).toHaveURL(/\/history$/);
+    await expect(page.getByRole("grid", { name: /net worth activity/ })).toBeVisible();
   } finally {
     await cleanupAnalysisFixture(fixture);
   }
 });
 
-test("account details align with the summary and expand when only cash and debt remain", async ({
+test("the account list adds up to net worth and drops the positions of a cash-only user", async ({
   page,
   isMobile,
 }) => {
@@ -64,10 +46,10 @@ test("account details align with the summary and expand when only cash and debt 
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.goto("/");
     const main = page.getByRole("main");
-    const row = main.getByTestId("dashboard-accounts-row");
-    const accounts = row.locator("section");
+    const accounts = main.getByTestId("dashboard-accounts");
     const table = accounts.getByRole("table", { name: "All Accounts" });
-    const concentration = row.getByTestId("portfolio-concentration-row");
+    const overview = main.getByTestId("portfolio-overview-row");
+    const concentration = overview.getByTestId("portfolio-concentration-row");
     const reveal = async () => {
       await expect(main.getByTestId("net-worth-card").filter({ visible: true })).toBeVisible();
       if (isMobile) {
@@ -76,49 +58,24 @@ test("account details align with the summary and expand when only cash and debt 
             await main.evaluate((node) => {
               node.scrollTop = node.scrollHeight;
             });
-            return row.isVisible();
+            return overview.isVisible();
           })
           .toBe(true);
       }
-      await expect(accounts.getByRole("heading", { name: "All Accounts" })).toBeVisible();
+      await expect(accounts.getByText("All Accounts", { exact: true })).toBeVisible();
     };
     await reveal();
     await expect(concentration.getByRole("listitem")).toHaveCount(2);
-    // Content above can still load between two measurements, so measure again until it settles.
-    await expect(async () => {
-      const left = (await accounts.boundingBox())!;
-      const right = (await concentration.boundingBox())!;
-      if (isMobile) {
-        expect(right.y + right.height).toBeLessThan(left.y);
-        expect(left.width).toBeCloseTo(right.width);
-        return;
-      }
-      const summary = (await main
-        .getByTestId("net-worth-card")
-        .filter({ visible: true })
-        .boundingBox())!;
-      const highlight = (await main.getByTestId("dashboard-highlight").boundingBox())!;
-      expect(left.width).toBeCloseTo(summary.width);
-      expect(right.x).toBeCloseTo(highlight.x);
-      expect(right.width).toBeCloseTo(highlight.width);
-      expect(left.y).toBeCloseTo(right.y);
-      expect(right.height).toBeLessThan(left.height);
-    }).toPass({ timeout: 5_000 });
     if (isMobile) {
       await expect(table).toHaveCount(0);
+      await expect(accounts.getByRole("listitem")).toHaveCount(7);
     } else {
-      const positions = await concentration
-        .getByRole("listitem")
-        .evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().toJSON()));
-      expect(positions[1].top).toBeGreaterThan(positions[0].bottom);
-
       const groups = table.locator("tbody");
       await expect(groups).toHaveCount(2);
       const assets = groups.first().getByRole("link");
       const debts = groups.last().getByRole("link");
       await expect(assets).toHaveCount(5);
       await expect(debts).toHaveCount(2);
-      await expect(table.locator("progress")).toHaveCount(7);
       const name = table.getByRole("columnheader", { name: "Account", exact: true });
       await name.getByRole("button").click();
       await expect(name).toHaveAttribute("aria-sort", "ascending");
@@ -130,34 +87,20 @@ test("account details align with the summary and expand when only cash and debt 
       await table.getByRole("button", { name: "Share" }).click();
       await expect(assets.first()).toHaveText("E2E Analysis QA Home");
       await expect(debts.first()).toHaveText("E2E Analysis QA Loan");
+
+      // The foot of the table is the headline total.
+      const headline = await main
+        .getByTestId("net-worth-total")
+        .filter({ visible: true })
+        .locator("[title]")
+        .first()
+        .getAttribute("title");
+      await expect(table.locator("tfoot td").last()).toContainText(headline!);
       await page.keyboard.press("Control+;");
       await expect(table).toContainText("***");
-      await expect(table.locator("progress")).toHaveCount(0);
+      await expect(table).not.toContainText("$");
       await page.keyboard.press("Control+;");
-      await expect(table.locator("progress")).toHaveCount(7);
-
-      const overview = main.getByTestId("portfolio-overview-row");
-      const chart = overview.getByRole("img", { name: /Portfolio composition for/ });
-      const home = overview.getByRole("button", { name: /E2E Analysis QA Home/ });
-      await page.setViewportSize({ width: 1440, height: 900 });
-      await expect
-        .poll(async () => {
-          const plot = await chart.boundingBox();
-          return plot && (await home.boundingBox())!.x >= plot.x + plot.width;
-        })
-        .toBe(true);
-      await page.setViewportSize({ width: 1024, height: 900 });
-      await expect
-        .poll(async () => {
-          const plot = await chart.boundingBox();
-          return plot && plot.width > 400 && (await home.boundingBox())!.y >= plot.y + plot.height;
-        })
-        .toBe(true);
-      await home.click();
-      await overview
-        .getByRole("button", { name: /Show all accounts from .* Home holdings/ })
-        .click();
-      await expect(home).toBeVisible();
+      await expect(table).not.toContainText("***");
     }
 
     const propertyLinks = accounts.getByRole("link", { name: /E2E Analysis QA (Home|Vehicle)/ });
@@ -170,7 +113,7 @@ test("account details align with the summary and expand when only cash and debt 
     await page.reload();
     await reveal();
     await expect(concentration).toHaveCount(0);
-    expect((await accounts.boundingBox())!.width).toBeCloseTo((await row.boundingBox())!.width);
+    await expect(overview.getByText("Asset Allocation", { exact: true })).toBeVisible();
   } finally {
     await cleanupAnalysisFixture(fixture);
   }

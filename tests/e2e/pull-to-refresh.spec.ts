@@ -66,7 +66,7 @@ async function finger(page: Page) {
 
 const indicator = (page: Page) => page.locator("div:has(> .refresh-ticks)");
 const contentOffset = (page: Page) => page.locator("main").evaluate((el) => el.style.transform);
-const total = (page: Page) => page.getByTestId("net-worth-card").locator("[title]").first();
+const total = (page: Page) => page.getByTestId("net-worth-total").locator("[title]").first();
 const amount = async (page: Page) =>
   Number((await total(page).getAttribute("title"))!.replace(/[^\d.-]/g, ""));
 

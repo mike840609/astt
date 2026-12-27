@@ -97,7 +97,7 @@ export function MobileHeader({
             {t("app.name")}
           </p>
           {pathname !== "/" && (
-            <p className="text-[10px] text-muted-foreground font-medium -mt-1 opacity-80 uppercase tracking-wide truncate">
+            <p className="text-[10px] text-muted-foreground font-medium -mt-1 opacity-80 truncate">
               {t("app.subtitleMobile")}
             </p>
           )}

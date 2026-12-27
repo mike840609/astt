@@ -34,7 +34,7 @@ export function PeriodChangesCard({
   const { privacyMode } = usePrivacyMode();
 
   return (
-    <Card className="@container min-w-0 gap-2 rounded-2xl">
+    <Card className="@container min-w-0 gap-2">
       <CardHeader className="flex items-center justify-between">
         <SummaryTitle panel="changes" />
         <DetailPopover
@@ -68,7 +68,7 @@ export function PeriodChangesCard({
             return (
               <div
                 key={period}
-                className="col-span-full grid min-h-8 grid-cols-subgrid items-center border-b border-border/50 text-xs last:border-0 @xs:text-sm"
+                className="col-span-full grid min-h-10 grid-cols-subgrid items-center border-b border-border text-xs last:border-0 @xs:text-sm"
               >
                 <dt className="text-muted-foreground">{t(period)}</dt>
                 <dd className={`text-right font-medium ${color}`}>

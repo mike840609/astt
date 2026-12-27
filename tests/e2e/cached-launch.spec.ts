@@ -66,7 +66,9 @@ test("a relaunch shows the last copy at once, then refreshes it in place", async
     // Record the first total each load paints, before any refresh can replace it.
     await page.addInitScript(() => {
       const watch = () => {
-        const total = document.querySelector<HTMLElement>('[data-testid="net-worth-card"] [title]');
+        const total = document.querySelector<HTMLElement>(
+          '[data-testid="net-worth-total"] [title]',
+        );
         if (total) (window as Window & { firstTotal?: string }).firstTotal = total.title;
         else if (performance.now() < 15000) requestAnimationFrame(watch);
       };
@@ -90,7 +92,7 @@ test("a relaunch shows the last copy at once, then refreshes it in place", async
     // The first visit installed the worker; this one goes through it and is cached.
     await page.reload();
     await expect.poll(() => isCached(page, "/")).toBe(true);
-    const total = page.getByTestId("net-worth-card").locator("[title]").first();
+    const total = page.getByTestId("net-worth-total").locator("[title]").first();
     const before = await total.getAttribute("title");
     expect(before).toBeTruthy();
     const firstTotal = () =>

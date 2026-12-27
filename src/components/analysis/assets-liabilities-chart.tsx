@@ -7,7 +7,7 @@ import { CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ChartEmptyState } from "./chart-empty-state";
 import { ChartContainer, ChartTooltip, type ChartConfig } from "@/components/ui/chart";
 import { formatCurrency } from "@/lib/currencies";
-import { formatChartTick, formatMonthLabel, getMonthTickInterval } from "@/lib/chart-formatters";
+import { formatChartTick, formatMonthLabel } from "@/lib/chart-formatters";
 import { usePrivacyMode } from "@/components/layout/privacy-mode-context";
 import { useDensity } from "@/components/layout/density-context";
 import { useChartAnimation } from "@/hooks/use-chart-animation";
@@ -107,17 +107,16 @@ export const AssetsLiabilitiesChart = memo(function AssetsLiabilitiesChart({
       })),
     [buckets, locale],
   );
-  const xAxisInterval = getMonthTickInterval(data.length, density === "compact" ? 5 : 6);
 
   return (
     <>
-      <CardHeader className="pb-2 px-2 sm:px-4">
+      <CardHeader className="pb-2 px-0 classic:px-2 classic:sm:px-4">
         <CardTitle className="text-base font-medium text-foreground">
           {t("assetsVsLiabilities")}
         </CardTitle>
         <p className="text-xs text-muted-foreground">{t("assetsVsLiabilitiesSubtitle")}</p>
       </CardHeader>
-      <CardContent className="flex flex-1 flex-col px-2 pb-4 sm:px-4">
+      <CardContent className="flex flex-1 flex-col px-0 pb-4 classic:px-2 classic:sm:px-4">
         {data.length === 0 ? (
           <ChartEmptyState message={t("noData")} hint={t("emptyHint")} />
         ) : !mounted ? (
@@ -180,16 +179,19 @@ export const AssetsLiabilitiesChart = memo(function AssetsLiabilitiesChart({
                       <stop offset="100%" stopColor="var(--loss)" stopOpacity={0.02} />
                     </linearGradient>
                   </defs>
-                  <CartesianGrid strokeDasharray="3 3" className="stroke-muted" />
+                  <CartesianGrid vertical={false} stroke="var(--border)" />
                   <XAxis
                     dataKey="label"
-                    interval={xAxisInterval}
+                    interval="preserveStartEnd"
+                    minTickGap={16}
                     tick={{ fontSize: 11 }}
-                    angle={-45}
-                    textAnchor="end"
-                    height={44}
+                    tickLine={false}
+                    axisLine={false}
+                    tickMargin={8}
                   />
                   <YAxis
+                    tickLine={false}
+                    axisLine={false}
                     width={50}
                     tick={{ fontSize: 12 }}
                     tickFormatter={(v) => (privacyMode ? "" : formatChartTick(v, locale))}

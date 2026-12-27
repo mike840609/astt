@@ -2,6 +2,11 @@ import { spawnSync } from "node:child_process";
 
 const FAILED_CALENDAR_EARNINGS_MIGRATION = "20260820001418_add_calendar_earnings_watch";
 
+// Neon suspends an idle database, and the first connection after that can fail
+// with P1001 before it has woken up.
+const MIGRATE_ATTEMPTS = 4;
+const MIGRATE_RETRY_DELAY_MS = Number(process.env.PRISMA_MIGRATE_RETRY_DELAY_MS ?? 5000);
+
 function run(command, args) {
   const result = spawnSync(command, args, {
     stdio: "inherit",
@@ -20,7 +25,11 @@ function run(command, args) {
   return result.status ?? 1;
 }
 
-function recoverableMigrationFailure() {
+function sleep(ms) {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+}
+
+function migrateDeploy() {
   const result = spawnSync("prisma", ["migrate", "deploy"], {
     stdio: "pipe",
     shell: process.platform === "win32",
@@ -33,7 +42,23 @@ function recoverableMigrationFailure() {
   process.stdout.write(result.stdout ?? "");
   process.stderr.write(result.stderr ?? "");
 
-  if (result.status === 0) return;
+  return { status: result.status, output };
+}
+
+function recoverableMigrationFailure() {
+  let result = migrateDeploy();
+
+  for (let attempt = 2; attempt <= MIGRATE_ATTEMPTS; attempt++) {
+    if (result.status === 0 || !result.output.includes("Error: P1001")) break;
+    console.warn(
+      `[build:vercel] Database unreachable, retrying migration (attempt ${attempt} of ${MIGRATE_ATTEMPTS}).`,
+    );
+    sleep(MIGRATE_RETRY_DELAY_MS);
+    result = migrateDeploy();
+  }
+
+  const { status, output } = result;
+  if (status === 0) return;
 
   if (output.includes("Error: P3009") && output.includes(FAILED_CALENDAR_EARNINGS_MIGRATION)) {
     console.warn(
@@ -44,7 +69,7 @@ function recoverableMigrationFailure() {
     return;
   }
 
-  process.exit(result.status ?? 1);
+  process.exit(status ?? 1);
 }
 
 // `prisma migrate deploy` is idempotent and must run before every deployment.

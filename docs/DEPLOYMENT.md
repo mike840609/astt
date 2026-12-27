@@ -88,7 +88,7 @@ The Vercel build command is `pnpm run build:vercel`, which:
 2. Regenerates the Prisma client.
 3. Runs `next build`.
 
-A migration failure stops publication. `SKIP_PRISMA_MIGRATE_DEPLOY=1` is an emergency-only escape hatch and must not be left configured.
+A migration failure stops publication. If the database is unreachable (`P1001`, for example while Neon wakes from idle), the build tries up to four times, five seconds apart, before failing. `SKIP_PRISMA_MIGRATE_DEPLOY=1` is an emergency-only escape hatch and must not be left configured.
 
 Preview authentication requires `PREVIEW_AUTH_PASSWORD` when `VERCEL_ENV=preview`. `AUTH_REDIRECT_PROXY_URL` may be used for providers that require a stable callback URL.
 

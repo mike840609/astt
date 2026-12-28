@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import { useTheme } from "next-themes";
 import { Toaster as Sonner, toast, type ToasterProps } from "sonner";
 import {
@@ -11,7 +11,20 @@ import {
   Loader2Icon,
 } from "lucide-react";
 
+// The lazy toaster lives outside the locale Suspense boundary. Follow the
+// same language as the document without remounting or dropping live toasts.
+function subscribeLanguage(notify: () => void) {
+  const observer = new MutationObserver(notify);
+  observer.observe(document.documentElement, { attributeFilter: ["lang"] });
+  return () => observer.disconnect();
+}
+
+function notificationLabel() {
+  return document.documentElement.lang.startsWith("zh") ? "通知" : "Notifications";
+}
+
 const Toaster = ({ ...props }: ToasterProps) => {
+  const label = useSyncExternalStore(subscribeLanguage, notificationLabel, () => "Notifications");
   const { theme = "system" } = useTheme();
 
   // This component loads after the page, and Sonner drops what was sent before it
@@ -28,6 +41,7 @@ const Toaster = ({ ...props }: ToasterProps) => {
   return (
     <Sonner
       theme={theme as ToasterProps["theme"]}
+      containerAriaLabel={label}
       className="toaster group"
       icons={{
         success: <CircleCheckIcon className="size-4" />,

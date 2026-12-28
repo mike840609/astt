@@ -53,6 +53,11 @@ test("old calendar links open the watchlist and upcoming events expand in place"
     isEstimate: false,
   }));
   await page.route("**/api/portfolio-events", (route) => route.fulfill({ json: { data: events } }));
+  const legacy = await page.request.get("/calendar?from=bookmark", { maxRedirects: 0 });
+  expect(legacy.status()).toBe(307);
+  expect(new URL(legacy.headers().location, legacy.url()).href).toBe(
+    new URL("/stocks?from=bookmark", legacy.url()).href,
+  );
   await page.goto("/calendar");
   await expect(page).toHaveURL(/\/(stocks|goals)$/);
   await expect(page.getByRole("heading", { name: "Upcoming events" })).toBeVisible();

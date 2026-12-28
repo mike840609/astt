@@ -31,7 +31,26 @@ test("appearance applies independently of pending currency and language settings
   );
   await save.click();
   expect((await request).postDataJSON()).toEqual({ locale: "zh-TW" });
-  await expect(page.getByText("Failed to update settings")).toBeVisible();
+  const region = page.getByRole("region", { name: /^Notifications alt\+t$/i });
+  const error = region.getByText("Failed to update settings");
+  await expect(error).toBeVisible();
+
+  // Exercise HtmlLangSync's DOM change without a navigation. Keep references
+  // to both nodes so replacing a live toast with identical text would fail.
+  const original = await error.evaluateHandle((node) => ({
+    error: node,
+    region: node.closest("section"),
+  }));
+  await page.evaluate(() => {
+    document.documentElement.lang = "zh-TW";
+  });
+  await expect(page.getByRole("region", { name: /^通知 alt\+t$/i })).toHaveCount(1);
+  expect(
+    await original.evaluate(
+      ({ error, region }) => error.isConnected && region?.isConnected && region.contains(error),
+    ),
+  ).toBe(true);
+  await original.dispose();
   await expect(page.locator("#language-select [data-slot=select-value]")).toHaveText("繁體中文");
   await expect(save).toBeEnabled();
 });
@@ -80,7 +99,7 @@ test("settings stack independently on desktop and retain their single-column ord
     "Currency & language",
     "Synchronization",
     "Backup & restore",
-    "Add to Home Screen",
+    isMobile ? "Add to Home Screen" : "Install astt",
   ];
   if (isMobile) {
     expectStack(boxes, [left[0], right[0], left[1], right[1], right[2], left[2], right[3]], 32);
@@ -91,4 +110,37 @@ test("settings stack independently on desktop and retain their single-column ord
     expectStack(second, right, 24);
     expect(second[0].left - first[0].right).toBeCloseTo(32);
   }
+});
+
+test("installation help matches the browser and disappears after installation", async ({
+  page,
+  isMobile,
+}) => {
+  await page.goto("/settings");
+  const main = page.getByRole("main");
+  const instructions = main
+    .getByRole("listitem")
+    .filter({ hasText: isMobile ? "Tap the menu button" : "Find the install icon" });
+  await expect(instructions).toBeVisible();
+  // The step shows the control to look for, not only its name.
+  await expect(instructions.locator("svg")).toBeVisible();
+  await expect(main.getByText(/Works in Safari/)).toHaveCount(0);
+  await page.evaluate(() => window.dispatchEvent(new Event("appinstalled")));
+  await expect(instructions).toHaveCount(0);
+});
+
+test("iPadOS shows Safari help in a tab and hides it in standalone mode", async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperties(navigator, {
+      platform: { value: "MacIntel" },
+      maxTouchPoints: { value: 5 },
+      standalone: { get: () => location.search.includes("standalone") },
+    });
+  });
+  await page.goto("/settings");
+  const help = page.getByText("Works in Safari on iPhone and iPad");
+  await expect(help).toBeVisible();
+  await page.goto("/settings?standalone");
+  await expect(page.getByRole("heading", { name: "Backup & restore" })).toBeVisible();
+  await expect(help).toHaveCount(0);
 });

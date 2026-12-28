@@ -1,5 +1,6 @@
 "use client";
 
+import { exchangeLabel } from "@/lib/exchange-label";
 import { useState, useRef, useEffect, useCallback, useId } from "react";
 import { useTranslations } from "next-intl";
 import { Input } from "@/components/ui/input";
@@ -265,7 +266,9 @@ export function HoldingSearch({
                     <Badge variant="outline" className="text-[10px] px-1.5 py-0">
                       {r.currency}
                     </Badge>
-                    <p className="text-[10px] text-muted-foreground mt-0.5">{r.exchange}</p>
+                    <p className="text-[10px] text-muted-foreground mt-0.5">
+                      {exchangeLabel(r.exchange)}
+                    </p>
                   </div>
                 </li>
               );

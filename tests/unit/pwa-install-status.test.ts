@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isStandalonePwa, shouldOfferPwaInstall } from "@/lib/pwa-install-status";
+import { installPlatform, isStandalonePwa, shouldOfferPwaInstall } from "@/lib/pwa-install-status";
 
 describe("isStandalonePwa", () => {
   it("detects display-mode standalone", () => {
@@ -100,5 +100,24 @@ describe("shouldOfferPwaInstall", () => {
         hasInstallPrompt: false,
       }),
     ).toBe(false);
+  });
+});
+
+describe("installPlatform", () => {
+  const browser = { userAgent: "Chrome/140.0", platform: "Linux", maxTouchPoints: 0 };
+  it("recognizes desktop-mode iPadOS before Chromium", () => {
+    expect(installPlatform({ ...browser, platform: "MacIntel", maxTouchPoints: 5 })).toBe("ios");
+  });
+
+  it.each([
+    ["iPhone CriOS/140.0", "ios"],
+    ["Android Chrome/140.0", "android"],
+    ["Chrome/140.0 Edg/140.0", "desktop"],
+    ["Android; wv) Chrome/140.0", null],
+    ["Android SamsungBrowser/20.0 Chrome/140.0", null],
+    ["Firefox/140.0", null],
+    ["Macintosh Safari/605", null],
+  ])("selects appropriate guidance for %s", (userAgent, expected) => {
+    expect(installPlatform({ ...browser, userAgent })).toBe(expected);
   });
 });

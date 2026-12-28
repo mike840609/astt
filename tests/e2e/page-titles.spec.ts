@@ -23,3 +23,20 @@ test("titles follow the locale", async ({ page, context }, testInfo) => {
   await page.goto("/accounts");
   await expect(page).toHaveTitle("帳戶 · astt");
 });
+
+test("one notification region follows the document language and keeps its shortcut", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  for (const locale of ["zh-TW", "zh-CN", "en-US"]) {
+    await context.addCookies([{ name: "NEXT_LOCALE", value: locale, url: baseURL! }]);
+    await page.goto("/settings");
+    await expect(page.locator("html")).toHaveAttribute("lang", locale);
+    const notifications = page.getByRole("region", { name: /alt\+t/i });
+    await expect(notifications).toHaveCount(1);
+    await expect(notifications).toHaveAccessibleName(
+      locale === "en-US" ? /^Notifications alt\+t$/i : /^通知 alt\+t$/i,
+    );
+  }
+});

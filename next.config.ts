@@ -1,7 +1,7 @@
 import type { NextConfig } from "next";
 import createNextIntlPlugin from "next-intl/plugin";
 import bundleAnalyzer from "@next/bundle-analyzer";
-import { withSentryConfig } from "@sentry/nextjs";
+import { withSentryConfig } from "@sentry/nextjs/config";
 import { lstatSync, readlinkSync } from "node:fs";
 import { join, resolve, sep } from "node:path";
 
@@ -69,6 +69,12 @@ const contentSecurityPolicy = [
 const nextConfig: NextConfig = {
   ...(process.env.VERCEL ? {} : { output: "standalone" as const }),
   cacheComponents: true,
+  // Preserve the existing Cache Components prefetch behavior during migration.
+  partialPrefetching: false,
+  async redirects() {
+    // Redirect old bookmarks before streaming. /stocks handles the mobile Plan hub.
+    return [{ source: "/calendar", destination: "/stocks", permanent: false }];
+  },
   poweredByHeader: false,
   turbopack: {
     ...(turbopackRoot ? { root: turbopackRoot } : {}),
@@ -152,7 +158,7 @@ export default withSentryConfig(withBundleAnalyzer(wrappedConfig), {
   // release/upload step entirely so token-less builds succeed.
   sourcemaps: { disable: !process.env.SENTRY_AUTH_TOKEN },
   // Reduce bundle size by stripping Sentry SDK logger statements from prod.
-  disableLogger: true,
+  webpack: { treeshake: { removeDebugLogging: true } },
   // Upload a broader set of source maps for readable browser stack traces.
   widenClientFileUpload: true,
 });

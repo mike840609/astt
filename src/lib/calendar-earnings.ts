@@ -1,18 +1,11 @@
+import { US_NASDAQ_EXCHANGES } from "./exchange-label";
+
 const DAY_MS = 86_400_000;
 
 export type EarningsSession = "BMO" | "AMC" | "UNKNOWN";
 
 const US_EQUITY_EXCHANGES = new Set([
-  "nasdaqgs",
-  "nasdaqcm",
-  "nasdaqgm",
-  "ncm",
-  "ngm",
-  "nasdaq",
-  "nasdaq global select market",
-  "nasdaq capital market",
-  "nasdaq global market",
-  "nms",
+  ...US_NASDAQ_EXCHANGES,
   "nyq",
   "nyse",
   "nysearca",

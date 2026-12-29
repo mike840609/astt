@@ -1,6 +1,6 @@
 /* eslint-disable no-console */
 import "server-only";
-import * as Sentry from "@sentry/nextjs";
+import { getServerSentry } from "@/lib/server-sentry";
 
 type Level = "info" | "warn" | "error" | "debug";
 type Meta = Record<string, unknown>;
@@ -19,23 +19,14 @@ function emit(level: Level, msg: string, meta?: Meta): void {
   else console.log(line);
 }
 
-// E19 — When SENTRY_DSN is configured, forward errors/warnings to Sentry in
-// addition to the structured JSON logging above. This is best-effort and must
-// never throw or alter the logging contract: if the DSN is unset the SDK is
-// never initialized and these calls are skipped entirely. `@sentry/nextjs` is
-// already loaded on the server via the instrumentation hook, so importing it
-// here adds no extra cost.
-const sentryEnabled = Boolean(process.env.SENTRY_DSN);
 const captureWarnings = ["1", "true", "yes", "on"].includes(
   (process.env.SENTRY_CAPTURE_WARNINGS ?? "").toLowerCase(),
 );
 
 function reportToSentry(level: "warn" | "error", msg: string, meta?: Meta): void {
-  if (!sentryEnabled) return;
+  const Sentry = getServerSentry();
+  if (!Sentry) return;
   try {
-    // Sentry is statically imported (server-only module, already initialized by
-    // the instrumentation hook). When no DSN is configured these capture calls
-    // are guarded out above and never reached.
     const err = meta?.[SENTRY_ERROR_KEY] ?? meta?.error;
     const extra = meta ? { ...meta } : undefined;
     if (extra) delete extra[SENTRY_ERROR_KEY];

@@ -167,9 +167,48 @@ test("account details align with the summary and expand when only cash and debt 
     );
     const deleted = await page.request.delete("/api/accounts", { data: { ids } });
     expect(deleted.ok()).toBe(true);
+    if (!isMobile) {
+      // A final bounding box misses a table or calendar that showed up, fell
+      // back to its skeleton during hydration, then reappeared. Ignore hidden
+      // copies of the dashboard that Next streams into the document.
+      await page.addInitScript(() => {
+        for (const selector of [
+          '[data-testid="dashboard-accounts-row"] table',
+          '[role="grid"][aria-rowcount="7"]',
+        ]) {
+          let shown = false;
+          const sample = () => {
+            const visible = Array.from(document.querySelectorAll(selector)).some(
+              (node) => node.getClientRects().length > 0,
+            );
+            if (shown && !visible) {
+              performance.mark("dashboard-content-lost", { detail: selector });
+              return;
+            }
+            shown = visible;
+            if (performance.now() < 15_000) requestAnimationFrame(sample);
+          };
+          requestAnimationFrame(sample);
+        }
+      });
+    }
     await page.reload();
     await reveal();
     await expect(concentration).toHaveCount(0);
+    if (!isMobile) {
+      // Exercise a handler so the check runs after hydration.
+      const name = table.getByRole("columnheader", { name: "Account", exact: true });
+      await name.getByRole("button").click();
+      await expect(name).toHaveAttribute("aria-sort", "ascending");
+      await expect(main.getByRole("grid", { name: /net worth activity/ })).toBeVisible();
+      expect(
+        await page.evaluate(() =>
+          performance
+            .getEntriesByName("dashboard-content-lost")
+            .map((mark) => (mark as PerformanceMark).detail),
+        ),
+      ).toEqual([]);
+    }
     expect((await accounts.boundingBox())!.width).toBeCloseTo((await row.boundingBox())!.width);
   } finally {
     await cleanupAnalysisFixture(fixture);

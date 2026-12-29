@@ -69,7 +69,7 @@ describe("dashboard / history trend chart parity", () => {
 
     // CAGR/linear projections deliberately look at recent trend only, so the
     // capped fetcher stays — it just must not be what the dashboard chart uses.
-    expect(goalServiceSource).toContain("getNormalizedHistory(userId, baseCurrency)");
+    expect(goalServiceSource).toContain('getAnalysisHistory(userId, baseCurrency, "recent")');
     expect(historyServiceSource).toContain("const DEFAULT_HISTORY_DAYS = 90");
   });
 });

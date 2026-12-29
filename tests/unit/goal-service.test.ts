@@ -87,7 +87,8 @@ vi.mock("@/lib/services/exchange-rate-service", async (importOriginal) => {
   return { ...actual, getAllExchangeRates: vi.fn(async () => h.rates) };
 });
 
-import { computeGoalsWithProgress } from "@/lib/services/goal-service";
+import { prisma } from "@/lib/prisma";
+import { computeGoalProgress, computeGoalsWithProgress } from "@/lib/services/goal-service";
 
 function makeGoal(overrides: Partial<GoalFixture> = {}): GoalFixture {
   return {
@@ -116,6 +117,77 @@ function makeSummary(netWorth: number): NetWorthSummary {
     accounts: [],
   };
 }
+
+describe("goal history reads", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    h.goals = [];
+    h.accounts = [];
+    h.rates = new Map();
+    h.summary = makeSummary(300);
+    h.snapshots = [
+      { date: daysAgo(68), netWorth: 100, totalAssets: 100 },
+      { date: daysAgo(1), netWorth: 300, totalAssets: 300 },
+    ];
+  });
+
+  it("provides dashboard amounts and percentages without projection history", async () => {
+    h.goals = [makeGoal({ targetAmount: 20, targetCurrency: "EUR" })];
+    h.rates.set("EUR_USD", 20);
+    const rows = await computeGoalProgress("u1", "USD");
+    expect(rows).toMatchObject([
+      {
+        currentAmount: 300,
+        targetAmountInBase: 400,
+        progressPercent: 75,
+        isCompleted: false,
+      },
+    ]);
+    expect(prisma.netWorthSnapshot.findMany).not.toHaveBeenCalled();
+  });
+
+  it("skips projections when there are no goals", async () => {
+    expect(await computeGoalsWithProgress("u1", "USD")).toEqual([]);
+    expect(prisma.netWorthSnapshot.findMany).not.toHaveBeenCalled();
+  });
+
+  it("skips history if every goal is complete or scoped to a category or account", async () => {
+    h.goals = [
+      makeGoal({ targetAmount: 250 }),
+      makeGoal({ scope: "CATEGORY", scopeRefId: "BANK" }),
+      makeGoal({ scope: "ACCOUNT", scopeRefId: "a" }),
+    ];
+    const goals = await computeGoalsWithProgress("u1", "USD");
+    expect(goals.map((g) => g.isCompleted)).toEqual([true, false, false]);
+    expect(
+      goals.every(
+        (g) =>
+          g.projectionBlocker === null &&
+          g.projectedDateLinear === null &&
+          g.projectedDateCAGR === null,
+      ),
+    ).toBe(true);
+    expect(prisma.netWorthSnapshot.findMany).not.toHaveBeenCalled();
+  });
+
+  it("uses one bounded history read on both sides of the 30 day projection threshold", async () => {
+    h.goals = [makeGoal({ scope: "ASSETS_ONLY", targetAmount: 600 })];
+    h.snapshots[0].date = daysAgo(29);
+    expect((await computeGoalsWithProgress("u1", "USD"))[0].projectionBlocker).toBe(
+      "SHORT_HISTORY",
+    );
+    expect(prisma.netWorthSnapshot.findMany).toHaveBeenCalledTimes(1);
+    vi.clearAllMocks();
+    h.snapshots[0].date = daysAgo(30);
+    const full = await computeGoalsWithProgress("u1", "USD");
+    expect(full[0].projectedDateLinear).not.toBeNull();
+    expect(prisma.netWorthSnapshot.findMany).toHaveBeenCalledTimes(1);
+    expect(prisma.netWorthSnapshot.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { userId: "u1", date: { gte: expect.any(Date) } } }),
+    );
+    expect(prisma.account.findMany).toHaveBeenCalledTimes(1);
+  });
+});
 
 describe("computeGoalsWithProgress projection bounds", () => {
   beforeEach(() => {

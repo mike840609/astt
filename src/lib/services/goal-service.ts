@@ -4,10 +4,10 @@ import { cacheLife, cacheTag } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { getCachedNetWorthSummary } from "./net-worth-service";
 import { getAllExchangeRates, resolveRate } from "./exchange-rate-service";
-import { getNormalizedHistory, getRawHistoryWithBreakdown } from "./history-service";
+import { getAnalysisHistory } from "./history-service";
 import type { RawHistoryData } from "./history-service";
 import { serializeGoal } from "@/lib/types";
-import type { GoalWithProgress, NetWorthSummary, SerializedGoal } from "@/lib/types";
+import type { GoalProgress, GoalWithProgress, NetWorthSummary, SerializedGoal } from "@/lib/types";
 
 async function fetchUserGoalsInner(userId: string): Promise<SerializedGoal[]> {
   "use cache";
@@ -79,8 +79,7 @@ function projectDate(today: Date, daysFromToday: number): string | null {
   return projected.toISOString();
 }
 
-async function fetchRecentSnapshots(userId: string, baseCurrency: string): Promise<SnapshotRow[]> {
-  const rows = await getNormalizedHistory(userId, baseCurrency);
+function projectionTotals(rows: SnapshotRow[]): SnapshotRow[] {
   // The daily job records users who have no accounts yet. Those leading zeros are
   // neither history nor a starting point: the first money after them is not growth.
   const first = rows.findIndex((s) => s.netWorth !== 0 || s.totalAssets !== 0);
@@ -123,11 +122,16 @@ function openingValues(
   return opened;
 }
 
-async function fetchOpeningValues(
-  userId: string,
-  baseCurrency: string,
-  from: string,
-): Promise<Totals> {
+function canProject({ goal, currentAmount, targetAmountInBase }: GoalProgress) {
+  return (
+    (goal.scope === "NET_WORTH" || goal.scope === "ASSETS_ONLY") &&
+    currentAmount < targetAmountInBase
+  );
+}
+
+// Only the Goals view needs the forecast. All eligible goals use the same
+// window, and a short history needs no second pass over raw account balances.
+async function fetchProjectionInputs(userId: string, baseCurrency: string) {
   "use cache";
   cacheTag("snapshots");
   cacheTag("net-worth");
@@ -136,13 +140,26 @@ async function fetchOpeningValues(
   cacheTag(`accounts:${userId}`);
   cacheTag("exchange-rates");
   cacheLife("hours");
-  const [raw, totals] = await Promise.all([
-    getRawHistoryWithBreakdown(userId, baseCurrency, new Date(from)),
-    fetchRecentSnapshots(userId, baseCurrency),
-  ]);
+  const { snapshots, rawHistory } = await getAnalysisHistory(userId, baseCurrency, "recent");
+  const totals = projectionTotals(snapshots);
+  const first = totals[0];
+  const last = totals.at(-1);
+  if (!last) return null;
+  const daysDiff = (Date.parse(last.date) - Date.parse(first.date)) / DAY_MS;
+  if (daysDiff + 1 < MIN_PROJECTION_DAYS) return null;
+
+  const raw = {
+    ...rawHistory,
+    snapshots: rawHistory.snapshots.filter((s) => s.date >= first.date),
+  };
   return {
-    netWorth: openingValues(raw, totals, "netWorth"),
-    totalAssets: openingValues(raw, totals, "totalAssets"),
+    first,
+    last,
+    daysDiff,
+    openings: {
+      netWorth: openingValues(raw, totals, "netWorth"),
+      totalAssets: openingValues(raw, totals, "totalAssets"),
+    },
   };
 }
 
@@ -152,25 +169,18 @@ type Projection = Pick<
 >;
 
 function computeProjection(
-  goal: SerializedGoal,
-  currentAmount: number,
-  targetAmountInBase: number,
-  snapshots: SnapshotRow[],
-  openings: Totals,
+  progress: GoalProgress,
+  inputs: Awaited<ReturnType<typeof fetchProjectionInputs>>,
 ): Projection {
   const none = (projectionBlocker: Projection["projectionBlocker"]) => ({
     projectedDateLinear: null,
     projectedDateCAGR: null,
     projectionBlocker,
   });
-  if (goal.scope !== "NET_WORTH" && goal.scope !== "ASSETS_ONLY") return none(null);
-  if (currentAmount >= targetAmountInBase) return none(null);
-
-  const first = snapshots[0];
-  const last = snapshots.at(-1);
-  const daysDiff = last ? (Date.parse(last.date) - Date.parse(first.date)) / DAY_MS : 0;
-  if (!last || daysDiff + 1 < MIN_PROJECTION_DAYS) return none("SHORT_HISTORY");
-
+  if (!canProject(progress)) return none(null);
+  if (!inputs) return none("SHORT_HISTORY");
+  const { goal, currentAmount, targetAmountInBase } = progress;
+  const { first, last, daysDiff, openings } = inputs;
   const key = goal.scope === "NET_WORTH" ? "netWorth" : "totalAssets";
   // Added accounts belong to the starting value as if they had been there all along.
   const firstValue = first[key] + openings[key];
@@ -199,20 +209,15 @@ function computeProjection(
   return { projectedDateLinear: linearDate, projectedDateCAGR: cagrDate, projectionBlocker: null };
 }
 
-export async function computeGoalsWithProgress(
+export async function computeGoalProgress(
   userId: string,
   baseCurrency: string,
-): Promise<GoalWithProgress[]> {
-  const [goals, summary, rateMap, snapshots] = await Promise.all([
+): Promise<GoalProgress[]> {
+  const [goals, summary, rateMap] = await Promise.all([
     fetchUserGoals(userId),
     getCachedNetWorthSummary(userId, baseCurrency),
     getAllExchangeRates(),
-    fetchRecentSnapshots(userId, baseCurrency),
   ]);
-  const openings = snapshots.length
-    ? await fetchOpeningValues(userId, baseCurrency, snapshots[0].date)
-    : { netWorth: 0, totalAssets: 0 };
-
   return goals.map((goal) => {
     const currentAmount = getCurrentAmount(goal, summary);
     const exchangeRate = resolveRate(rateMap, goal.targetCurrency, baseCurrency) ?? 1;
@@ -225,8 +230,16 @@ export async function computeGoalsWithProgress(
       currentAmount,
       targetAmountInBase,
       progressPercent,
-      ...computeProjection(goal, currentAmount, targetAmountInBase, snapshots, openings),
       isCompleted,
     };
   });
+}
+
+export async function computeGoalsWithProgress(
+  userId: string,
+  baseCurrency: string,
+): Promise<GoalWithProgress[]> {
+  const goals = await computeGoalProgress(userId, baseCurrency);
+  const inputs = goals.some(canProject) ? await fetchProjectionInputs(userId, baseCurrency) : null;
+  return goals.map((goal) => ({ ...goal, ...computeProjection(goal, inputs) }));
 }

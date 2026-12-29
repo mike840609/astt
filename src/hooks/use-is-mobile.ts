@@ -86,14 +86,14 @@ export function getViewportServerSnapshot() {
 /**
  * Hydration-safe viewport media-query hook.
  *
- * Uses `useSyncExternalStore` so the server snapshot (`false`) is also used for
+ * Uses `useSyncExternalStore` so the server snapshot (desktop by default) is also used for
  * the initial client render. That keeps the hydrated markup identical to the
  * server HTML — avoiding mismatches in consumers that branch on it (e.g. Dialog
  * vs. Drawer) — then React re-renders with the real client value immediately
  * after hydration without a warning. Components mounted after hydration read the
  * correct value on first render, so there's no flash either.
  */
-export function useIsMobile(breakpoint = 768) {
+export function useIsMobile(breakpoint = 768, initialMobile = false) {
   const query = `(max-width: ${breakpoint - 1}px)`;
 
   const subscribe = useCallback(
@@ -102,5 +102,9 @@ export function useIsMobile(breakpoint = 768) {
   );
   const getSnapshot = useCallback(() => getViewportSnapshot(query), [query]);
 
-  return useSyncExternalStore(subscribe, getSnapshot, getViewportServerSnapshot);
+  return useSyncExternalStore(
+    subscribe,
+    getSnapshot,
+    initialMobile ? () => true : getViewportServerSnapshot,
+  );
 }

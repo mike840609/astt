@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { canWarmMobileRoutes, scheduleMobilePrefetch } from "./mobile-prefetch";
+import { useIsMobile } from "@/hooks/use-is-mobile";
 import { useHideOnScroll } from "@/hooks/use-hide-on-scroll";
 import { hapticTick } from "@/lib/haptics";
 import {
@@ -49,12 +50,7 @@ function persistCollapsed(value: boolean) {
   document.cookie = `${SIDEBAR_COOKIE_KEY}=${raw}; path=/; max-age=${SIDEBAR_COOKIE_MAX_AGE}; samesite=lax`;
 }
 
-export function Sidebar({
-  accounts,
-  profile,
-  defaultCollapsed = false,
-  appVersion,
-}: {
+type SidebarProps = {
   accounts?: QuickAccount[];
   profile?: Profile;
   /** SSR seed read from the sidebar cookie, so the first paint matches the
@@ -63,7 +59,23 @@ export function Sidebar({
   /** Passed in from the RSC layout so the (bilingual) changelog data never
    *  enters this client bundle — only the resolved version string does. */
   appVersion: string;
-}) {
+};
+
+export function Sidebar({ initialMobile, ...props }: SidebarProps & { initialMobile: boolean }) {
+  // Skip both the streamed fallback and the hidden desktop controls on phones.
+  // For a wide tablet with a mobile UA, reserve the saved width until hydration.
+  if (useIsMobile(768, initialMobile)) {
+    return (
+      <div
+        aria-hidden
+        className={cn("hidden shrink-0 md:block", props.defaultCollapsed ? "w-[72px]" : "w-64")}
+      />
+    );
+  }
+  return <DesktopSidebar {...props} />;
+}
+
+function DesktopSidebar({ accounts, profile, defaultCollapsed = false, appVersion }: SidebarProps) {
   const pathname = usePathname();
   const router = useRouter();
   const t = useTranslations();
@@ -149,6 +161,7 @@ export function Sidebar({
     // React sees that attribute as a mismatch. It is owned by Base UI, not us, so
     // silence the warning for this element's own attributes only.
     <aside
+      data-testid="desktop-sidebar"
       suppressHydrationWarning
       className={cn(
         "hidden md:flex flex-col border-r bg-sidebar/80 backdrop-blur-md text-sidebar-foreground glass z-10 shrink-0 transition-[width] duration-200 ease-out motion-reduce:transition-none overflow-x-hidden whitespace-nowrap",

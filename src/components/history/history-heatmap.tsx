@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useMemo, useState, useRef, useEffect, type CSSProperties } from "react";
+import { memo, useCallback, useMemo, useState, useRef, useEffect, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import { useFormatter, useTranslations } from "next-intl";
 import { ChevronLeft, ChevronRight, X } from "lucide-react";
@@ -21,11 +21,6 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 
 function calendarDate(year: number, monthIndex: number, day: number) {
   return new Date(Date.UTC(year, monthIndex, day));
-}
-
-function calendarDateFromString(dateString: string) {
-  const [year, month, day] = dateString.split("-").map(Number);
-  return calendarDate(year, month - 1, day);
 }
 
 function addUtcDays(date: Date, days: number) {
@@ -60,7 +55,7 @@ type SnapshotRow = {
 
 type GridDay = {
   id?: string;
-  date: Date;
+  dateLabel: string;
   dateString: string;
   hasSnapshot: boolean;
   netWorth?: number;
@@ -70,6 +65,8 @@ type GridDay = {
   isFuture: boolean;
   isOutsideWindow: boolean;
 };
+
+type DayTooltip = { day: GridDay; x: number; y: number };
 
 type Props = {
   snapshots: SnapshotRow[];
@@ -90,12 +87,11 @@ export function HistoryHeatmap({
   const format = useFormatter();
   const t = useTranslations("history");
   const { privacyMode } = usePrivacyMode();
-  const [tooltip, setTooltip] = useState<{ day: GridDay; x: number; y: number } | null>(null);
+  const [tooltip, setTooltip] = useState<DayTooltip | null>(null);
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
   // Twelve-month window on screen: 0 ends today, higher pages go back in time.
   const [page, setPage] = useState(0);
   const tooltipLabels = labels ?? { netWorth: t("netWorth"), change: t("change") };
-  const activePointerType = useRef<string | null>(null);
   const activeDayStore = useActiveDayStore();
 
   // Drive the trend chart's linked marker from whichever day is "active":
@@ -184,7 +180,12 @@ export function HistoryHeatmap({
 
       days.push({
         id: snapData?.id,
-        date: current,
+        dateLabel: isOutsideWindow
+          ? ""
+          : format.dateTime(current, {
+              dateStyle: "medium",
+              timeZone: CALENDAR_TIME_ZONE,
+            }),
         dateString,
         hasSnapshot: !!snapData,
         netWorth: snapData?.netWorth,
@@ -217,64 +218,6 @@ export function HistoryHeatmap({
       todayString,
     };
   }, [snapshots, format, page, t]);
-
-  // Transpose the flat array into 7 rows (Sunday–Saturday)
-  const rows = useMemo(() => {
-    const result: (GridDay | undefined)[][] = [];
-    for (let i = 0; i < 7; i++) {
-      const row: (GridDay | undefined)[] = [];
-      for (let j = 0; j < weeksToShow; j++) {
-        row.push(gridDays[j * 7 + i]);
-      }
-      result.push(row);
-    }
-    return result;
-  }, [gridDays, weeksToShow]);
-
-  // One Tab stop for the calendar. Start at the newest reading and remember
-  // the last focus while the user moves between the chart and the ledger.
-  const [focusDate, setFocusDate] = useState<string | null>(null);
-  const readings = useMemo(
-    () => gridDays.filter((d) => d.hasSnapshot && !d.isFuture && !d.isOutsideWindow),
-    [gridDays],
-  );
-  const entryDate =
-    readings.find((d) => d.dateString === focusDate)?.dateString ?? readings.at(-1)?.dateString;
-
-  function navigateGrid(event: React.KeyboardEvent<HTMLDivElement>, index: number) {
-    const { key, currentTarget } = event;
-    if (key === "Enter" || key === " ") {
-      event.preventDefault();
-      currentTarget.click();
-      return;
-    }
-    if (key === "Escape") {
-      setTooltip(null);
-      setSelectedDate(null);
-      return;
-    }
-    let next: GridDay | undefined;
-    if (key === "Home" || key === "End") {
-      next = key === "Home" ? readings[0] : readings.at(-1);
-    } else {
-      const step = { ArrowUp: -1, ArrowDown: 1, ArrowLeft: -7, ArrowRight: 7 }[key];
-      if (!step) return;
-      // The grid is column-major. Skip gaps, preserving weekday for horizontal moves.
-      for (let i = index + step; i >= 0 && i < gridDays.length; i += step) {
-        const candidate = gridDays[i];
-        if (candidate.hasSnapshot && !candidate.isFuture && !candidate.isOutsideWindow) {
-          next = candidate;
-          break;
-        }
-      }
-    }
-    event.preventDefault();
-    if (next)
-      currentTarget
-        .closest('[role="grid"]')
-        ?.querySelector<HTMLElement>(`[data-date="${next.dateString}"]`)
-        ?.focus();
-  }
 
   const selectedDay = useMemo(
     () =>
@@ -358,16 +301,12 @@ export function HistoryHeatmap({
     el.scrollBy({ left: direction * weeks * COL_WIDTH });
   }
 
-  const showTooltipAtElement = (day: GridDay, element: HTMLElement) => {
-    const rect = element.getBoundingClientRect();
-    setTooltip({ day, x: rect.left + rect.width / 2, y: rect.top });
-  };
-
+  const tooltipVisible = tooltip !== null;
   // The tooltip is portaled and fixed to the viewport. On touch devices, a
   // focused cell can keep it alive after the page scrolls away, so any viewport
   // or heatmap movement should dismiss it instead of leaving a stale float.
   useEffect(() => {
-    if (!tooltip) return;
+    if (!tooltipVisible) return;
 
     const heatmapScroller = scrollContainerRef.current;
     const pageScroller = document.querySelector("main");
@@ -389,7 +328,7 @@ export function HistoryHeatmap({
       window.removeEventListener("resize", dismissTooltip);
       window.removeEventListener("orientationchange", dismissTooltip);
     };
-  }, [dismissTooltip, tooltip]);
+  }, [dismissTooltip, tooltipVisible]);
 
   // Persistent selection is a mobile-only alternative to the floating tooltip.
   // Clear it when the layout becomes desktop so it cannot reappear after a resize.
@@ -507,188 +446,18 @@ export function HistoryHeatmap({
               ))}
             </div>
 
-            {/* Grid */}
-            <div
-              role="grid"
-              aria-label={t("activityGridLabel", { range: rangeLabel })}
-              aria-rowcount={7}
-              aria-colcount={weeksToShow}
-              className="flex flex-col gap-1"
-            >
-              {rows.map((row, rIdx) => (
-                <div key={rIdx} role="row" aria-rowindex={rIdx + 1} className="flex gap-1">
-                  {row.map((day, cIdx) => {
-                    // Padding cells outside the window — hide from AT
-                    if (!day || day.isOutsideWindow) {
-                      return (
-                        <div
-                          key={cIdx}
-                          role="gridcell"
-                          aria-hidden="true"
-                          className="w-[10px] h-[10px]"
-                        />
-                      );
-                    }
-
-                    const canShowDetails = day.hasSnapshot && !day.isFuture;
-                    const isToday = day.dateString === todayString;
-                    const isSelected = canShowDetails && day.dateString === selectedDate;
-
-                    const dateLabel = format.dateTime(calendarDateFromString(day.dateString), {
-                      dateStyle: "medium",
-                      timeZone: CALENDAR_TIME_ZONE,
-                    });
-                    const parts = [dateLabel];
-                    if (day.isFuture) parts.push(t("cellFuture"));
-                    else if (!day.hasSnapshot) parts.push(t("cellEmpty"));
-                    else {
-                      parts.push(
-                        t("cellWorth", {
-                          value: privacyMode
-                            ? t("cellHidden")
-                            : formatCurrency(day.netWorth!, baseCurrency),
-                        }),
-                      );
-                      if (day.change !== null)
-                        parts.push(
-                          t("cellChange", {
-                            value: privacyMode
-                              ? t("cellHidden")
-                              : (day.change >= 0 ? "+" : "") +
-                                formatCurrency(day.change, baseCurrency),
-                          }),
-                        );
-                      if (!privacyMode && day.label) parts.push(t("cellTag", { value: day.label }));
-                      if (!privacyMode && day.note) parts.push(t("cellNote", { value: day.note }));
-                    }
-                    const cellLabel = parts.join(", ");
-
-                    // Future days sit fainter than past days with no snapshot, so the grid
-                    // visibly bounds how far the tracking history actually reaches.
-                    let bgClass = day.isFuture
-                      ? "bg-muted/20 dark:bg-muted/10"
-                      : "bg-muted/40 dark:bg-muted/20";
-                    if (!day.isFuture && day.hasSnapshot) {
-                      if (day.change === null || day.change === 0) {
-                        bgClass = "bg-muted-foreground/30 dark:bg-muted-foreground/25";
-                      } else if (day.change < 0) {
-                        const intensity = maxNeg > 0 ? Math.abs(day.change) / maxNeg : 1;
-                        if (intensity < 0.25) bgClass = "bg-[var(--loss)]/20";
-                        else if (intensity < 0.5) bgClass = "bg-[var(--loss)]/40";
-                        else if (intensity < 0.75) bgClass = "bg-[var(--loss)]/60";
-                        else if (intensity < 0.95) bgClass = "bg-[var(--loss)]/80";
-                        else bgClass = "bg-[var(--loss)]";
-                      } else {
-                        const intensity = maxPos > 0 ? day.change / maxPos : 1;
-                        if (intensity < 0.25) bgClass = "bg-[var(--gain)]/20";
-                        else if (intensity < 0.5) bgClass = "bg-[var(--gain)]/40";
-                        else if (intensity < 0.75) bgClass = "bg-[var(--gain)]/60";
-                        else if (intensity < 0.95) bgClass = "bg-[var(--gain)]/80";
-                        else bgClass = "bg-[var(--gain)]";
-                      }
-                    }
-
-                    return (
-                      <div
-                        key={cIdx}
-                        role="gridcell"
-                        aria-colindex={cIdx + 1}
-                        aria-label={isToday ? t("cellToday", { label: cellLabel }) : cellLabel}
-                        aria-selected={isSelected}
-                        data-date={canShowDetails ? day.dateString : undefined}
-                        tabIndex={canShowDetails && entryDate === day.dateString ? 0 : -1}
-                        onKeyDown={
-                          canShowDetails ? (e) => navigateGrid(e, cIdx * 7 + rIdx) : undefined
-                        }
-                        onPointerDown={
-                          canShowDetails
-                            ? (e) => {
-                                activePointerType.current = e.pointerType;
-                              }
-                            : undefined
-                        }
-                        onPointerUp={
-                          canShowDetails
-                            ? () => {
-                                activePointerType.current = null;
-                              }
-                            : undefined
-                        }
-                        onPointerCancel={
-                          canShowDetails
-                            ? () => {
-                                activePointerType.current = null;
-                              }
-                            : undefined
-                        }
-                        onClick={
-                          canShowDetails
-                            ? () => {
-                                // A click only becomes a persistent selection in the
-                                // single-column mobile layout. Touch-generated clicks are
-                                // naturally cancelled when the user scrolls the calendar.
-                                if (window.matchMedia("(max-width: 767px)").matches) {
-                                  hapticTick();
-                                  setSelectedDate((current) =>
-                                    current === day.dateString ? null : day.dateString,
-                                  );
-                                  setTooltip(null);
-                                }
-                              }
-                            : undefined
-                        }
-                        onPointerEnter={
-                          canShowDetails
-                            ? (e) => {
-                                // Anchor at the cell center (like keyboard focus) instead of
-                                // tracking the cursor: a 10px cell makes per-pixel tooltip
-                                // movement imperceptible, and dropping onPointerMove avoids
-                                // re-rendering the whole grid on every mouse move.
-                                if (e.pointerType === "mouse")
-                                  showTooltipAtElement(day, e.currentTarget);
-                              }
-                            : undefined
-                        }
-                        onPointerLeave={
-                          canShowDetails
-                            ? (e) => {
-                                if (e.pointerType === "mouse") setTooltip(null);
-                              }
-                            : undefined
-                        }
-                        onFocus={
-                          canShowDetails
-                            ? (e) => {
-                                setFocusDate(day.dateString);
-                                // Touch focus is followed by the persistent mobile detail
-                                // panel. Keep the floating tooltip for keyboard navigation.
-                                if (!activePointerType.current)
-                                  showTooltipAtElement(day, e.currentTarget);
-                              }
-                            : undefined
-                        }
-                        onBlur={canShowDetails ? () => setTooltip(null) : undefined}
-                        style={{ "--col": cIdx } as CSSProperties}
-                        className={cn(
-                          "w-[10px] h-[10px] rounded-[2px]",
-                          // Only past days fill in; the rest of this week stays put.
-                          !day.isFuture && "history-cell-in",
-                          canShowDetails &&
-                            "relative after:absolute after:-inset-[2px] cursor-pointer transition-[transform,box-shadow] duration-150 ease-[var(--ease-out-expo)] hover:scale-125 focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-1 motion-reduce:transition-none",
-                          bgClass,
-                          isSelected &&
-                            "relative z-10 scale-150 ring-2 ring-primary ring-offset-2 ring-offset-card",
-                          // Neutral ink ring marks today: orientation, not a gain/loss signal.
-                          isToday &&
-                            !isSelected &&
-                            "ring-1 ring-foreground/60 dark:ring-foreground/70",
-                        )}
-                      />
-                    );
-                  })}
-                </div>
-              ))}
-            </div>
+            <ActivityGrid
+              gridDays={gridDays}
+              weeksToShow={weeksToShow}
+              rangeLabel={rangeLabel}
+              todayString={todayString}
+              baseCurrency={baseCurrency}
+              maxNeg={maxNeg}
+              maxPos={maxPos}
+              selectedDate={selectedDate}
+              setSelectedDate={setSelectedDate}
+              setTooltip={setTooltip}
+            />
           </div>
         </div>
       </div>
@@ -701,12 +470,7 @@ export function HistoryHeatmap({
         >
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
-              <p className="text-sm font-semibold text-foreground">
-                {format.dateTime(calendarDateFromString(selectedDay.dateString), {
-                  dateStyle: "medium",
-                  timeZone: CALENDAR_TIME_ZONE,
-                })}
-              </p>
+              <p className="text-sm font-semibold text-foreground">{selectedDay.dateLabel}</p>
               {!privacyMode && selectedDay.label && (
                 <p className="mt-0.5 truncate text-xs font-medium text-foreground/80">
                   {selectedDay.label}
@@ -799,10 +563,7 @@ export function HistoryHeatmap({
             style={{ left: tooltip.x, top: tooltip.y }}
           >
             <p className="border-b border-border/40 pb-1 text-xs font-semibold text-foreground/90">
-              {format.dateTime(calendarDateFromString(tooltip.day.dateString), {
-                dateStyle: "medium",
-                timeZone: CALENDAR_TIME_ZONE,
-              })}
+              {tooltip.day.dateLabel}
             </p>
             <div className="mt-1.5 space-y-1 text-xs leading-relaxed">
               <div className="flex items-center justify-between gap-6">
@@ -864,3 +625,263 @@ export function HistoryHeatmap({
     </div>
   );
 }
+
+// Moving between cells changes the floating tooltip and linked chart marker.
+// Keep those updates outside the year of cells and their accessible labels.
+const ActivityGrid = memo(function ActivityGrid({
+  gridDays,
+  weeksToShow,
+  rangeLabel,
+  todayString,
+  baseCurrency,
+  maxNeg,
+  maxPos,
+  selectedDate,
+  setSelectedDate,
+  setTooltip,
+}: {
+  gridDays: GridDay[];
+  weeksToShow: number;
+  rangeLabel: string;
+  todayString: string;
+  baseCurrency: string;
+  maxNeg: number;
+  maxPos: number;
+  selectedDate: string | null;
+  setSelectedDate: React.Dispatch<React.SetStateAction<string | null>>;
+  setTooltip: (tooltip: DayTooltip | null) => void;
+}) {
+  const t = useTranslations("history");
+  const { privacyMode } = usePrivacyMode();
+  const activePointerType = useRef<string | null>(null);
+  // Transpose the flat array into 7 rows (Sunday–Saturday)
+  const rows = useMemo(() => {
+    const result: (GridDay | undefined)[][] = [];
+    for (let i = 0; i < 7; i++) {
+      const row: (GridDay | undefined)[] = [];
+      for (let j = 0; j < weeksToShow; j++) {
+        row.push(gridDays[j * 7 + i]);
+      }
+      result.push(row);
+    }
+    return result;
+  }, [gridDays, weeksToShow]);
+
+  // One Tab stop for the calendar. Start at the newest reading and remember
+  // the last focus while the user moves between the chart and the ledger.
+  const [focusDate, setFocusDate] = useState<string | null>(null);
+  const readings = useMemo(
+    () => gridDays.filter((d) => d.hasSnapshot && !d.isFuture && !d.isOutsideWindow),
+    [gridDays],
+  );
+  const entryDate =
+    readings.find((d) => d.dateString === focusDate)?.dateString ?? readings.at(-1)?.dateString;
+
+  function navigateGrid(event: React.KeyboardEvent<HTMLDivElement>, index: number) {
+    const { key, currentTarget } = event;
+    if (key === "Enter" || key === " ") {
+      event.preventDefault();
+      currentTarget.click();
+      return;
+    }
+    if (key === "Escape") {
+      setTooltip(null);
+      setSelectedDate(null);
+      return;
+    }
+    let next: GridDay | undefined;
+    if (key === "Home" || key === "End") {
+      next = key === "Home" ? readings[0] : readings.at(-1);
+    } else {
+      const step = { ArrowUp: -1, ArrowDown: 1, ArrowLeft: -7, ArrowRight: 7 }[key];
+      if (!step) return;
+      // The grid is column-major. Skip gaps, preserving weekday for horizontal moves.
+      for (let i = index + step; i >= 0 && i < gridDays.length; i += step) {
+        const candidate = gridDays[i];
+        if (candidate.hasSnapshot && !candidate.isFuture && !candidate.isOutsideWindow) {
+          next = candidate;
+          break;
+        }
+      }
+    }
+    event.preventDefault();
+    if (next)
+      currentTarget
+        .closest('[role="grid"]')
+        ?.querySelector<HTMLElement>(`[data-date="${next.dateString}"]`)
+        ?.focus();
+  }
+
+  const showTooltipAtElement = (day: GridDay, element: HTMLElement) => {
+    const rect = element.getBoundingClientRect();
+    setTooltip({ day, x: rect.left + rect.width / 2, y: rect.top });
+  };
+
+  return (
+    <div
+      role="grid"
+      aria-label={t("activityGridLabel", { range: rangeLabel })}
+      aria-rowcount={7}
+      aria-colcount={weeksToShow}
+      className="flex flex-col gap-1"
+    >
+      {rows.map((row, rIdx) => (
+        <div key={rIdx} role="row" aria-rowindex={rIdx + 1} className="flex gap-1">
+          {row.map((day, cIdx) => {
+            // Padding cells outside the window — hide from AT
+            if (!day || day.isOutsideWindow) {
+              return (
+                <div key={cIdx} role="gridcell" aria-hidden="true" className="w-[10px] h-[10px]" />
+              );
+            }
+
+            const canShowDetails = day.hasSnapshot && !day.isFuture;
+            const isToday = day.dateString === todayString;
+            const isSelected = canShowDetails && day.dateString === selectedDate;
+
+            const parts = [day.dateLabel];
+            if (day.isFuture) parts.push(t("cellFuture"));
+            else if (!day.hasSnapshot) parts.push(t("cellEmpty"));
+            else {
+              parts.push(
+                t("cellWorth", {
+                  value: privacyMode
+                    ? t("cellHidden")
+                    : formatCurrency(day.netWorth!, baseCurrency),
+                }),
+              );
+              if (day.change !== null)
+                parts.push(
+                  t("cellChange", {
+                    value: privacyMode
+                      ? t("cellHidden")
+                      : (day.change >= 0 ? "+" : "") + formatCurrency(day.change, baseCurrency),
+                  }),
+                );
+              if (!privacyMode && day.label) parts.push(t("cellTag", { value: day.label }));
+              if (!privacyMode && day.note) parts.push(t("cellNote", { value: day.note }));
+            }
+            const cellLabel = parts.join(", ");
+
+            // Future days sit fainter than past days with no snapshot, so the grid
+            // visibly bounds how far the tracking history actually reaches.
+            let bgClass = day.isFuture
+              ? "bg-muted/20 dark:bg-muted/10"
+              : "bg-muted/40 dark:bg-muted/20";
+            if (!day.isFuture && day.hasSnapshot) {
+              if (day.change === null || day.change === 0) {
+                bgClass = "bg-muted-foreground/30 dark:bg-muted-foreground/25";
+              } else if (day.change < 0) {
+                const intensity = maxNeg > 0 ? Math.abs(day.change) / maxNeg : 1;
+                if (intensity < 0.25) bgClass = "bg-[var(--loss)]/20";
+                else if (intensity < 0.5) bgClass = "bg-[var(--loss)]/40";
+                else if (intensity < 0.75) bgClass = "bg-[var(--loss)]/60";
+                else if (intensity < 0.95) bgClass = "bg-[var(--loss)]/80";
+                else bgClass = "bg-[var(--loss)]";
+              } else {
+                const intensity = maxPos > 0 ? day.change / maxPos : 1;
+                if (intensity < 0.25) bgClass = "bg-[var(--gain)]/20";
+                else if (intensity < 0.5) bgClass = "bg-[var(--gain)]/40";
+                else if (intensity < 0.75) bgClass = "bg-[var(--gain)]/60";
+                else if (intensity < 0.95) bgClass = "bg-[var(--gain)]/80";
+                else bgClass = "bg-[var(--gain)]";
+              }
+            }
+
+            return (
+              <div
+                key={cIdx}
+                role="gridcell"
+                aria-colindex={cIdx + 1}
+                aria-label={isToday ? t("cellToday", { label: cellLabel }) : cellLabel}
+                aria-selected={isSelected}
+                data-date={canShowDetails ? day.dateString : undefined}
+                tabIndex={canShowDetails && entryDate === day.dateString ? 0 : -1}
+                onKeyDown={canShowDetails ? (e) => navigateGrid(e, cIdx * 7 + rIdx) : undefined}
+                onPointerDown={
+                  canShowDetails
+                    ? (e) => {
+                        activePointerType.current = e.pointerType;
+                      }
+                    : undefined
+                }
+                onPointerUp={
+                  canShowDetails
+                    ? () => {
+                        activePointerType.current = null;
+                      }
+                    : undefined
+                }
+                onPointerCancel={
+                  canShowDetails
+                    ? () => {
+                        activePointerType.current = null;
+                      }
+                    : undefined
+                }
+                onClick={
+                  canShowDetails
+                    ? () => {
+                        // A click only becomes a persistent selection in the
+                        // single-column mobile layout. Touch-generated clicks are
+                        // naturally cancelled when the user scrolls the calendar.
+                        if (window.matchMedia("(max-width: 767px)").matches) {
+                          hapticTick();
+                          setSelectedDate((current) =>
+                            current === day.dateString ? null : day.dateString,
+                          );
+                          setTooltip(null);
+                        }
+                      }
+                    : undefined
+                }
+                onPointerEnter={
+                  canShowDetails
+                    ? (e) => {
+                        // Anchor at the cell center (like keyboard focus) instead of
+                        // tracking the cursor: a 10px cell makes per-pixel tooltip
+                        // movement imperceptible, and dropping onPointerMove avoids
+                        // re-rendering the whole grid on every mouse move.
+                        if (e.pointerType === "mouse") showTooltipAtElement(day, e.currentTarget);
+                      }
+                    : undefined
+                }
+                onPointerLeave={
+                  canShowDetails
+                    ? (e) => {
+                        if (e.pointerType === "mouse") setTooltip(null);
+                      }
+                    : undefined
+                }
+                onFocus={
+                  canShowDetails
+                    ? (e) => {
+                        setFocusDate(day.dateString);
+                        // Touch focus is followed by the persistent mobile detail
+                        // panel. Keep the floating tooltip for keyboard navigation.
+                        if (!activePointerType.current) showTooltipAtElement(day, e.currentTarget);
+                      }
+                    : undefined
+                }
+                onBlur={canShowDetails ? () => setTooltip(null) : undefined}
+                style={{ "--col": cIdx } as CSSProperties}
+                className={cn(
+                  "w-[10px] h-[10px] rounded-[2px]",
+                  // Only past days fill in; the rest of this week stays put.
+                  !day.isFuture && "history-cell-in",
+                  canShowDetails &&
+                    "relative after:absolute after:-inset-[2px] cursor-pointer transition-[transform,box-shadow] duration-150 ease-[var(--ease-out-expo)] hover:scale-125 focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-1 motion-reduce:transition-none",
+                  bgClass,
+                  isSelected &&
+                    "relative z-10 scale-150 ring-2 ring-primary ring-offset-2 ring-offset-card",
+                  // Neutral ink ring marks today: orientation, not a gain/loss signal.
+                  isToday && !isSelected && "ring-1 ring-foreground/60 dark:ring-foreground/70",
+                )}
+              />
+            );
+          })}
+        </div>
+      ))}
+    </div>
+  );
+});

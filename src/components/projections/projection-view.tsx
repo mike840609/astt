@@ -34,6 +34,20 @@ const DEFAULT_HORIZON = 30;
 
 type Lens = "nominal" | "real";
 
+// Keep animation frames local to the amount so the chart and sliders stay still.
+function ProjectedAmount({
+  amount,
+  currency,
+  privacyMode,
+}: {
+  amount: number;
+  currency: string;
+  privacyMode: boolean;
+}) {
+  const value = useCountUp(amount, 650);
+  return privacyMode ? "***" : formatCurrency(value, currency);
+}
+
 function SliderField({
   label,
   hint,
@@ -434,8 +448,6 @@ function ProjectionCalculator({ userId, projectionData, baseCurrency }: Props) {
       ? horizonPoint.real
       : horizonPoint.nominal
     : 0;
-  const animatedProjected = useCountUp(projectedValue, 650);
-
   const mask = (s: string) => (privacyMode ? "***" : s);
 
   const hasExpenses = annualExpenses > 0;
@@ -525,7 +537,11 @@ function ProjectionCalculator({ userId, projectionData, baseCurrency }: Props) {
               <span className="ml-1 tabular-nums">{t("projectedBy", { year: horizonYear })}</span>
             </p>
             <p className="mt-1.5 text-xl font-semibold tracking-tight tabular-nums lg:text-2xl">
-              {mask(formatCurrency(animatedProjected, baseCurrency))}
+              <ProjectedAmount
+                amount={projectedValue}
+                currency={baseCurrency}
+                privacyMode={privacyMode}
+              />
             </p>
             <p className="mt-1 text-xs text-muted-foreground tabular-nums">
               {mask(

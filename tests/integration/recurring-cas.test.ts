@@ -323,6 +323,64 @@ describe("recurring materializer transaction rollback", () => {
     expect(persistedRule.isActive).toBe(true);
   });
 
+  it("DCA: archiving the account during pricing prevents a debit and a trade", async () => {
+    const account = await createAccount();
+    const rule = await createInvestmentRule(account.id);
+    afterInvestmentRead = async () => {
+      await concurrentPrisma.account.update({
+        where: { id: account.id },
+        data: { isActive: false },
+      });
+    };
+
+    const result = await materializeDueInvestments(RUN_DATE, rule.id);
+    const [stored, archived, holdings, trades] = await Promise.all([
+      concurrentPrisma.recurringInvestment.findUniqueOrThrow({ where: { id: rule.id } }),
+      concurrentPrisma.account.findUniqueOrThrow({ where: { id: account.id } }),
+      concurrentPrisma.holding.count({ where: { accountId: account.id } }),
+      concurrentPrisma.holdingTransaction.count({ where: { recurringId: rule.id } }),
+    ]);
+    expect(result).toEqual({ created: 0, rulesProcessed: 1 });
+    expect(archived.isActive).toBe(false);
+    expect(archived.cashBalance).toEqual(account.cashBalance);
+    expect([holdings, trades]).toEqual([0, 0]);
+    expect(stored.nextRunDate).toEqual(rule.nextRunDate);
+  });
+
+  it("DCA: a currency mismatch rolls back the reservation and leaves the rule due", async () => {
+    const account = await createAccount();
+    const rule = await createInvestmentRule(account.id);
+    const holding = await concurrentPrisma.holding.create({
+      data: {
+        accountId: account.id,
+        symbol: rule.symbol,
+        name: rule.name,
+        assetType: rule.assetType,
+        currency: "TWD",
+        quantity: 3,
+      },
+    });
+
+    expect(await materializeDueInvestments(RUN_DATE, rule.id)).toEqual({
+      created: 0,
+      rulesProcessed: 1,
+    });
+
+    const [persistedRule, persistedAccount, persistedHolding, transactions] = await Promise.all([
+      concurrentPrisma.recurringInvestment.findUniqueOrThrow({ where: { id: rule.id } }),
+      concurrentPrisma.account.findUniqueOrThrow({ where: { id: account.id } }),
+      concurrentPrisma.holding.findUniqueOrThrow({ where: { id: holding.id } }),
+      concurrentPrisma.holdingTransaction.count({ where: { recurringId: rule.id } }),
+    ]);
+    expect(persistedRule.nextRunDate).toEqual(rule.nextRunDate);
+    expect(persistedRule.updatedAt).toEqual(rule.updatedAt);
+    expect(persistedRule.isActive).toBe(true);
+    expect(persistedAccount.cashBalance).toEqual(account.cashBalance);
+    expect(persistedHolding.quantity).toEqual(holding.quantity);
+    expect(persistedHolding.currency).toBe("TWD");
+    expect(transactions).toBe(0);
+  });
+
   it("DCA: rolls back the reservation, holding, quantity, and balance when posting fails", async () => {
     const account = await createAccount();
     const rule = await createInvestmentRule(account.id);

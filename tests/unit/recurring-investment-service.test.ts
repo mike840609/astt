@@ -234,6 +234,74 @@ describe("materializeDueInvestments", () => {
     expect(h.ruleUpdates).toHaveLength(2);
   });
 
+  it.each([0.000000004, Infinity, NaN])(
+    "rejects an unrepresentable shared price of %s before writing",
+    async (price) => {
+      const { prisma } = await import("@/lib/prisma");
+      const { fetchCryptoPrices } = await import("@/lib/services/price-service");
+      const asset = { symbol: "TOKEN-USD", assetType: "CRYPTO", amount: 10 };
+      h.dueRules = [rule(asset), rule({ ...asset, id: "r2", accountId: "acc2" })];
+      vi.mocked(fetchCryptoPrices).mockResolvedValueOnce(
+        new Map([
+          [
+            asset.symbol,
+            { price, currency: "USD", quotedAt: NOW, delayMinutes: 0, previousClose: null },
+          ],
+        ]),
+      );
+
+      expect(await materializeDueInvestments(NOW)).toEqual({ created: 0, rulesProcessed: 2 });
+      expect(prisma.priceCache.upsert).not.toHaveBeenCalled();
+      expect(h.ruleUpdates).toHaveLength(0);
+      expect(h.accountUpdates).toHaveLength(0);
+    },
+  );
+
+  it("uses the stored price for every buy sharing a fractional quote", async () => {
+    const { prisma } = await import("@/lib/prisma");
+    const { fetchCryptoPrices } = await import("@/lib/services/price-service");
+    const asset = { symbol: "TOKEN-USD", assetType: "CRYPTO", amount: 10 };
+    h.dueRules = [rule(asset), rule({ ...asset, id: "r2", accountId: "acc2" })];
+    vi.mocked(fetchCryptoPrices).mockResolvedValueOnce(
+      new Map([
+        [
+          asset.symbol,
+          {
+            price: 0.000000014,
+            currency: "USD",
+            quotedAt: NOW,
+            delayMinutes: 0,
+            previousClose: null,
+          },
+        ],
+      ]),
+    );
+
+    expect(await materializeDueInvestments(NOW)).toEqual({ created: 2, rulesProcessed: 2 });
+    expect(prisma.priceCache.upsert).toHaveBeenCalledOnce();
+    expect(h.createManyCalls.map(({ data }) => Number(data[0].unitPrice))).toEqual([1e-8, 1e-8]);
+    expect(h.createManyCalls.map(({ data }) => Number(data[0].quantity))).toEqual([1e9, 1e9]);
+  });
+
+  it("increments exactly the sum of the stored eight-decimal catch-up rows", async () => {
+    h.prices = [{ ...freshPrice(), price: 3 }];
+    h.dueRules = [rule({ amount: 1, startDate: d("2026-04-10"), nextRunDate: d("2026-04-10") })];
+    expect((await materializeDueInvestments(NOW)).created).toBe(3);
+    expect(h.createManyCalls[0].data.map((row) => String(row.quantity))).toEqual([
+      "0.33333333",
+      "0.33333333",
+      "0.33333333",
+    ]);
+    expect(String(h.holdingUpdates[0].data.quantity.increment)).toBe("0.99999999");
+  });
+
+  it("does not spend cash for an occurrence that rounds to zero shares", async () => {
+    h.dueRules = [rule({ amount: 0.00000001 })];
+    expect((await materializeDueInvestments(NOW)).created).toBe(0);
+    expect(h.ruleUpdates).toHaveLength(0);
+    expect(h.accountUpdates).toHaveLength(0);
+  });
+
   it("buys amount÷price shares and debits cash (same currency)", async () => {
     h.dueRules = [rule()];
     const result = await materializeDueInvestments(d("2026-06-14"));

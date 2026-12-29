@@ -4,6 +4,7 @@ import { revalidateTag } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { getYahooClient, getYahooErrorStatus } from "@/lib/services/yahoo-client";
 import { quoteWithTimeout } from "@/lib/services/yahoo-quote";
+import { quoteForStorage } from "./stored-price";
 import { PRICE_REFRESH_TTL_MS } from "@/lib/refresh-policy";
 import { log, withTiming } from "@/lib/logger";
 import { chunk } from "@/lib/batch";
@@ -782,9 +783,16 @@ async function refreshPricesForHoldings(
     errors.push(`Crypto price fetch failed: ${String(cryptoResult.reason)}`);
   }
 
-  const allPrices = new Map([...stockPrices, ...cryptoPrices]);
+  const allPrices = new Map<string, MarketQuote>();
+  for (const quotes of [stockPrices, cryptoPrices]) {
+    for (const [symbol, quote] of quotes) {
+      if (!supportedDueSymbols.has(symbol)) continue;
+      const normalized = quoteForStorage(quote);
+      if (normalized) allPrices.set(symbol, normalized);
+    }
+  }
 
-  const entries = [...allPrices].filter(([symbol]) => supportedDueSymbols.has(symbol));
+  const entries = [...allPrices];
   // Only the per-user refresh combines two independent UI surfaces. Preserve
   // the total failure count for refresh feedback and report holdings separately.
   function countFailedHoldings(writeFailed: boolean) {

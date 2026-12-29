@@ -235,6 +235,25 @@ describe("fetchYahooQuotes — persists normalized minor-unit quotes to PriceCac
     vi.clearAllMocks();
   });
 
+  it("leaves a usable cached price intact when a new quote would round to zero", async () => {
+    vi.mocked(prisma.priceCache.findMany).mockResolvedValue([] as never);
+    vi.mocked(getYahooClient).mockResolvedValue({
+      quote: vi.fn().mockResolvedValue([
+        { symbol: "SMALL", regularMarketPrice: 0.000000004, currency: "USD" },
+        { symbol: "AAPL", regularMarketPrice: 200, currency: "USD" },
+      ]),
+    } as never);
+    vi.mocked(prisma.$executeRawUnsafe).mockResolvedValue(1 as never);
+    const result = await refreshPricesForStockSymbols(["SMALL", "AAPL"]);
+    expect(result).toMatchObject({ outcome: "partial_success", updated: 1, failed: 1 });
+    const writes = vi
+      .mocked(prisma.$executeRawUnsafe)
+      .mock.calls.filter(([sql]) => sql.includes("INSERT"));
+    expect(writes).toHaveLength(1);
+    expect(writes[0]).toContain("AAPL");
+    expect(writes[0]).not.toContain("SMALL");
+  });
+
   it("updates trade time and provider delay even when the TWD price is unchanged", async () => {
     const quotedAt = new Date("2026-12-18T01:07:26Z");
     const quote = {

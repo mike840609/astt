@@ -6,6 +6,7 @@ import { computeDueOccurrences, utcDateOnly } from "./recurring-cash-service";
 import { taiwanCalendarDay } from "@/lib/app-day";
 import { getFreshExchangeRates, resolveRate } from "./exchange-rate-service";
 import { fetchStockPrices, fetchCryptoPrices } from "./price-service";
+import { quoteForStorage } from "./stored-price";
 import { DCA_PRICE_MAX_AGE_MS } from "@/lib/refresh-policy";
 
 class HoldingCurrencyMismatchError extends Error {
@@ -58,7 +59,7 @@ async function loadPrices(rules: InvestmentSymbol[], now: Date) {
       select: { symbol: true, price: true, currency: true, updatedAt: true },
     });
     for (const { symbol, price, currency, updatedAt } of cached) {
-      if (!(Number(price) > 0)) continue;
+      if (!Number.isFinite(Number(price)) || !(Number(price) > 0)) continue;
       const ageMs = now.getTime() - updatedAt.getTime();
       if (ageMs > DCA_PRICE_MAX_AGE_MS) {
         log.warn("cron.investment.stale_price", { symbol, ageMs });
@@ -82,14 +83,16 @@ async function loadPrices(rules: InvestmentSymbol[], now: Date) {
     if (!quotes) return prices;
     for (const symbol of missing) {
       const quote = quotes.get(symbol);
-      if (!quote || !(quote.price > 0)) continue;
+      if (!quote) continue;
+      const data = quoteForStorage(quote);
+      if (!data) continue;
       try {
         await prisma.priceCache.upsert({
           where: { symbol },
-          update: { ...quote, updatedAt: new Date() },
-          create: { symbol, ...quote },
+          update: { ...data, updatedAt: new Date() },
+          create: { symbol, ...data },
         });
-        prices.set(symbol, quote);
+        prices.set(symbol, data);
       } catch (error) {
         log.error("cron.investment.price_failed", { symbol, error: String(error) });
       }
@@ -191,7 +194,15 @@ export async function materializeDueInvestments(
       continue;
     }
     const amountInPriceCcy = new Decimal(rule.amount).times(fxRate);
-    const sharesPerOccurrence = amountInPriceCcy.div(priced.price);
+    // Each trade is stored separately at eight decimal places. Sum those
+    // rounded quantities so catch-up buys and their eventual reversals agree.
+    const sharesPerOccurrence = amountInPriceCcy
+      .div(priced.price)
+      .toDecimalPlaces(8, Decimal.ROUND_HALF_UP);
+    if (!sharesPerOccurrence.isFinite() || !sharesPerOccurrence.gt(0)) {
+      log.warn("cron.investment.skip_invalid_quantity", { ruleId: rule.id });
+      continue;
+    }
 
     try {
       const inserted = await prisma.$transaction(async (tx) => {
@@ -258,7 +269,9 @@ export async function materializeDueInvestments(
           });
           // Debit the cash that funded the buys, in the account's currency.
           await tx.account.update({
-            where: { id: rule.accountId },
+            // Pricing may have waited for other rules. A concurrent archive
+            // or currency change must roll back this entire transaction.
+            where: { id: rule.accountId, isActive: true, currency: accountCurrency },
             data: { cashBalance: { decrement: new Decimal(rule.amount).times(res.count) } },
           });
         }

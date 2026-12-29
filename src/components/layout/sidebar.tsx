@@ -16,7 +16,7 @@ import {
 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { canWarmMobileRoutes, scheduleMobilePrefetch } from "./mobile-prefetch";
-import { useIsMobile } from "@/hooks/use-is-mobile";
+import { useViewportQuery } from "@/hooks/use-is-mobile";
 import { useHideOnScroll } from "@/hooks/use-hide-on-scroll";
 import { hapticTick } from "@/lib/haptics";
 import {
@@ -64,7 +64,9 @@ type SidebarProps = {
 export function Sidebar({ initialMobile, ...props }: SidebarProps & { initialMobile: boolean }) {
   // Skip both the streamed fallback and the hidden desktop controls on phones.
   // For a wide tablet with a mobile UA, reserve the saved width until hydration.
-  if (useIsMobile(768, initialMobile)) {
+  // Match md:hidden on the tab bar even with a custom browser font size.
+  const isDesktop = useViewportQuery("(min-width: 48rem)", !initialMobile);
+  if (!isDesktop) {
     return (
       <div
         aria-hidden

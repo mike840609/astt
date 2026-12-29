@@ -127,4 +127,15 @@ test("the phone mounts desktop navigation on rotation and remembers the collapse
   await expect(sidebar).toHaveCount(0);
   await page.setViewportSize({ width: 1024, height: 600 });
   await expect(sidebar).toHaveCSS("width", "72px");
+
+  // At 14px the md: desktop layout starts at 672 CSS pixels. A fixed 768px
+  // mount threshold would leave the user without either navigation control.
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Page.setFontSizes", { fontSizes: { standard: 14 } });
+  await page.setViewportSize({ width: 700, height: 600 });
+  await expect(page.getByRole("navigation", { name: "Tab bar" })).toBeHidden();
+  await expect(sidebar).toBeVisible();
+  await page.setViewportSize({ width: 650, height: 600 });
+  await expect(sidebar).toHaveCount(0);
+  await expect(page.getByRole("navigation", { name: "Tab bar" })).toBeVisible();
 });

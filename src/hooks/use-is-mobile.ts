@@ -93,9 +93,7 @@ export function getViewportServerSnapshot() {
  * after hydration without a warning. Components mounted after hydration read the
  * correct value on first render, so there's no flash either.
  */
-export function useIsMobile(breakpoint = 768, initialMobile = false) {
-  const query = `(max-width: ${breakpoint - 1}px)`;
-
+export function useViewportQuery(query: string, initialMatch = false) {
   const subscribe = useCallback(
     (onChange: () => void) => subscribeToViewport(query, onChange),
     [query],
@@ -105,6 +103,10 @@ export function useIsMobile(breakpoint = 768, initialMobile = false) {
   return useSyncExternalStore(
     subscribe,
     getSnapshot,
-    initialMobile ? () => true : getViewportServerSnapshot,
+    initialMatch ? () => true : getViewportServerSnapshot,
   );
+}
+
+export function useIsMobile(breakpoint = 768) {
+  return useViewportQuery(`(max-width: ${breakpoint - 1}px)`);
 }

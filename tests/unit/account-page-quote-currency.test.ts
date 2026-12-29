@@ -18,11 +18,16 @@ vi.mock("next/dynamic", () => ({
   default: () => () => null,
 }));
 
-vi.mock("next-intl", () => ({
-  useLocale: () => "en-US",
-  useTranslations: () => (key: string, values?: { defaultValue?: string }) =>
-    values?.defaultValue ?? key,
-}));
+vi.mock("next-intl", async (importOriginal) => {
+  const { createFormatter } = await importOriginal<typeof import("next-intl")>();
+  const format = createFormatter({ locale: "en-US", timeZone: "UTC" });
+  return {
+    useFormatter: () => format,
+    useLocale: () => "en-US",
+    useTranslations: () => (key: string, values?: { defaultValue?: string }) =>
+      values?.defaultValue ?? key,
+  };
+});
 
 vi.mock("framer-motion", () => ({
   AnimatePresence: ({ children }: { children: React.ReactNode }) => children,

@@ -32,6 +32,8 @@ export function compareTransactionsDesc(
   return b.id.localeCompare(a.id);
 }
 
+const dayFormatters = new Map<string, Intl.DateTimeFormat>();
+
 /**
  * Localized day label for the ledger's date group headers. `occurrenceDate`
  * is a date-only value pinned to UTC midnight, so it must be formatted in UTC
@@ -39,18 +41,41 @@ export function compareTransactionsDesc(
  * previous day.
  */
 export function formatTransactionDateKey(tx: TransactionDateFields, locale?: string): string {
-  const options: Intl.DateTimeFormatOptions = {
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-  };
-  if (tx.occurrenceDate) {
-    return new Date(tx.occurrenceDate).toLocaleDateString(locale, {
-      ...options,
-      timeZone: "UTC",
+  const timeZone = tx.occurrenceDate ? "UTC" : undefined;
+  const key = `${locale ?? ""}:${timeZone ?? ""}`;
+  let formatter = dayFormatters.get(key);
+  if (!formatter) {
+    formatter = new Intl.DateTimeFormat(locale, {
+      year: "numeric",
+      month: "short",
+      day: "numeric",
+      timeZone,
     });
+    dayFormatters.set(key, formatter);
   }
-  return new Date(tx.createdAt).toLocaleDateString(locale, options);
+  return formatter.format(new Date(tx.occurrenceDate || tx.createdAt));
+}
+
+// The API pages by creation time. Sort all loaded pages by effective date so a
+// backdated cash entry joins its day even when the rest arrived on another page.
+export function groupTransactionsByDate<T extends TransactionDateFields>(
+  transactions: readonly T[],
+  locale: string,
+) {
+  const groups: { dateKey: string; items: { tx: T; time: string }[] }[] = [];
+  if (!transactions.length) return groups;
+
+  const clock = new Intl.DateTimeFormat(locale, { hour: "2-digit", minute: "2-digit" });
+  for (const tx of [...transactions].sort(compareTransactionsDesc)) {
+    const dateKey = formatTransactionDateKey(tx);
+    // A backdated row's group header is its occurrence day, so the entry
+    // clock time would be misleading.
+    const time = tx.occurrenceDate ? "" : clock.format(new Date(tx.createdAt));
+    const last = groups.at(-1);
+    if (last?.dateKey === dateKey) last.items.push({ tx, time });
+    else groups.push({ dateKey, items: [{ tx, time }] });
+  }
+  return groups;
 }
 
 /**

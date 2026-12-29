@@ -1,7 +1,7 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useIsViewportReady } from "@/hooks/use-is-mobile";
 import Link from "next/link";
-import { useLocale, useTranslations } from "next-intl";
+import { useFormatter, useTranslations } from "next-intl";
 import { ArrowRight, ChartCandlestick, Plus, TrendingDown, TrendingUp } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -39,34 +39,28 @@ function HeaderLink({
 }
 
 function useMarketFormatters() {
-  const locale = useLocale();
+  const format = useFormatter();
   const { privacyMode } = usePrivacyMode();
 
   return {
     percent(value: number | null) {
       if (privacyMode) return HIDDEN;
       if (value === null) return null;
-      return new Intl.NumberFormat(locale, {
+      return format.number(value / 100, {
         style: "percent",
         minimumFractionDigits: 2,
         maximumFractionDigits: 2,
-      }).format(value / 100);
+      });
     },
   };
 }
 
-function WatchlistRow({ stock }: { stock: SerializedTrackedStock }) {
+function WatchlistRow({ stock, today }: { stock: SerializedTrackedStock; today: string | null }) {
   const t = useTranslations("stocks");
   const format = useMarketFormatters();
   const changePercent = format.percent(stock.changePercent);
   const isGain = (stock.change ?? stock.changePercent ?? 0) >= 0;
   const DirectionIcon = isGain ? TrendingUp : TrendingDown;
-
-  const [today, setToday] = useState<string | null>(null);
-  useEffect(() => {
-    const timer = window.setTimeout(() => setToday(localToday()), 0);
-    return () => window.clearTimeout(timer);
-  }, []);
 
   const recordPeriodDays = today ? daysBetweenDates(stock.recordDate, today) : null;
   const recordPeriodLabel =
@@ -128,6 +122,7 @@ function WatchlistRow({ stock }: { stock: SerializedTrackedStock }) {
 
 export function WatchlistCard({ stocks }: { stocks: SerializedTrackedStock[] }) {
   const t = useTranslations("stocks");
+  const today = useIsViewportReady() ? localToday() : null;
   const previewStocks = stocks.slice(0, PREVIEW_LIMIT);
 
   return (
@@ -157,7 +152,7 @@ export function WatchlistCard({ stocks }: { stocks: SerializedTrackedStock[] }) 
         {previewStocks.length > 0 ? (
           <div className="lg:flex lg:grow lg:flex-col lg:[&>div]:grow">
             {previewStocks.map((stock) => (
-              <WatchlistRow key={stock.id} stock={stock} />
+              <WatchlistRow key={stock.id} stock={stock} today={today} />
             ))}
             {stocks.length > PREVIEW_LIMIT && (
               <p className="mt-3 border-t border-border/40 pt-3 text-xs text-muted-foreground">

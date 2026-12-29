@@ -1,9 +1,10 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import {
   compareTransactionsDesc,
   isBackdated,
   effectiveTransactionTime,
   formatTransactionDateKey,
+  groupTransactionsByDate,
 } from "@/lib/transaction-dates";
 
 // The account ledger shows cash rows on their effective date
@@ -55,6 +56,39 @@ describe("compareTransactionsDesc", () => {
 });
 
 describe("formatTransactionDateKey", () => {
+  it("shares formatters across local and backdated entries in a loaded page", () => {
+    const perDate = vi.spyOn(Date.prototype, "toLocaleDateString");
+    let constructors = 0;
+    vi.stubGlobal(
+      "Intl",
+      Object.assign(Object.create(Intl), {
+        DateTimeFormat: new Proxy(Intl.DateTimeFormat, {
+          construct(target, args) {
+            constructors++;
+            return Reflect.construct(target, args);
+          },
+        }),
+      }),
+    );
+    try {
+      const labels = Array.from({ length: 20 }, (_, i) =>
+        formatTransactionDateKey(
+          {
+            id: String(i),
+            createdAt: "2026-06-02T12:00:00Z",
+            occurrenceDate: i % 2 ? "2026-06-01T00:00:00Z" : null,
+          },
+          "en-GB",
+        ),
+      );
+      expect(labels.filter((date) => date === "1 Jun 2026")).toHaveLength(10);
+      expect(constructors + perDate.mock.calls.length).toBeLessThanOrEqual(2);
+    } finally {
+      perDate.mockRestore();
+      vi.unstubAllGlobals();
+    }
+  });
+
   it.each([
     ["2026-03-08", "Mar 8, 2026"],
     ["2026-11-01", "Nov 1, 2026"],
@@ -88,6 +122,34 @@ describe("formatTransactionDateKey", () => {
       day: "numeric",
     });
     expect(formatTransactionDateKey(tx, "en-US")).toBe(expected);
+  });
+});
+
+describe("ledger date groups", () => {
+  it("merges backdated pages by occurrence day without showing the entry time", () => {
+    const late = {
+      id: "b",
+      createdAt: "2026-06-15T11:56:00Z",
+      occurrenceDate: "2026-06-01T00:00:00Z",
+    };
+    const early = { ...late, id: "a", createdAt: "2026-06-11T04:00:00Z" };
+    const local = { id: "c", createdAt: new Date(2026, 5, 10, 14, 3).toISOString() };
+    const input = [late, local, early];
+    const groups = groupTransactionsByDate(input, "en-GB");
+    expect(groups.map((group) => group.items)).toEqual([
+      [{ tx: local, time: "14:03" }],
+      [
+        { tx: late, time: "" },
+        { tx: early, time: "" },
+      ],
+    ]);
+    expect(input.map((tx) => tx.id)).toEqual(["b", "c", "a"]);
+  });
+
+  it("keeps the clock in the chosen language when the browser locale differs", () => {
+    const tx = { id: "a", createdAt: new Date(2026, 5, 3, 19, 45).toISOString() };
+    const groups = groupTransactionsByDate([tx], "en-US");
+    expect(groups[0].items[0].time).toBe("07:45 PM");
   });
 });
 

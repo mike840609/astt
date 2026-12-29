@@ -5,7 +5,7 @@ import { useCommandTarget } from "@/hooks/use-command-target";
 
 import { UpcomingEvents } from "./upcoming-events";
 import { startTransition, useEffect, useMemo, useState, type CSSProperties } from "react";
-import { useLocale, useTranslations } from "next-intl";
+import { useFormatter, useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import { Reorder, useDragControls } from "framer-motion";
 import {
@@ -52,7 +52,7 @@ import { FreshnessBadge } from "@/components/ui/freshness-badge";
 import { HoldingSearch, type SearchResult } from "@/components/accounts/holding-search";
 import { DiscardConfirmDialog } from "@/components/discard-confirm-dialog";
 import { useDiscardGuard } from "@/hooks/use-discard-guard";
-import { useIsMobile } from "@/hooks/use-is-mobile";
+import { useIsMobile, useIsViewportReady } from "@/hooks/use-is-mobile";
 import { StocksOnboarding } from "./stocks-onboarding";
 import { usePrivacyMode } from "@/components/layout/privacy-mode-context";
 import { hapticTick } from "@/lib/haptics";
@@ -62,7 +62,7 @@ import { formatPrice } from "@/lib/currencies";
 import { stockManualRefreshFeedback, type PriceRefreshPayload } from "@/lib/price-refresh-contract";
 import { cn, daysBetweenDates, localToday } from "@/lib/utils";
 import type { SerializedTrackedStock } from "@/lib/services/stock-watch-service";
-import { startCooldownTicker } from "@/lib/timer-lifecycles";
+import { scheduleCooldownEnd } from "@/lib/timer-lifecycles";
 
 type QuoteResponse = {
   symbol: string;
@@ -84,15 +84,14 @@ function parseMoney(value: string) {
 }
 
 function useFormatters() {
-  const locale = useLocale();
+  const format = useFormatter();
   const { privacyMode } = usePrivacyMode();
 
   return useMemo(
     () => ({
       date(value: string) {
-        return new Intl.DateTimeFormat(locale, { dateStyle: "medium" }).format(
-          new Date(`${value}T00:00:00`),
-        );
+        // A recorded day has no time of day. Keep it in UTC in every viewer's zone.
+        return format.dateTime(new Date(value), { dateStyle: "medium", timeZone: "UTC" });
       },
       money(value: number | null, currency: string) {
         if (privacyMode) return HIDDEN;
@@ -102,14 +101,14 @@ function useFormatters() {
       percent(value: number | null) {
         if (privacyMode) return HIDDEN;
         if (value === null) return null;
-        return new Intl.NumberFormat(locale, {
+        return format.number(value / 100, {
           style: "percent",
           minimumFractionDigits: 2,
           maximumFractionDigits: 2,
-        }).format(value / 100);
+        });
       },
     }),
-    [locale, privacyMode],
+    [format, privacyMode],
   );
 }
 
@@ -399,11 +398,13 @@ const STAGGER_CAP = 8;
 function StockRow({
   stock,
   index,
+  today,
   onEdit,
   onDelete,
 }: {
   stock: SerializedTrackedStock;
   index: number;
+  today: string | null;
   onEdit: (stock: SerializedTrackedStock) => void;
   onDelete: (stock: SerializedTrackedStock) => void;
 }) {
@@ -426,13 +427,7 @@ function StockRow({
   const recordPrice = format.money(stock.recordPrice, stock.currency);
   const change = format.money(stock.change, currency);
   const percent = format.percent(stock.changePercent);
-  const [today, setToday] = useState<string | null>(null);
   const noteText = stock.note?.trim() ?? "";
-
-  useEffect(() => {
-    const timer = window.setTimeout(() => setToday(localToday()), 0);
-    return () => window.clearTimeout(timer);
-  }, []);
 
   const recordPeriodDays = today ? daysBetweenDates(stock.recordDate, today) : null;
   const recordPeriodLabel =
@@ -765,21 +760,40 @@ export function StockTrackerView({ stocks }: { stocks: SerializedTrackedStock[] 
   const [isDeleting, setIsDeleting] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [cooldownUntil, setCooldownUntil] = useState(0);
-  const [now, setNow] = useState(() => Date.now());
   const [manageMode, setManageMode] = useState(false);
   const [savingOrder, setSavingOrder] = useState(false);
   const [draft, setDraft] = useState<SerializedTrackedStock[]>([]);
 
-  // 1s tick while a cooldown is active so the button re-enables on time.
+  // The local tracking period is unknown during SSR. Read the day once for
+  // the whole list after hydration, and keep button state out of row renders.
+  const today = useIsViewportReady() ? localToday() : null;
+  const rows = useMemo(() => {
+    function editStock(stock: SerializedTrackedStock) {
+      setEditingStock(stock);
+      setFormOpen(true);
+    }
+    return stocks.map((stock, index) => (
+      <StockRow
+        key={stock.id}
+        stock={stock}
+        index={index}
+        today={today}
+        onEdit={editStock}
+        onDelete={setDeletingStock}
+      />
+    ));
+  }, [stocks, today]);
+
+  // The button has no countdown, so only the deadline needs to update the list.
   useEffect(() => {
-    return startCooldownTicker(cooldownUntil, setNow);
+    if (!cooldownUntil) return;
+    return scheduleCooldownEnd(cooldownUntil, () => setCooldownUntil(0));
   }, [cooldownUntil]);
 
-  const coolingDown = cooldownUntil > now;
+  const coolingDown = cooldownUntil > 0;
 
   function startCooldown(seconds: number) {
     setCooldownUntil(Date.now() + seconds * 1000);
-    setNow(Date.now());
   }
 
   // Providers can return only part of a batch. Don't let a newer quote
@@ -979,20 +993,7 @@ export function StockTrackerView({ stocks }: { stocks: SerializedTrackedStock[] 
       ) : manageMode ? (
         <ManageOrderList draft={draft} onReorder={setDraft} />
       ) : (
-        <div className="space-y-3 md:space-y-2">
-          {stocks.map((stock, index) => (
-            <StockRow
-              key={stock.id}
-              stock={stock}
-              index={index}
-              onEdit={(nextStock) => {
-                setEditingStock(nextStock);
-                setFormOpen(true);
-              }}
-              onDelete={setDeletingStock}
-            />
-          ))}
-        </div>
+        <div className="space-y-3 md:space-y-2">{rows}</div>
       )}
 
       {formOpen && (

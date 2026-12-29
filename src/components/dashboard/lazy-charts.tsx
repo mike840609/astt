@@ -40,12 +40,14 @@ export const LazyPortfolioHeatmap = dynamic(() =>
 
 // The phone dashboard defers these sections. Keep their code behind the
 // same boundary so the initial document doesn't preload offscreen controls.
+// On desktop, render each interactive section once its chunk is ready. Showing
+// its server HTML first lets hydration replace it with the skeleton again.
 export const LazyHistoryHeatmap = dynamic(
   () => import("@/components/history/history-heatmap").then((m) => m.HistoryHeatmap),
-  { loading: () => <HeatmapSkeleton /> },
+  { ssr: false, loading: () => <HeatmapSkeleton /> },
 );
 
 export const LazyAccountsSummary = dynamic(
   () => import("./accounts-summary").then((m) => m.AccountsSummary),
-  { loading: () => <Skeleton aria-hidden className="h-56 rounded-2xl" /> },
+  { ssr: false, loading: () => <Skeleton aria-hidden className="h-56 rounded-2xl" /> },
 );

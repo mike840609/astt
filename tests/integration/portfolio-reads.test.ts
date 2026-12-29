@@ -71,6 +71,35 @@ it("reads only each user's final snapshot day per year and keeps same-day curren
   expect(values("EUR")[0]).toEqual(["2023-12-31", 42]);
 });
 
+it("selects the same closing snapshot when two non-target currencies tie on capture time", async () => {
+  const owner = await prisma.user.create({
+    data: { email: `ties-${crypto.randomUUID()}@unit.test` },
+  });
+  try {
+    const date = new Date("2026-08-01");
+    await prisma.netWorthSnapshot.createMany({
+      data: ["USD", "EUR"].map((baseCurrency, i) => ({
+        userId: owner.id,
+        date,
+        createdAt: date,
+        netWorth: i + 1,
+        totalAssets: i + 1,
+        totalLiabilities: 0,
+        baseCurrency,
+        breakdown: { [baseCurrency]: { value: i + 1, currency: "JPY", type: "ASSET" } },
+      })),
+    });
+    const annual = await history.queryYearEndSnapshots(owner.id);
+    const full = await history.getFullNormalizedHistory(owner.id, "JPY");
+    const latest = await history.getLatestSnapshotBaseline(owner.id, "JPY");
+    expect(history.normalizeSnapshots(annual, new Map(), "JPY", [])).toEqual(full);
+    expect(full[0]?.netWorth).toBe(1);
+    expect(latest?.accountIds).toEqual(["USD"]);
+  } finally {
+    await prisma.user.delete({ where: { id: owner.id } });
+  }
+});
+
 it("finds warning currencies for open positions and their prices, goals and snapshots of the owner", async () => {
   const owner = otherId;
   const account = async (currency: string, isActive = true, id = owner) =>

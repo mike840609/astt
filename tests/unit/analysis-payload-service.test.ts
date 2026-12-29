@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mockUnstableCache = vi.hoisted(() => vi.fn());
@@ -90,7 +91,7 @@ describe("getCachedAnalysisPayload", () => {
     expect(historyReads.snapshots).toHaveBeenCalledTimes(1);
     expect(historyReads.snapshots).toHaveBeenCalledWith({
       where: { userId: "user-1" },
-      orderBy: { date: "asc" },
+      orderBy: [{ date: "asc" }, { baseCurrency: "asc" }],
       select: expect.objectContaining({ breakdown: true, label: true, note: true }),
     });
     expect(historyReads.accounts).toHaveBeenCalledTimes(1);
@@ -131,9 +132,8 @@ describe("getCachedAnalysisPayload", () => {
       category: "BANK",
       type: "ASSET",
     }));
-    const breakdown = Object.fromEntries(
-      accounts.map(({ id }, i) => [id, { value: i + 0.125, currency: "USD" }]),
-    );
+    const balance = (day: number, index: number) =>
+      index + 0.125 + Math.round(100 * day * (1 + Math.sin(index + day))) / 100;
     const rows = Array.from({ length: 2600 }, (_, i) => ({
       id: String(i),
       date: new Date(Date.UTC(2019, 0, i + 1)),
@@ -142,7 +142,9 @@ describe("getCachedAnalysisPayload", () => {
       totalAssets: 122,
       netWorth: 122,
       totalLiabilities: 0,
-      breakdown,
+      breakdown: Object.fromEntries(
+        accounts.map(({ id }, index) => [id, { value: balance(i, index), currency: "USD" }]),
+      ),
       label: null,
       note: i === 0 ? '第一筆 "現金"' : null,
     }));
@@ -164,7 +166,34 @@ describe("getCachedAnalysisPayload", () => {
     const history = mockComputeAnalysisRangeSeries.mock.calls.at(-1)![1] as {
       snapshots: { accountValues: Record<string, number> }[];
     };
-    expect(history.snapshots.at(-1)?.accountValues[accounts[15].id]).toBe(15.125);
+    expect(history.snapshots.at(-1)?.accountValues[accounts[15].id]).toBe(balance(2599, 15));
+  });
+
+  it("serves every row without storing an oversized entry when even compressed input exceeds 2 MiB", async () => {
+    const rows = Array.from({ length: 1800 }, (_, i) => ({
+      id: String(i),
+      date: new Date(Date.UTC(2020, 0, i + 1)),
+      createdAt: new Date(Date.UTC(2020, 0, i + 1, 9)),
+      baseCurrency: "USD",
+      netWorth: i,
+      totalAssets: i,
+      totalLiabilities: 0,
+      breakdown: {},
+      label: null,
+      // Distinct incompressible notes within the 2,000-character limit.
+      note: randomBytes(1200).toString("base64"),
+    }));
+    historyReads.snapshots.mockResolvedValue(rows);
+    const first = await getCachedAnalysisPayload("oversized", "USD");
+    expect(historyReads.snapshots).toHaveBeenCalledOnce();
+    expect(first.snapshots).toHaveLength(rows.length);
+    for (const stored of mockCache.values()) {
+      const envelope = JSON.stringify({ data: { body: JSON.stringify(stored) } });
+      expect(Buffer.byteLength(envelope)).toBeLessThan(2 * 1024 * 1024);
+    }
+    const again = await getCachedAnalysisPayload("oversized", "USD");
+    expect(again.snapshots.at(-1)?.note).toBe(rows.at(-1)?.note);
+    expect(again.snapshots).toEqual(first.snapshots);
   });
 
   it("keeps the same daily winner but distinct fallback rules for totals and account values", async () => {

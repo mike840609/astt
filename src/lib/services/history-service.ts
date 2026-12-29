@@ -277,7 +277,7 @@ export function queryYearEndSnapshots(userId: string) {
         WHERE "userId" = ${userId}
         GROUP BY EXTRACT(YEAR FROM "date")
       )
-    ORDER BY s."date"
+    ORDER BY s."date", s."baseCurrency"
   `;
 }
 
@@ -285,7 +285,7 @@ function querySnapshotRows(userId: string, from?: Date) {
   return prisma.netWorthSnapshot.findMany({
     where: { userId, ...(from ? { date: { gte: from } } : {}) },
     select: SNAPSHOT_SELECT,
-    orderBy: { date: "asc" },
+    orderBy: [{ date: "asc" }, { baseCurrency: "asc" }],
   });
 }
 
@@ -328,7 +328,7 @@ async function fetchFullHistoryRange(
     prisma.netWorthSnapshot.findMany({
       where,
       select: SNAPSHOT_SELECT,
-      orderBy: { date: "asc" },
+      orderBy: [{ date: "asc" }, { baseCurrency: "asc" }],
     }),
     prisma.account.findMany({
       where: { userId },
@@ -426,7 +426,9 @@ async function fetchLatestSnapshotCandidates(
   const newest = await prisma.netWorthSnapshot.findFirst({
     where: { userId },
     select: SNAPSHOT_SELECT,
-    orderBy: [{ date: "desc" }, { createdAt: "desc" }],
+    // On an exact capture-time tie, ascending full-history reads keep the
+    // last currency. The unique (userId, date, baseCurrency) key breaks ties.
+    orderBy: [{ date: "desc" }, { createdAt: "desc" }, { baseCurrency: "desc" }],
   });
   if (!newest) return [];
   if (newest.baseCurrency === targetBaseCurrency) return [newest];
@@ -581,7 +583,7 @@ export async function getRawHistoryWithBreakdown(
     prisma.netWorthSnapshot.findMany({
       where: { userId, ...(from ? { date: { gte: from } } : {}) },
       select: { date: true, breakdown: true, baseCurrency: true, createdAt: true },
-      orderBy: { date: "asc" },
+      orderBy: [{ date: "asc" }, { baseCurrency: "asc" }],
     }),
     queryHistoryAccounts(userId),
     getAllExchangeRates(),

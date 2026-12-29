@@ -52,24 +52,39 @@ async function loadAnalysisInputs(userId: string, baseCurrency: string) {
 const compress = promisify(deflateRaw);
 const decompress = promisify(inflateRaw);
 
+// Reserve space for the Next data cache's outer JSON envelope. Plain JSON
+// may double in size when escaped, whereas Base64 needs no further escaping.
+const MAX_CACHE_BODY = 2 * 1024 * 1024 - 4096;
+type AnalysisInputs = Awaited<ReturnType<typeof loadAnalysisInputs>>;
+
 async function getCachedAnalysisInputs(userId: string, baseCurrency: string) {
+  let filled: { body: string | null; inputs: AnalysisInputs } | undefined;
   const cached = await unstable_cache(
     async () => {
       const inputs = await loadAnalysisInputs(userId, baseCurrency);
-      // Next skips data-cache entries over 2 MiB, including the JSON envelope
-      // around the serialized body. Compress only large histories and leave
-      // room for escaping. Keep every account value and every decimal intact.
       const json = JSON.stringify(inputs);
-      if (Buffer.byteLength(json) < 1024 * 1024) return inputs;
+      if (Buffer.byteLength(json) < MAX_CACHE_BODY / 2) return inputs;
+
       const compressed = await compress(json, { level: constants.Z_BEST_SPEED });
-      return compressed.toString("base64");
+      // If the payload still won't fit, cache a small bypass marker for this
+      // fill's lifetime. Avoid retrying an impossible write on every read.
+      const body =
+        4 * Math.ceil(compressed.length / 3) <= MAX_CACHE_BODY
+          ? compressed.toString("base64")
+          : null;
+      filled = { body, inputs };
+      return body;
     },
     ["analysis-inputs-3", userId, baseCurrency],
     analysisCacheOptions(userId),
   )();
+  // Avoid inflating the value we just packed. When serving stale data during
+  // a background refresh, only reuse a fill that matches the returned value.
+  if (filled && cached === filled.body) return filled.inputs;
+  if (cached === null) return loadAnalysisInputs(userId, baseCurrency);
   if (typeof cached !== "string") return cached;
   const json = await decompress(Buffer.from(cached, "base64"));
-  return JSON.parse(json.toString()) as Awaited<ReturnType<typeof loadAnalysisInputs>>;
+  return JSON.parse(json.toString()) as AnalysisInputs;
 }
 
 export async function getCachedAnalysisPayload(

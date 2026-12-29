@@ -1,4 +1,5 @@
 import "server-only";
+import { revalidateTag } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { log } from "@/lib/logger";
 import { Decimal } from "@/generated/prisma/internal/prismaNamespace";
@@ -110,6 +111,15 @@ async function loadPrices(rules: InvestmentSymbol[], now: Date, deadlineAt?: num
       fetchMissing(stocks, fetchStockPrices),
       fetchMissing(crypto, fetchCryptoPrices),
     ]);
+    // The quote writes commit independently of the purchases. A deadline or
+    // an account edit can still stop every trade after prices have changed.
+    if (stockPrices.size || cryptoPrices.size) {
+      try {
+        revalidateTag("prices", "max");
+      } catch (error) {
+        log.error("cron.investment.revalidate_failed", { error: String(error) });
+      }
+    }
     return ({ symbol, assetType }: InvestmentSymbol) =>
       (assetType === "CRYPTO" ? cryptoPrices : stockPrices).get(symbol);
   }

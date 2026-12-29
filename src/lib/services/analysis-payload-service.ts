@@ -80,19 +80,24 @@ async function getCachedAnalysisInputs(userId: string, baseCurrency: string) {
   )();
   // Avoid inflating the value we just packed. When serving stale data during
   // a background refresh, only reuse a fill that matches the returned value.
-  if (filled && cached === filled.body) return filled.inputs;
-  if (cached === null) return loadAnalysisInputs(userId, baseCurrency);
-  if (typeof cached !== "string") return cached;
+  if (cached === null) {
+    return {
+      inputs: filled?.inputs ?? (await loadAnalysisInputs(userId, baseCurrency)),
+      cacheable: false,
+    };
+  }
+  if (typeof cached !== "string") return { inputs: cached, cacheable: true };
+  if (filled?.body === cached) return { inputs: filled.inputs, cacheable: true };
   const json = await decompress(Buffer.from(cached, "base64"));
-  return JSON.parse(json.toString()) as AnalysisInputs;
+  return { inputs: JSON.parse(json.toString()) as AnalysisInputs, cacheable: true };
 }
 
 export async function getCachedAnalysisPayload(
   userId: string,
   baseCurrency: string,
 ): Promise<AnalysisPayload> {
-  const { snapshots, rawHistory, accountCashFlow, investmentCostBasis, cacheFillAt } =
-    await getCachedAnalysisInputs(userId, baseCurrency);
+  const { inputs } = await getCachedAnalysisInputs(userId, baseCurrency);
+  const { snapshots, rawHistory, accountCashFlow, investmentCostBasis, cacheFillAt } = inputs;
   // One clock reading for the whole fill: the default range and its series must
   // agree on "now", even when a fill straddles midnight.
   const now = new Date(cacheFillAt);
@@ -121,14 +126,17 @@ export async function getCachedAnalysisRangeSeries(
   baseCurrency: string,
   range: RangeLabel,
 ) {
-  const { snapshots, rawHistory, accountCashFlow, cacheFillAt } = await getCachedAnalysisInputs(
-    userId,
-    baseCurrency,
-  );
+  const { inputs, cacheable } = await getCachedAnalysisInputs(userId, baseCurrency);
+  const { snapshots, rawHistory, accountCashFlow, cacheFillAt } = inputs;
   const now = new Date(cacheFillAt);
+  const compute = async () =>
+    computeAnalysisRangeSeries(snapshots, rawHistory, accountCashFlow, range, now);
+  // Bypassed inputs get a new timestamp per request. A derived entry keyed
+  // to one of those timestamps could never be reused.
+  if (!cacheable) return compute();
 
   return unstable_cache(
-    async () => computeAnalysisRangeSeries(snapshots, rawHistory, accountCashFlow, range, now),
+    compute,
     ["analysis-range-series", userId, baseCurrency, cacheFillAt, range],
     analysisCacheOptions(userId),
   )();

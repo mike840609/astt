@@ -16,6 +16,8 @@ const h = vi.hoisted(() => ({
   reservationCount: 1,
 }));
 
+vi.mock("next/cache", () => ({ revalidateTag: vi.fn() }));
+
 vi.mock("@/lib/logger", () => ({
   log: {
     info: () => {},
@@ -203,6 +205,44 @@ describe("materializeDueInvestments", () => {
     expect(h.accountUpdates.map((call) => Number(call.data.cashBalance.decrement))).toEqual([
       1000, 500,
     ]);
+  });
+
+  it("invalidates fallback prices once if time expires after a quote write but before any trade", async () => {
+    const { fetchStockPrices } = await import("@/lib/services/price-service");
+    const { prisma } = await import("@/lib/prisma");
+    const { revalidateTag } = await import("next/cache");
+    h.dueRules = [rule({ symbol: "FIRST" }), rule({ symbol: "LATE", id: "r2" })];
+    const quote = {
+      price: 100,
+      currency: "USD",
+      previousClose: null,
+      quotedAt: NOW,
+      delayMinutes: 0,
+    };
+    vi.mocked(fetchStockPrices).mockResolvedValueOnce(
+      new Map([
+        ["FIRST", quote],
+        ["LATE", quote],
+      ]),
+    );
+    vi.useFakeTimers();
+    try {
+      const deadlineAt = Date.now() + 500;
+      vi.mocked(prisma.priceCache.upsert).mockImplementationOnce((() => {
+        vi.setSystemTime(deadlineAt + 1);
+        return Promise.resolve({});
+      }) as never);
+      const result = await materializeDueInvestments(NOW, undefined, {
+        rates: new Map(),
+        deadlineAt,
+      });
+      expect(prisma.priceCache.upsert).toHaveBeenCalledOnce();
+      expect(result.created).toBe(0);
+      expect(h.ruleUpdates).toHaveLength(0);
+      expect(revalidateTag).toHaveBeenCalledExactlyOnceWith("prices", "max");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("posts cached purchases before waiting on missing quotes and leaves late rules due", async () => {

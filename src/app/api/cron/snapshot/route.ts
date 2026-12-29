@@ -82,7 +82,9 @@ export async function GET(request: Request) {
     // leaves an `ok: false` row that /api/health can read. Both the success and
     // failure paths below close it out with finishedAt/durationMs.
     cronRun = await prisma.cronRun.create({
-      data: { name: CRON_NAME, startedAt, ok: false },
+      // Preserve the resume point if pricing fails or the worker is stopped
+      // before the snapshot sweep can checkpoint a new one.
+      data: { name: CRON_NAME, startedAt, ok: false, cursor: userCursor ?? null },
       select: { id: true },
     });
 

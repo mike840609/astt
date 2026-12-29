@@ -964,6 +964,7 @@ describe("snapshot cron route", () => {
   });
 
   it("fails the audit and skips stale-price snapshots when every due price fetch fails", async () => {
+    h.previousCursor = "prior-user";
     h.priceRefreshResult = {
       updated: 0,
       changed: 0,
@@ -983,6 +984,10 @@ describe("snapshot cron route", () => {
 
     expect(response.status).toBe(500);
     expect(h.events.filter((event) => event.startsWith("snapshot:"))).toEqual([]);
+    expect(prisma.cronRun.create).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ cursor: h.previousCursor }) }),
+    );
+    expect(vi.mocked(prisma.cronRun.update).mock.calls[0][0].data).not.toHaveProperty("cursor");
     expect(log.error).toHaveBeenCalledWith(
       "cron.prices.refresh_failed",
       expect.objectContaining({ errors: h.priceRefreshResult.errors }),

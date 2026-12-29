@@ -194,6 +194,9 @@ describe("getCachedAnalysisPayload", () => {
     const again = await getCachedAnalysisPayload("oversized", "USD");
     expect(again.snapshots.at(-1)?.note).toBe(rows.at(-1)?.note);
     expect(again.snapshots).toEqual(first.snapshots);
+    await getCachedAnalysisRangeSeries("oversized", "USD", "All");
+    // Each bypass reads its own inputs. No other request could hit that range key.
+    expect(mockCache.size).toBe(1);
   });
 
   it("keeps the same daily winner but distinct fallback rules for totals and account values", async () => {

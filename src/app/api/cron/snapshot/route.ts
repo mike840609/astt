@@ -323,54 +323,62 @@ export async function GET(request: Request) {
       ratesUpdated,
       ratesChanged,
     });
-    // A total refresh failure means every snapshot below would be calculated
-    // from stale PriceCache rows. Abort before any snapshot write so neither the
-    // CronRun audit nor /api/health can mistake stale valuations for success.
-    if (priceResult.outcome === "total_failure") {
-      const details = priceResult.errors.join(" | ") || "no usable prices returned";
-      log.error("cron.prices.refresh_failed", { errors: priceResult.errors });
-      throw new Error(`Price refresh failed: ${details}`);
-    }
+    let ratesMap: Map<string, number>;
+    let cashChanged = false;
+    let purchasesChanged = false;
+    try {
+      // A total refresh failure means every snapshot below would be calculated
+      // from stale PriceCache rows. Abort before any snapshot write so neither the
+      // CronRun audit nor /api/health can mistake stale valuations for success.
+      if (priceResult.outcome === "total_failure") {
+        const details = priceResult.errors.join(" | ") || "no usable prices returned";
+        log.error("cron.prices.refresh_failed", { errors: priceResult.errors });
+        throw new Error(`Price refresh failed: ${details}`);
+      }
 
-    // 1b. Materialize due recurring cash transactions (F6) before snapshots, so
-    // the day's snapshot reflects the posted cash. This piggybacks on the daily
-    // cron — no dedicated cron is added (Free-plan compatible). The catch-up
-    // loop inside also covers any days a prior cron run was skipped/failed.
-    // Materialize against the TAIWAN business day so a rule due "today"
-    // (Taipei) posts in the same run whose snapshot is stamped with that day —
-    // at 21:30 UTC the raw UTC day is still yesterday in Taipei.
-    const recurring = await materializeDueRecurringTransactions(businessDay);
-    if (recurring.rulesProcessed > 0) {
-      log.info("cron.recurring.summary", recurring);
-    }
-    // Recurring investments (DCA) — runs after cash so cash deposits land before
-    // they're spent on buys; prices are already refreshed above.
-    // Both the purchases and the snapshots need the post-refresh FX map.
-    const ratesMap = await getFreshExchangeRates();
-    const investments = await materializeDueInvestments(businessDay, undefined, ratesMap);
-    if (investments.rulesProcessed > 0) {
-      log.info("cron.investment.summary", investments);
-    }
-    const recurringChanged = recurring.created > 0 || investments.created > 0;
-
-    // "max" is the cacheComponents revalidation scope required by Next.js 16 cacheComponents: true
-    if (ratesChanged > 0) revalidateTag("exchange-rates", "max");
-    if (priceResult.changed > 0) {
-      revalidateTag("prices", "max");
-      revalidateTag("prices:crypto", "max");
-    }
-    // New recurring cash/buy rows changed balances + holdings → net-worth +
-    // accounts must drop even when prices/rates were unchanged (otherwise list
-    // pages and the snapshot below would read stale data).
-    const structuralChanged = expiredOptionsChanged || recurringChanged;
-    if (ratesChanged > 0 || priceResult.changed > 0 || structuralChanged) {
-      revalidateTag("net-worth", "max");
-    }
-    if (expiredOptionsChanged || investments.created > 0) {
-      revalidateTag("holding-costs", "max");
-    }
-    if (structuralChanged) {
-      revalidateTag("accounts", "max");
+      // 1b. Materialize due recurring cash transactions (F6) before snapshots, so
+      // the day's snapshot reflects the posted cash. This piggybacks on the daily
+      // cron — no dedicated cron is added (Free-plan compatible). The catch-up
+      // loop inside also covers any days a prior cron run was skipped/failed.
+      // Materialize against the TAIWAN business day so a rule due "today"
+      // (Taipei) posts in the same run whose snapshot is stamped with that day —
+      // at 21:30 UTC the raw UTC day is still yesterday in Taipei.
+      const recurring = await materializeDueRecurringTransactions(businessDay);
+      cashChanged = recurring.created > 0;
+      if (recurring.rulesProcessed > 0) {
+        log.info("cron.recurring.summary", recurring);
+      }
+      // Recurring investments (DCA) — runs after cash so cash deposits land before
+      // they're spent on buys; prices are already refreshed above.
+      // Both the purchases and the snapshots need the post-refresh FX map.
+      ratesMap = await getFreshExchangeRates();
+      const investments = await materializeDueInvestments(businessDay, undefined, ratesMap);
+      purchasesChanged = investments.created > 0;
+      if (investments.rulesProcessed > 0) {
+        log.info("cron.investment.summary", investments);
+      }
+    } finally {
+      // A later failure (including loading post-refresh FX) must not leave
+      // already committed balances or prices behind a stale cache entry.
+      // "max" is the cacheComponents revalidation scope required by Next.js 16 cacheComponents: true
+      if (ratesChanged > 0) revalidateTag("exchange-rates", "max");
+      if (priceResult.changed > 0) {
+        revalidateTag("prices", "max");
+        revalidateTag("prices:crypto", "max");
+      }
+      // New recurring cash/buy rows changed balances + holdings → net-worth +
+      // accounts must drop even when prices/rates were unchanged (otherwise list
+      // pages and the snapshot below would read stale data).
+      const structuralChanged = expiredOptionsChanged || cashChanged || purchasesChanged;
+      if (ratesChanged > 0 || priceResult.changed > 0 || structuralChanged) {
+        revalidateTag("net-worth", "max");
+      }
+      if (expiredOptionsChanged || purchasesChanged) {
+        revalidateTag("holding-costs", "max");
+      }
+      if (structuralChanged) {
+        revalidateTag("accounts", "max");
+      }
     }
 
     // 2. Snapshot users page by page.

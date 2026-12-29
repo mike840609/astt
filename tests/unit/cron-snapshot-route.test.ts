@@ -923,6 +923,46 @@ describe("snapshot cron route", () => {
     expect(finishSnapshotCronCheckIn).toHaveBeenCalledWith("check-in", "error");
   });
 
+  it("invalidates committed cash and prices even when the post-refresh FX read fails", async () => {
+    const { GET } = await import("@/app/api/cron/snapshot/route");
+    const { getFreshExchangeRates, refreshExchangeRates } =
+      await import("@/lib/services/exchange-rate-service");
+    const { materializeDueRecurringTransactions } =
+      await import("@/lib/services/recurring-cash-service");
+    vi.mocked(materializeDueRecurringTransactions).mockResolvedValueOnce({
+      created: 1,
+      rulesProcessed: 1,
+    });
+    h.priceRefreshResult = { outcome: "success", changed: 1, updated: 1, errors: [] };
+    vi.mocked(refreshExchangeRates).mockResolvedValueOnce({
+      updated: 1,
+      changed: 1,
+      skippedFresh: false,
+      nextRefreshAt: null,
+      fetchFailed: false,
+    });
+    vi.mocked(getFreshExchangeRates).mockRejectedValueOnce(new Error("FX read failed"));
+
+    const response = await GET(
+      new Request("http://unit.test/api/cron/snapshot", {
+        headers: { authorization: "Bearer test-secret" },
+      }),
+    );
+
+    expect(response.status).toBe(500);
+    expect(h.events).toEqual(
+      expect.arrayContaining([
+        "revalidate:accounts",
+        "revalidate:prices",
+        "revalidate:prices:crypto",
+        "revalidate:exchange-rates",
+        "revalidate:net-worth",
+      ]),
+    );
+    expect(h.events).not.toContain("snapshot:user1");
+    expect(h.events).not.toContain("revalidate:snapshots");
+  });
+
   it("fails the audit and skips stale-price snapshots when every due price fetch fails", async () => {
     h.priceRefreshResult = {
       updated: 0,

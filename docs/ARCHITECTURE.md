@@ -76,6 +76,20 @@ the same transaction, and the service uses that one afterwards. If an entry is m
 neither, the service converts that snapshot's stored aggregates instead of guessing whether the
 unclassified value was an asset or liability.
 
+### Reading large histories
+
+The dashboard shares one history read between the trend and period changes. Its goal card needs
+current progress only. The Goals page computes forecasts when a goal is eligible. Projections
+read the last snapshot day in each calendar year, keeping every currency on that day. When
+several snapshots share a date, the target currency wins, then the latest capture time. An
+exact tie between foreign currencies uses the last currency code in database sort order.
+
+Analysis builds both the net-worth series and the per-account history from the same daily
+selection. A cache entry belongs to one user and base currency. Large entries are compressed
+losslessly before storage. When even the compressed entry would exceed the Next.js data cache
+limit of 2 MiB, a short-lived marker skips further cache writes. Requests still read the complete
+history and compute the requested range without storing an entry tied to a single request.
+
 ### Money in and out versus market performance
 
 The analysis treats every change the user enters as money in or out; market performance is the rest
@@ -98,6 +112,19 @@ The analysis treats every change the user enters as money in or out; market perf
 ## Market-data pipeline
 
 Yahoo Finance is the primary price source for securities and crypto. CoinGecko is a crypto fallback. Prices and exchange rates are cached in PostgreSQL; read paths use cached data, while explicit refreshes and the daily snapshot job update it.
+
+### Scheduled purchases
+
+The snapshot job shares its cutoff time with quote and FX requests, retries and recurring
+postings. It checks the budget between transactions. Remaining rules stay due for a retry.
+The initial audit record preserves the previous snapshot cursor if pricing fails before the
+user sweep starts.
+
+Recurring investments read cached prices in one query. Rules with fresh quotes run first.
+Missing and stale symbols are batched by provider. A successful quote write invalidates the
+price cache even if the trade cannot proceed. Prices and quantities use the same eight decimal
+places as the ledger. Catch-up purchases increment the holding by the sum of the stored lots,
+and a price or share quantity that rounds to zero cannot trigger a debit.
 
 ### Expired options
 

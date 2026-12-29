@@ -197,12 +197,45 @@ describe("materializeDueInvestments", () => {
     expect(prisma.priceCache.findMany).toHaveBeenCalledWith(
       expect.objectContaining({ where: { symbol: { in: ["NVDA", "VTI"] } } }),
     );
-    expect(fetchStockPrices).toHaveBeenCalledWith(["VTI"]);
+    expect(fetchStockPrices).toHaveBeenCalledWith(["VTI"], undefined, { deadlineAt: undefined });
     expect(prisma.holding.findUnique).not.toHaveBeenCalled();
     expect(h.createManyCalls.map((call) => Number(call.data[0].quantity))).toEqual([5, 2.5]);
     expect(h.accountUpdates.map((call) => Number(call.data.cashBalance.decrement))).toEqual([
       1000, 500,
     ]);
+  });
+
+  it("posts cached purchases before waiting on missing quotes and leaves late rules due", async () => {
+    const { fetchStockPrices } = await import("@/lib/services/price-service");
+    const { prisma } = await import("@/lib/prisma");
+    h.dueRules = [rule({ symbol: "LATE" }), rule({ id: "r2", accountId: "acc2" })];
+    let purchasesAtFetch = 0;
+    vi.useFakeTimers();
+    try {
+      const deadlineAt = Date.now() + 500;
+      vi.mocked(fetchStockPrices).mockImplementationOnce(async () => {
+        purchasesAtFetch = h.createManyCalls.length;
+        vi.setSystemTime(deadlineAt + 1);
+        return new Map([
+          [
+            "LATE",
+            { price: 100, currency: "USD", quotedAt: NOW, delayMinutes: 0, previousClose: null },
+          ],
+        ]);
+      });
+      const result = await materializeDueInvestments(NOW, undefined, {
+        rates: new Map(),
+        deadlineAt,
+      });
+      expect(purchasesAtFetch).toBe(1);
+      expect(result.created).toBe(1);
+      expect(fetchStockPrices).toHaveBeenCalledWith(["LATE"], undefined, { deadlineAt });
+      expect(prisma.priceCache.upsert).not.toHaveBeenCalled();
+      expect(h.ruleUpdates).toHaveLength(1);
+      expect(h.ruleUpdates[0].where).toMatchObject({ id: "r2" });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("batches stale and absent symbols by provider and posts only successful quotes", async () => {
@@ -224,12 +257,19 @@ describe("materializeDueInvestments", () => {
     };
     vi.mocked(fetchStockPrices).mockResolvedValueOnce(new Map([["NVDA", quote]]));
     vi.mocked(fetchCryptoPrices).mockRejectedValueOnce(new Error("offline"));
-    const result = await materializeDueInvestments(NOW, undefined, new Map());
+    const result = await materializeDueInvestments(NOW, undefined, {
+      rates: new Map(),
+      deadlineAt: Date.now() + 5000,
+    });
     expect(result).toEqual({ created: 2, rulesProcessed: 4 });
     expect(prisma.exchangeRate.findMany).not.toHaveBeenCalled();
     expect(fetchStockPrices).toHaveBeenCalledOnce();
-    expect(fetchStockPrices).toHaveBeenCalledWith(["NVDA", "VTI"]);
-    expect(fetchCryptoPrices).toHaveBeenCalledWith(["BTC-USD"]);
+    expect(fetchStockPrices).toHaveBeenCalledWith(["NVDA", "VTI"], undefined, {
+      deadlineAt: expect.any(Number),
+    });
+    expect(fetchCryptoPrices).toHaveBeenCalledWith(["BTC-USD"], undefined, {
+      deadlineAt: expect.any(Number),
+    });
     expect(prisma.priceCache.upsert).toHaveBeenCalledOnce();
     expect(h.ruleUpdates).toHaveLength(2);
   });

@@ -172,6 +172,19 @@ describe("fetchExchangeRates", () => {
     vi.useRealTimers();
   });
 
+  it("caps active FX requests at the cron deadline and leaves no later currency queued", async () => {
+    vi.useFakeTimers();
+    const deadlineAt = Date.now() + 50;
+    const fetchSpy = vi.fn<typeof fetch>().mockImplementation(() => new Promise(() => {}));
+    globalThis.fetch = fetchSpy;
+    const pending = fetchExchangeRates("EUR", { deadlineAt });
+    await vi.advanceTimersByTimeAsync(50);
+    expect(fetchSpy.mock.calls[0][1]?.signal?.aborted).toBe(true);
+    await expect(pending).resolves.toEqual({});
+    await expect(fetchExchangeRates("USD", { deadlineAt })).resolves.toEqual({});
+    expect(fetchSpy).toHaveBeenCalledOnce();
+  });
+
   it("aborts a slow Frankfurter request and skips the fallback even if it rejects late", async () => {
     vi.useFakeTimers();
     const request = Promise.withResolvers<Response>();

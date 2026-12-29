@@ -62,6 +62,7 @@ export async function GET(request: Request) {
   }
 
   const startedAt = new Date();
+  const deadlineAt = startedAt.getTime() + SNAPSHOT_BUDGET_MS;
   const businessDay = taiwanCalendarDay(startedAt);
   const checkIn = startSnapshotCronCheckIn();
   let cronRun: { id: string } | null = null;
@@ -188,7 +189,7 @@ export async function GET(request: Request) {
       // the previous cycle's rates.
       const emptyQuotes = new Map<string, { price: number; currency: string }>();
       const [underlyingQuotes, sweepRates] = await Promise.all([
-        fetchStockPrices(underlyingSymbols).catch((error: unknown) => {
+        fetchStockPrices(underlyingSymbols, undefined, { deadlineAt }).catch((error: unknown) => {
           log.warn("cron.options.expire_quotes_failed", { error: String(error) });
           return emptyQuotes;
         }),
@@ -306,9 +307,9 @@ export async function GET(request: Request) {
     // all-or-nothing so one currency's failure can't abort the whole run.
     const [rateSettled, priceResult] = await Promise.all([
       mapSettled([...sourceCurrencies], RATE_REFRESH_CONCURRENCY, (c) =>
-        refreshExchangeRates(c, { force: true }),
+        refreshExchangeRates(c, { force: true, deadlineAt }),
       ),
-      refreshAllPrices(),
+      refreshAllPrices(deadlineAt),
     ]);
     const rateResults = rateSettled.flatMap((result) => {
       if (result.status === "fulfilled") return [result.value];
@@ -343,7 +344,11 @@ export async function GET(request: Request) {
       // Materialize against the TAIWAN business day so a rule due "today"
       // (Taipei) posts in the same run whose snapshot is stamped with that day —
       // at 21:30 UTC the raw UTC day is still yesterday in Taipei.
-      const recurring = await materializeDueRecurringTransactions(businessDay);
+      const recurring = await materializeDueRecurringTransactions(
+        businessDay,
+        undefined,
+        deadlineAt,
+      );
       cashChanged = recurring.created > 0;
       if (recurring.rulesProcessed > 0) {
         log.info("cron.recurring.summary", recurring);
@@ -352,7 +357,10 @@ export async function GET(request: Request) {
       // they're spent on buys; prices are already refreshed above.
       // Both the purchases and the snapshots need the post-refresh FX map.
       ratesMap = await getFreshExchangeRates();
-      const investments = await materializeDueInvestments(businessDay, undefined, ratesMap);
+      const investments = await materializeDueInvestments(businessDay, undefined, {
+        rates: ratesMap,
+        deadlineAt,
+      });
       purchasesChanged = investments.created > 0;
       if (investments.rulesProcessed > 0) {
         log.info("cron.investment.summary", investments);
@@ -401,7 +409,7 @@ export async function GET(request: Request) {
     let budgetExhausted = false;
 
     while (true) {
-      if (Date.now() - startedAt.getTime() >= SNAPSHOT_BUDGET_MS) {
+      if (Date.now() >= deadlineAt) {
         budgetExhausted = true;
         break;
       }
@@ -431,7 +439,7 @@ export async function GET(request: Request) {
       // Only the upsert is left per user. Fixed waves bound concurrent writes
       // and give the wall-clock guard a chance to stop between waves.
       for (const wave of chunk(page, SNAPSHOT_CONCURRENCY)) {
-        if (Date.now() - startedAt.getTime() >= SNAPSHOT_BUDGET_MS) {
+        if (Date.now() >= deadlineAt) {
           budgetExhausted = true;
           break;
         }

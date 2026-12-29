@@ -56,11 +56,16 @@ type RefreshPricesResult = {
   retryAfterSeconds: number | null;
 };
 
-export type RefreshPricesOptions = {
-  /** Bypass the freshness gate (cron path — snapshots need current prices). */
-  force?: boolean;
+type ProviderOptions = {
   /** Omit user-controlled identifiers and raw provider errors from logs. */
   redactIdentifiers?: boolean;
+  /** Absolute cron cutoff shared by both providers, retries and queued requests. */
+  deadlineAt?: number;
+};
+
+export type RefreshPricesOptions = ProviderOptions & {
+  /** Bypass the freshness gate (cron path — snapshots need current prices). */
+  force?: boolean;
 };
 
 function redactedErrorMetadata(
@@ -145,10 +150,13 @@ async function runPool<T>(
   await Promise.all(runners);
 }
 
-/** Returns a predicate that flips true once `budgetMs` of wall clock has elapsed. */
-function deadlineGuard(budgetMs: number): () => boolean {
-  const deadline = Date.now() + budgetMs;
-  return () => Date.now() >= deadline;
+function deadlineGuard(budgetMs: number, deadlineAt = Infinity) {
+  const deadline = Math.min(Date.now() + budgetMs, deadlineAt);
+  return (delayMs = 0) => Date.now() + delayMs >= deadline;
+}
+
+function requestTimeout(deadlineAt = Infinity) {
+  return Math.max(1, Math.min(FETCH_TIMEOUT_MS, deadlineAt - Date.now()));
 }
 
 /**
@@ -187,7 +195,7 @@ function isRetryable(err: unknown): boolean {
 
 async function withRetry<T>(
   fn: () => Promise<T>,
-  shouldStop: () => boolean = () => false,
+  shouldStop: (delayMs?: number) => boolean = () => false,
 ): Promise<T> {
   let lastError: unknown;
   for (let attempt = 0; attempt <= RETRY_DELAYS_MS.length; attempt++) {
@@ -198,7 +206,11 @@ async function withRetry<T>(
       // `shouldStop` keeps the ladder inside the caller's budget: without it a
       // request dispatched just before the deadline could still add ~17 s of
       // timeouts and backoff on top of it.
-      if (attempt < RETRY_DELAYS_MS.length && isRetryable(err) && !shouldStop()) {
+      if (
+        attempt < RETRY_DELAYS_MS.length &&
+        isRetryable(err) &&
+        !shouldStop(RETRY_DELAYS_MS[attempt])
+      ) {
         await sleep(RETRY_DELAYS_MS[attempt]);
         if (shouldStop()) break;
       } else {
@@ -308,18 +320,18 @@ export function normalizeYahooQuote(quote: Quote): MarketQuote | null {
 async function fetchYahooQuotes(
   symbols: string[],
   providerErrors?: string[],
-  options: { redactIdentifiers?: boolean } = {},
+  options: ProviderOptions = {},
 ): Promise<Map<string, MarketQuote>> {
   const results = new Map<string, MarketQuote>();
   if (symbols.length === 0) return results;
 
   const yahooFinance = await getYahooClient();
-  const outOfBudget = deadlineGuard(YAHOO_BUDGET_MS);
+  const outOfBudget = deadlineGuard(YAHOO_BUDGET_MS, options.deadlineAt);
 
   // The timeout is per request, so after chunking it applies per chunk.
   const fetchSymbols = async (syms: string[]) => {
     const quotes = await withRetry(
-      () => quoteWithTimeout(yahooFinance, syms, FETCH_TIMEOUT_MS),
+      () => quoteWithTimeout(yahooFinance, syms, requestTimeout(options.deadlineAt)),
       outOfBudget,
     );
     for (const q of Array.isArray(quotes) ? quotes : [quotes]) {
@@ -396,7 +408,7 @@ async function fetchYahooQuotes(
 export async function fetchStockPrices(
   symbols: string[],
   providerErrors?: string[],
-  options: { redactIdentifiers?: boolean } = {},
+  options: ProviderOptions = {},
 ): Promise<Map<string, MarketQuote>> {
   return fetchYahooQuotes(symbols, providerErrors, options);
 }
@@ -416,7 +428,7 @@ function extractQuoteCurrency(symbol: string): string {
 export async function fetchCryptoPrices(
   symbols: string[],
   providerErrors?: string[],
-  options: { redactIdentifiers?: boolean } = {},
+  options: ProviderOptions = {},
 ): Promise<Map<string, MarketQuote>> {
   if (symbols.length === 0) return new Map();
 
@@ -443,7 +455,7 @@ export async function fetchCryptoPrices(
     const vsCurrencies = [...new Set(symbolMap.map((s) => s.quoteCurrency.toLowerCase()))];
     if (ids.length > 0) {
       const data: Record<string, Record<string, number | null>> = {};
-      const outOfBudget = deadlineGuard(COINGECKO_BUDGET_MS);
+      const outOfBudget = deadlineGuard(COINGECKO_BUDGET_MS, options.deadlineAt);
       const requests = chunk(ids, COINGECKO_CHUNK_SIZE).flatMap((idGroup) =>
         chunk(vsCurrencies, COINGECKO_CURRENCY_CHUNK_SIZE).map((currencyGroup) => ({
           idGroup,
@@ -467,7 +479,10 @@ export async function fetchCryptoPrices(
               () =>
                 withRetry(async () => {
                   const controller = new AbortController();
-                  const timeoutId = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+                  const timeoutId = setTimeout(
+                    () => controller.abort(),
+                    requestTimeout(options.deadlineAt),
+                  );
                   try {
                     const res = await fetch(url, {
                       signal: controller.signal,
@@ -535,7 +550,7 @@ export async function fetchCryptoPrices(
 // same shape net-worth-service and stock-watch-service use. There is no reason
 // for a second way to read prices by symbol.
 
-export async function refreshAllPrices(): Promise<RefreshPricesResult> {
+export async function refreshAllPrices(deadlineAt?: number): Promise<RefreshPricesResult> {
   const [holdings, trackedStocks] = await Promise.all([
     prisma.holding.findMany({
       // A closed position (sold out, or an option the cron settled at expiry)
@@ -557,7 +572,10 @@ export async function refreshAllPrices(): Promise<RefreshPricesResult> {
     .filter((stock) => !holdingKeys.has(stock.symbol))
     .map((stock) => ({ symbol: stock.symbol, assetType: "STOCK" }));
 
-  return refreshPricesForHoldings([...holdings, ...stockWatchHoldings], { force: true });
+  return refreshPricesForHoldings([...holdings, ...stockWatchHoldings], {
+    force: true,
+    deadlineAt,
+  });
 }
 
 export async function refreshPricesForUser(

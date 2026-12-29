@@ -24,6 +24,7 @@ type RefreshRatesResult = {
 };
 
 type RefreshExchangeRatesOptions = {
+  deadlineAt?: number;
   force?: boolean;
   redactIdentifiers?: boolean;
 };
@@ -254,8 +255,10 @@ export function ratesInto(
  */
 export async function fetchExchangeRates(
   base: string,
-  options: { redactIdentifiers?: boolean } = {},
+  options: Pick<RefreshExchangeRatesOptions, "redactIdentifiers" | "deadlineAt"> = {},
 ): Promise<Record<string, number>> {
+  const remaining = (options.deadlineAt ?? Infinity) - Date.now();
+  if (remaining <= 0) return {};
   const controller = new AbortController();
   const { signal } = controller;
   const doFetch = async (): Promise<Record<string, number>> => {
@@ -342,10 +345,13 @@ export async function fetchExchangeRates(
   // One deadline covers both providers and their bodies. Keep the race so
   // even a transport that ignores cancellation cannot block the refresh.
   const timeout = Promise.withResolvers<Record<string, number>>();
-  const timer = setTimeout(() => {
-    controller.abort();
-    timeout.resolve({});
-  }, RATE_FETCH_TIMEOUT_MS);
+  const timer = setTimeout(
+    () => {
+      controller.abort();
+      timeout.resolve({});
+    },
+    Math.min(remaining, RATE_FETCH_TIMEOUT_MS),
+  );
   try {
     return await Promise.race([doFetch(), timeout.promise]);
   } finally {

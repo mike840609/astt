@@ -717,6 +717,38 @@ describe("market provider deadlines", () => {
     vi.unstubAllGlobals();
   });
 
+  it("shares the remaining cron deadline across Yahoo retries and CoinGecko fallback", async () => {
+    const quote = vi.fn().mockImplementation(() => new Promise(() => {}));
+    vi.mocked(getYahooClient).mockResolvedValue({ quote } as never);
+    const gecko = vi.fn<typeof fetch>();
+    vi.stubGlobal("fetch", gecko);
+    const pending = fetchCryptoPrices(["BTC-USD"], undefined, { deadlineAt: Date.now() + 120 });
+    await vi.advanceTimersByTimeAsync(120);
+    expect(vi.getTimerCount()).toBe(0);
+    expect(await pending).toEqual(new Map());
+    expect(quote).toHaveBeenCalledOnce();
+    expect(gecko).not.toHaveBeenCalled();
+  });
+
+  it("caps a fallback response body at the remaining cron time", async () => {
+    vi.mocked(getYahooClient).mockResolvedValue({ quote: vi.fn().mockResolvedValue([]) } as never);
+    const gecko = vi.fn<typeof fetch>().mockImplementation(async (_url, init) => {
+      const signal = init!.signal!;
+      return {
+        ok: true,
+        json: () =>
+          new Promise((_, reject) => signal.addEventListener("abort", () => reject(signal.reason))),
+      } as Response;
+    });
+    vi.stubGlobal("fetch", gecko);
+    const pending = fetchCryptoPrices(["BTC-USD"], undefined, { deadlineAt: Date.now() + 250 });
+    await vi.advanceTimersByTimeAsync(250);
+    expect(gecko.mock.calls[0][1]?.signal?.aborted).toBe(true);
+    expect(await pending).toEqual(new Map());
+    expect(gecko).toHaveBeenCalledOnce();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
   it("clears Yahoo deadlines after both successful and rejected quotes", async () => {
     const quote = vi
       .fn()

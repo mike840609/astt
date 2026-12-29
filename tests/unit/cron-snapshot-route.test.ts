@@ -1243,12 +1243,15 @@ describe("snapshot cron route", () => {
       );
 
       const expected = new Date("2026-07-06T00:00:00.000Z");
-      expect(vi.mocked(materializeDueRecurringTransactions)).toHaveBeenCalledWith(expected);
-      expect(vi.mocked(materializeDueInvestments)).toHaveBeenCalledWith(
+      expect(vi.mocked(materializeDueRecurringTransactions)).toHaveBeenCalledWith(
         expected,
         undefined,
-        expect.any(Map),
+        expect.any(Number),
       );
+      expect(vi.mocked(materializeDueInvestments)).toHaveBeenCalledWith(expected, undefined, {
+        rates: expect.any(Map),
+        deadlineAt: expect.any(Number),
+      });
     } finally {
       vi.useRealTimers();
     }
@@ -1302,12 +1305,15 @@ describe("snapshot cron route", () => {
           cashDebit: 0,
         },
       });
-      expect(vi.mocked(materializeDueRecurringTransactions)).toHaveBeenCalledWith(businessDay);
-      expect(vi.mocked(materializeDueInvestments)).toHaveBeenCalledWith(
+      expect(vi.mocked(materializeDueRecurringTransactions)).toHaveBeenCalledWith(
         businessDay,
         undefined,
-        expect.any(Map),
+        expect.any(Number),
       );
+      expect(vi.mocked(materializeDueInvestments)).toHaveBeenCalledWith(businessDay, undefined, {
+        rates: expect.any(Map),
+        deadlineAt: expect.any(Number),
+      });
       expect(h.snapshotOpts).toEqual([expect.objectContaining({ fresh: true, businessDay })]);
       expect(h.events.indexOf("option:expired-before-day:zeroed")).toBeLessThan(
         h.events.indexOf("option:expired-before-day:sell-recorded"),
@@ -1348,12 +1354,15 @@ describe("snapshot cron route", () => {
         },
         include: { account: { select: { id: true, currency: true } } },
       });
-      expect(vi.mocked(materializeDueRecurringTransactions)).toHaveBeenCalledWith(businessDay);
-      expect(vi.mocked(materializeDueInvestments)).toHaveBeenCalledWith(
+      expect(vi.mocked(materializeDueRecurringTransactions)).toHaveBeenCalledWith(
         businessDay,
         undefined,
-        expect.any(Map),
+        expect.any(Number),
       );
+      expect(vi.mocked(materializeDueInvestments)).toHaveBeenCalledWith(businessDay, undefined, {
+        rates: expect.any(Map),
+        deadlineAt: expect.any(Number),
+      });
       expect(h.snapshotOpts).toEqual([expect.objectContaining({ fresh: true, businessDay })]);
     } finally {
       vi.useRealTimers();

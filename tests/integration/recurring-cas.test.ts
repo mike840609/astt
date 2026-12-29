@@ -183,6 +183,35 @@ describe("recurring materializer CAS races", () => {
     expect(persistedRule.nextRunDate).toEqual(DUE_DATE);
   });
 
+  it("cash: a run that exhausts the cron budget leaves due rows for the retry", async () => {
+    const account = await createAccount();
+    const rule = await createCashRule(account.id);
+    const result = await materializeDueRecurringTransactions(RUN_DATE, rule.id, Date.now() - 1);
+    expect(result).toEqual({ created: 0, rulesProcessed: 0 });
+    const retry = await materializeDueRecurringTransactions(RUN_DATE, rule.id);
+    expect(retry).toEqual({ created: 1, rulesProcessed: 1 });
+  });
+
+  it("cash: archiving after the rule read rolls back its posting", async () => {
+    const account = await createAccount();
+    const rule = await createCashRule(account.id);
+    afterCashRead = async () => {
+      await concurrentPrisma.account.update({
+        where: { id: account.id },
+        data: { isActive: false },
+      });
+    };
+    const result = await materializeDueRecurringTransactions(RUN_DATE, rule.id);
+    expect(result.created).toBe(0);
+    expect(await concurrentPrisma.cashTransaction.count({ where: { recurringId: rule.id } })).toBe(
+      0,
+    );
+    const remaining = await concurrentPrisma.recurringCashTransaction.findUniqueOrThrow({
+      where: { id: rule.id },
+    });
+    expect(remaining.nextRunDate).toEqual(rule.nextRunDate);
+  });
+
   it("cash: a stale read cannot post an amount changed concurrently", async () => {
     const account = await createAccount();
     const rule = await createCashRule(account.id);

@@ -45,7 +45,7 @@ type InvestmentPrice = { price: number; currency: string };
 
 // Keep the provider fallback separate for stocks and crypto. Never reuse a
 // stale quote to mint shares when the main refresh only partially succeeded.
-async function loadPrices(rules: InvestmentSymbol[], now: Date) {
+async function loadPrices(rules: InvestmentSymbol[], now: Date, deadlineAt?: number) {
   const stocks = new Set<string>();
   const crypto = new Set<string>();
   for (const rule of rules) {
@@ -59,13 +59,14 @@ async function loadPrices(rules: InvestmentSymbol[], now: Date) {
       select: { symbol: true, price: true, currency: true, updatedAt: true },
     });
     for (const { symbol, price, currency, updatedAt } of cached) {
-      if (!Number.isFinite(Number(price)) || !(Number(price) > 0)) continue;
+      const value = Number(price);
+      if (!Number.isFinite(value) || value <= 0) continue;
       const ageMs = now.getTime() - updatedAt.getTime();
       if (ageMs > DCA_PRICE_MAX_AGE_MS) {
         log.warn("cron.investment.stale_price", { symbol, ageMs });
         continue;
       }
-      fresh.set(symbol, { price: Number(price), currency });
+      fresh.set(symbol, { price: value, currency });
       stocks.delete(symbol);
       crypto.delete(symbol);
     }
@@ -75,13 +76,16 @@ async function loadPrices(rules: InvestmentSymbol[], now: Date) {
   // A missing quote or failed write keeps only the affected rules due for retry.
   async function fetchMissing(missing: Set<string>, fetchPrices: typeof fetchStockPrices) {
     const prices = new Map<string, InvestmentPrice>();
-    if (!missing.size) return prices;
-    const quotes = await fetchPrices([...missing]).catch((error: unknown) => {
-      log.error("cron.investment.price_failed", { count: missing.size, error: String(error) });
-      return null;
-    });
+    if (!missing.size || (deadlineAt !== undefined && Date.now() >= deadlineAt)) return prices;
+    const quotes = await fetchPrices([...missing], undefined, { deadlineAt }).catch(
+      (error: unknown) => {
+        log.error("cron.investment.price_failed", { count: missing.size, error: String(error) });
+        return null;
+      },
+    );
     if (!quotes) return prices;
     for (const symbol of missing) {
+      if (deadlineAt !== undefined && Date.now() >= deadlineAt) break;
       const quote = quotes.get(symbol);
       if (!quote) continue;
       const data = quoteForStorage(quote);
@@ -100,10 +104,16 @@ async function loadPrices(rules: InvestmentSymbol[], now: Date) {
     return prices;
   }
 
-  const stockPrices = await fetchMissing(stocks, fetchStockPrices);
-  const cryptoPrices = await fetchMissing(crypto, fetchCryptoPrices);
-  return ({ symbol, assetType }: InvestmentSymbol) =>
-    fresh.get(symbol) ?? (assetType === "CRYPTO" ? cryptoPrices : stockPrices).get(symbol);
+  // Resolve fallbacks only after processing the rules that need no network.
+  async function loadMissing() {
+    const [stockPrices, cryptoPrices] = await Promise.all([
+      fetchMissing(stocks, fetchStockPrices),
+      fetchMissing(crypto, fetchCryptoPrices),
+    ]);
+    return ({ symbol, assetType }: InvestmentSymbol) =>
+      (assetType === "CRYPTO" ? cryptoPrices : stockPrices).get(symbol);
+  }
+  return { fresh, loadMissing };
 }
 
 /**
@@ -120,8 +130,9 @@ async function loadPrices(rules: InvestmentSymbol[], now: Date) {
 export async function materializeDueInvestments(
   now: Date = new Date(),
   ruleId?: string,
-  refreshedRates?: Map<string, number>,
+  cron?: { rates: Map<string, number>; deadlineAt: number },
 ): Promise<{ created: number; rulesProcessed: number }> {
+  if (cron && Date.now() >= cron.deadlineAt) return { created: 0, rulesProcessed: 0 };
   // Taiwan day, not UTC day — same cutoff as the cash sweep (see app-day.ts).
   const today = taiwanCalendarDay(now);
   const dueRules = await prisma.recurringInvestment.findMany({
@@ -140,15 +151,28 @@ export async function materializeDueInvestments(
     ({ rule, occurrences }) => rule.account.isActive && occurrences.length > 0,
   );
   const rateMap =
-    refreshedRates ??
-    (purchases.length ? await getFreshExchangeRates() : new Map<string, number>());
-  const priceFor = await loadPrices(
+    cron?.rates ?? (purchases.length ? await getFreshExchangeRates() : new Map<string, number>());
+  const { fresh, loadMissing } = await loadPrices(
     purchases.map(({ rule }) => rule),
     now,
+    cron?.deadlineAt,
   );
+  // Healthy rules must not miss a run while an unrelated ticker times out.
+  const ready: typeof schedules = [];
+  const waiting: typeof schedules = [];
+  for (const schedule of schedules) {
+    const { rule, occurrences } = schedule;
+    if (!rule.account.isActive || !occurrences.length || fresh.has(rule.symbol))
+      ready.push(schedule);
+    else waiting.push(schedule);
+  }
+  let fallback: Awaited<ReturnType<typeof loadMissing>> | undefined;
   let created = 0;
+  let rulesProcessed = 0;
 
-  for (const { rule, occurrences, nextRunDate } of schedules) {
+  for (const { rule, occurrences, nextRunDate } of [...ready, ...waiting]) {
+    if (cron && Date.now() >= cron.deadlineAt) break;
+    rulesProcessed++;
     const endUtc = rule.endDate ? utcDateOnly(rule.endDate) : null;
     const stillActive = !endUtc || nextRunDate.getTime() <= endUtc.getTime();
 
@@ -170,7 +194,12 @@ export async function materializeDueInvestments(
       continue;
     }
 
-    const priced = priceFor(rule);
+    let priced = fresh.get(rule.symbol);
+    if (!priced) {
+      fallback ??= await loadMissing();
+      if (cron && Date.now() >= cron.deadlineAt) break;
+      priced = fallback(rule);
+    }
     if (!priced) {
       // No usable price — leave nextRunDate untouched so it retries next run
       // rather than silently posting nothing and advancing past the occurrence.
@@ -298,7 +327,7 @@ export async function materializeDueInvestments(
     }
   }
 
-  return { created, rulesProcessed: dueRules.length };
+  return { created, rulesProcessed };
 }
 
 /** Lists an account's recurring investment rules (newest first). */

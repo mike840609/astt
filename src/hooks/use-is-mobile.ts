@@ -2,6 +2,9 @@
 
 import { useCallback, useSyncExternalStore } from "react";
 
+// Tailwind's md: navigation breakpoint follows the browser's default font.
+export const DESKTOP_NAV_QUERY = "(min-width: 48rem)";
+
 function subscribeToViewportReady() {
   return () => {};
 }

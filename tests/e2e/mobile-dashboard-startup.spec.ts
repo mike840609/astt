@@ -135,6 +135,15 @@ test("the phone mounts desktop navigation on rotation and remembers the collapse
   await page.setViewportSize({ width: 700, height: 600 });
   await expect(page.getByRole("navigation", { name: "Tab bar" })).toBeHidden();
   await expect(sidebar).toBeVisible();
+  await page.keyboard.press("Control+b");
+  await expect(sidebar.getByRole("button", { name: "Collapse sidebar" })).toBeVisible();
+  await page.keyboard.press("Control+Backslash");
+  await expect(sidebar).toHaveCSS("width", "72px");
+  await page.keyboard.press("Control+k");
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("combobox")).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
   await page.setViewportSize({ width: 650, height: 600 });
   await expect(sidebar).toHaveCount(0);
   await expect(page.getByRole("navigation", { name: "Tab bar" })).toBeVisible();

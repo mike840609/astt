@@ -14,6 +14,7 @@ import { materializeDueRecurringTransactions } from "@/lib/services/recurring-ca
 import { materializeDueInvestments } from "@/lib/services/recurring-investment-service";
 import { taiwanCalendarDay } from "@/lib/app-day";
 import { chunk, mapSettled } from "@/lib/batch";
+import { RATE_REFRESH_CONCURRENCY } from "@/lib/refresh-policy";
 import { ok, failure } from "@/lib/api-responses";
 import { CRON_SECRET } from "@/lib/env";
 import { log } from "@/lib/logger";
@@ -39,8 +40,6 @@ const CRON_NAME = "snapshot";
 // unbounded version would have fallen over.
 // ponytail: fixed numbers, not config — tune here if a real instance outgrows
 // them rather than adding env plumbing nobody sets.
-/** Concurrent external FX round-trips. Low: the source throttles by IP. */
-const RATE_REFRESH_CONCURRENCY = 5;
 /** Concurrent snapshot upserts. Bounds writes against the Neon pool. */
 const SNAPSHOT_CONCURRENCY = 10;
 /** Users whose accounts/holdings are held in memory at once. */
@@ -156,12 +155,30 @@ export async function GET(request: Request) {
     });
     if (expiredOptions.length > 0) {
       log.info("cron.options.expire", { count: expiredOptions.length });
+    }
+    // Check the settlement window and imported terms before spending any
+    // of the cron budget on live quotes or a separate pre-refresh FX read.
+    const defer = (symbol: string, reason: string) =>
+      log.warn("cron.options.expire_deferred", { symbol, reason });
+    const eligibleOptions = [];
+    for (const h of expiredOptions) {
+      if (
+        h.expiration === null ||
+        businessDay.getTime() - h.expiration.getTime() !== EXPIRY_SETTLEMENT_WINDOW_MS
+      ) {
+        defer(h.symbol, "expiry_window");
+        continue;
+      }
+      const { underlyingSymbol, optionType, strike } = h;
+      if (!underlyingSymbol || !optionType || strike === null) {
+        defer(h.symbol, "missing_option_terms");
+        continue;
+      }
+      eligibleOptions.push({ holding: h, underlyingSymbol, strike });
+    }
+    if (eligibleOptions.length > 0) {
       const underlyingSymbols = [
-        ...new Set(
-          expiredOptions
-            .map((h) => h.underlyingSymbol)
-            .filter((symbol): symbol is string => Boolean(symbol)),
-        ),
+        ...new Set(eligibleOptions.map((option) => option.underlyingSymbol)),
       ];
       // Both reads are bulk and happen once for the whole sweep. The quotes are
       // fetched LIVE rather than read from PriceCache (see above); a provider
@@ -171,47 +188,30 @@ export async function GET(request: Request) {
       // the previous cycle's rates.
       const emptyQuotes = new Map<string, { price: number; currency: string }>();
       const [underlyingQuotes, sweepRates] = await Promise.all([
-        underlyingSymbols.length > 0
-          ? fetchStockPrices(underlyingSymbols).catch((error: unknown) => {
-              log.warn("cron.options.expire_quotes_failed", { error: String(error) });
-              return emptyQuotes;
-            })
-          : Promise.resolve(emptyQuotes),
+        fetchStockPrices(underlyingSymbols).catch((error: unknown) => {
+          log.warn("cron.options.expire_quotes_failed", { error: String(error) });
+          return emptyQuotes;
+        }),
         getFreshExchangeRates(),
       ]);
-      for (const h of expiredOptions) {
-        const defer = (reason: string) =>
-          log.warn("cron.options.expire_deferred", { symbol: h.symbol, reason });
-        if (
-          h.expiration === null ||
-          businessDay.getTime() - h.expiration.getTime() !== EXPIRY_SETTLEMENT_WINDOW_MS
-        ) {
-          defer("expiry_window");
-          continue;
-        }
-        // Imported rows can lack the OCC fields the POST route derives, and
-        // intrinsic value is undefined without them.
-        if (!h.underlyingSymbol || !h.optionType || h.strike === null) {
-          defer("missing_option_terms");
-          continue;
-        }
-        const quote = underlyingQuotes.get(h.underlyingSymbol);
+      for (const { holding: h, underlyingSymbol, strike: strikePrice } of eligibleOptions) {
+        const quote = underlyingQuotes.get(underlyingSymbol);
         if (quote === undefined) {
-          defer("underlying_unavailable");
+          defer(h.symbol, "underlying_unavailable");
           continue;
         }
         // Spot and strike must be the same unit before they are subtracted.
         if (quote.currency !== h.currency) {
-          defer("underlying_currency_mismatch");
+          defer(h.symbol, "underlying_currency_mismatch");
           continue;
         }
         const rate = resolveRate(sweepRates, h.currency, h.account.currency);
         if (rate === undefined) {
-          defer("rate_unresolved");
+          defer(h.symbol, "rate_unresolved");
           continue;
         }
         const spot = new Decimal(quote.price);
-        const strike = new Decimal(h.strike);
+        const strike = new Decimal(strikePrice);
         const moneyness = h.optionType === "CALL" ? spot.sub(strike) : strike.sub(spot);
         // gt(0), not isPositive(): decimal.js reports positive-zero as positive.
         const intrinsic = moneyness.gt(0) ? moneyness : new Decimal(0);
@@ -345,7 +345,9 @@ export async function GET(request: Request) {
     }
     // Recurring investments (DCA) — runs after cash so cash deposits land before
     // they're spent on buys; prices are already refreshed above.
-    const investments = await materializeDueInvestments(businessDay);
+    // Both the purchases and the snapshots need the post-refresh FX map.
+    const ratesMap = await getFreshExchangeRates();
+    const investments = await materializeDueInvestments(businessDay, undefined, ratesMap);
     if (investments.rulesProcessed > 0) {
       log.info("cron.investment.summary", investments);
     }
@@ -383,13 +385,11 @@ export async function GET(request: Request) {
     // bumps above are stale-while-revalidate ("max"), so a cached net-worth read
     // would persist the PREVIOUS cycle's prices/FX/balances and shift the whole
     // history one day (#640).
-    const ratesMap = await getFreshExchangeRates();
     const snapshots: Awaited<ReturnType<typeof createSnapshot>>[] = [];
     const successfulUserIds: string[] = [];
     const failedUserIds: string[] = [];
     let usersDiscovered = 0;
     let lastProcessedUserId: string | undefined;
-    let cursorWrapped = false;
     let budgetExhausted = false;
 
     while (true) {
@@ -405,11 +405,10 @@ export async function GET(request: Request) {
         ...(userCursor && { cursor: { id: userCursor }, skip: 1 }),
       });
       if (page.length === 0) {
-        // The cursor can outlive the user it points at. Wrap once so a deleted
-        // tail user cannot stop the sweep forever.
-        if (userCursor && !cursorWrapped) {
+        // Restart only if a saved cursor is missing or already at the end.
+        // After a full page, an empty page means the sweep is complete.
+        if (userCursor && usersDiscovered === 0) {
           userCursor = undefined;
-          cursorWrapped = true;
           continue;
         }
         break;

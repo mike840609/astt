@@ -62,10 +62,9 @@ vi.mock("@/lib/prisma", () => ({
       ),
     },
     priceCache: {
-      findUnique: vi.fn(async (args: { where: { symbol: string } }) => {
-        const p = h.prices.find((x) => x.symbol === args.where.symbol);
-        return p ? { price: p.price, currency: p.currency, updatedAt: p.updatedAt } : null;
-      }),
+      findMany: vi.fn(async (args: { where: { symbol: { in: string[] } } }) =>
+        h.prices.filter(({ symbol }) => args.where.symbol.in.includes(symbol)),
+      ),
       upsert: vi.fn(async () => ({})),
     },
     holding: {
@@ -74,7 +73,10 @@ vi.mock("@/lib/prisma", () => ({
       ),
       upsert: vi.fn(async (args: Record<string, unknown>) => {
         h.upserts.push(args);
-        return { id: "holding1", currency: h.transactionalHoldingCurrency };
+        return {
+          id: "holding1",
+          currency: h.existingHoldingCurrency ?? h.transactionalHoldingCurrency,
+        };
       }),
       update: vi.fn(
         async (args: { where: unknown; data: { quantity: { increment: unknown } } }) => {
@@ -166,6 +168,7 @@ function rule(over: Record<string, unknown> = {}) {
 
 describe("materializeDueInvestments", () => {
   beforeEach(() => {
+    vi.clearAllMocks();
     h.dueRules = [];
     h.rates = new Map();
     h.prices = [freshPrice()];
@@ -179,6 +182,56 @@ describe("materializeDueInvestments", () => {
     h.ruleUpdates = [];
     h.createManyCount = null;
     h.reservationCount = 1;
+  });
+
+  it("shares quotes for due rules while keeping each purchase and debit independent", async () => {
+    const { prisma } = await import("@/lib/prisma");
+    const { fetchStockPrices } = await import("@/lib/services/price-service");
+    h.dueRules = [
+      rule(),
+      rule({ id: "r2", accountId: "acc2", amount: 500 }),
+      rule({ id: "r3", symbol: "VTI" }),
+    ];
+    expect(await materializeDueInvestments(NOW)).toEqual({ created: 2, rulesProcessed: 3 });
+    expect(prisma.priceCache.findMany).toHaveBeenCalledOnce();
+    expect(prisma.priceCache.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { symbol: { in: ["NVDA", "VTI"] } } }),
+    );
+    expect(fetchStockPrices).toHaveBeenCalledWith(["VTI"]);
+    expect(prisma.holding.findUnique).not.toHaveBeenCalled();
+    expect(h.createManyCalls.map((call) => Number(call.data[0].quantity))).toEqual([5, 2.5]);
+    expect(h.accountUpdates.map((call) => Number(call.data.cashBalance.decrement))).toEqual([
+      1000, 500,
+    ]);
+  });
+
+  it("batches stale and absent symbols by provider and posts only successful quotes", async () => {
+    const { prisma } = await import("@/lib/prisma");
+    const { fetchStockPrices, fetchCryptoPrices } = await import("@/lib/services/price-service");
+    h.prices = [stalePrice()];
+    h.dueRules = [
+      rule(),
+      rule({ id: "r2", symbol: "VTI" }),
+      rule({ id: "r3", symbol: "NVDA", accountId: "acc2" }),
+      rule({ id: "r4", symbol: "BTC-USD", assetType: "CRYPTO" }),
+    ];
+    const quote = {
+      price: 250,
+      currency: "USD",
+      quotedAt: NOW,
+      delayMinutes: 0,
+      previousClose: 245,
+    };
+    vi.mocked(fetchStockPrices).mockResolvedValueOnce(new Map([["NVDA", quote]]));
+    vi.mocked(fetchCryptoPrices).mockRejectedValueOnce(new Error("offline"));
+    const result = await materializeDueInvestments(NOW, undefined, new Map());
+    expect(result).toEqual({ created: 2, rulesProcessed: 4 });
+    expect(prisma.exchangeRate.findMany).not.toHaveBeenCalled();
+    expect(fetchStockPrices).toHaveBeenCalledOnce();
+    expect(fetchStockPrices).toHaveBeenCalledWith(["NVDA", "VTI"]);
+    expect(fetchCryptoPrices).toHaveBeenCalledWith(["BTC-USD"]);
+    expect(prisma.priceCache.upsert).toHaveBeenCalledOnce();
+    expect(h.ruleUpdates).toHaveLength(2);
   });
 
   it("buys amount÷price shares and debits cash (same currency)", async () => {
@@ -215,7 +268,7 @@ describe("materializeDueInvestments", () => {
 
   it("posts nothing for an archived account but still advances its schedule", async () => {
     const { prisma } = await import("@/lib/prisma");
-    vi.mocked(prisma.priceCache.findUnique).mockClear();
+    vi.mocked(prisma.priceCache.findMany).mockClear();
     const updatedAt = d("2026-06-01");
     h.dueRules = [rule({ updatedAt, account: { currency: "USD", isActive: false } })];
 
@@ -227,7 +280,7 @@ describe("materializeDueInvestments", () => {
     expect(h.holdingUpdates).toEqual([]);
     expect(h.accountUpdates).toEqual([]);
     // No price lookup for a buy that will not happen.
-    expect(vi.mocked(prisma.priceCache.findUnique)).not.toHaveBeenCalled();
+    expect(vi.mocked(prisma.priceCache.findMany)).not.toHaveBeenCalled();
     expect(iso(h.ruleUpdates[0].data.nextRunDate as Date)).toBe("2026-07-10");
     // The rule itself stays enabled, so unarchiving resumes it.
     expect(h.ruleUpdates[0].data.isActive).toBe(true);

@@ -39,45 +39,68 @@ class HoldingCurrencyMismatchError extends Error {
  * snapshot cron path needs the same map (#640).
  */
 
-/** Resolves a usable market price (value + currency) for the rule's symbol. */
-async function resolvePrice(
-  symbol: string,
-  assetType: string,
-  now: Date,
-): Promise<{ price: number; currency: string } | null> {
-  // Direct read (see file header) so a freshly-refreshed price isn't masked by
-  // the still-stale `prices` cache during the cron run.
-  const cached = await prisma.priceCache.findUnique({
-    where: { symbol },
-    select: { price: true, currency: true, updatedAt: true },
-  });
-  if (cached && Number(cached.price) > 0) {
-    // The cron continues past a `partial_success` refresh, so a rate-limited or
-    // delisted symbol keeps its previous price. Buying at it would mint a
-    // permanently wrong share count — re-fetch instead of trusting the row.
-    const ageMs = now.getTime() - cached.updatedAt.getTime();
-    if (ageMs <= DCA_PRICE_MAX_AGE_MS) {
-      return { price: Number(cached.price), currency: cached.currency };
-    }
-    log.warn("cron.investment.stale_price", { symbol, ageMs });
+type InvestmentSymbol = { symbol: string; assetType: string };
+type InvestmentPrice = { price: number; currency: string };
+
+// Keep the provider fallback separate for stocks and crypto. Never reuse a
+// stale quote to mint shares when the main refresh only partially succeeded.
+async function loadPrices(rules: InvestmentSymbol[], now: Date) {
+  const stocks = new Set<string>();
+  const crypto = new Set<string>();
+  for (const rule of rules) {
+    (rule.assetType === "CRYPTO" ? crypto : stocks).add(rule.symbol);
   }
-  // Brand-new symbol with no holding yet won't be in PriceCache (the cron only
-  // refreshes held symbols), and a stale row can't price a buy, so fetch here.
-  try {
-    const fetched =
-      assetType === "CRYPTO" ? await fetchCryptoPrices([symbol]) : await fetchStockPrices([symbol]);
-    const result = fetched.get(symbol);
-    if (!result || !(result.price > 0)) return null;
-    await prisma.priceCache.upsert({
-      where: { symbol },
-      update: { ...result, updatedAt: new Date() },
-      create: { symbol, ...result },
+  const symbols = [...new Set([...stocks, ...crypto])];
+  const fresh = new Map<string, InvestmentPrice>();
+  if (symbols.length) {
+    const cached = await prisma.priceCache.findMany({
+      where: { symbol: { in: symbols } },
+      select: { symbol: true, price: true, currency: true, updatedAt: true },
     });
-    return { price: result.price, currency: result.currency };
-  } catch (error) {
-    log.error("cron.investment.price_failed", { symbol, error: String(error) });
-    return null;
+    for (const { symbol, price, currency, updatedAt } of cached) {
+      if (!(Number(price) > 0)) continue;
+      const ageMs = now.getTime() - updatedAt.getTime();
+      if (ageMs > DCA_PRICE_MAX_AGE_MS) {
+        log.warn("cron.investment.stale_price", { symbol, ageMs });
+        continue;
+      }
+      fresh.set(symbol, { price: Number(price), currency });
+      stocks.delete(symbol);
+      crypto.delete(symbol);
+    }
   }
+
+  // Each provider already batches symbols and enforces its own time budget.
+  // A missing quote or failed write keeps only the affected rules due for retry.
+  async function fetchMissing(missing: Set<string>, fetchPrices: typeof fetchStockPrices) {
+    const prices = new Map<string, InvestmentPrice>();
+    if (!missing.size) return prices;
+    const quotes = await fetchPrices([...missing]).catch((error: unknown) => {
+      log.error("cron.investment.price_failed", { count: missing.size, error: String(error) });
+      return null;
+    });
+    if (!quotes) return prices;
+    for (const symbol of missing) {
+      const quote = quotes.get(symbol);
+      if (!quote || !(quote.price > 0)) continue;
+      try {
+        await prisma.priceCache.upsert({
+          where: { symbol },
+          update: { ...quote, updatedAt: new Date() },
+          create: { symbol, ...quote },
+        });
+        prices.set(symbol, quote);
+      } catch (error) {
+        log.error("cron.investment.price_failed", { symbol, error: String(error) });
+      }
+    }
+    return prices;
+  }
+
+  const stockPrices = await fetchMissing(stocks, fetchStockPrices);
+  const cryptoPrices = await fetchMissing(crypto, fetchCryptoPrices);
+  return ({ symbol, assetType }: InvestmentSymbol) =>
+    fresh.get(symbol) ?? (assetType === "CRYPTO" ? cryptoPrices : stockPrices).get(symbol);
 }
 
 /**
@@ -94,6 +117,7 @@ async function resolvePrice(
 export async function materializeDueInvestments(
   now: Date = new Date(),
   ruleId?: string,
+  refreshedRates?: Map<string, number>,
 ): Promise<{ created: number; rulesProcessed: number }> {
   // Taiwan day, not UTC day — same cutoff as the cash sweep (see app-day.ts).
   const today = taiwanCalendarDay(now);
@@ -108,11 +132,20 @@ export async function materializeDueInvestments(
   });
   if (dueRules.length === 0) return { created: 0, rulesProcessed: 0 };
 
-  const rateMap = await getFreshExchangeRates();
+  const schedules = dueRules.map((rule) => ({ rule, ...computeDueOccurrences(rule, today) }));
+  const purchases = schedules.filter(
+    ({ rule, occurrences }) => rule.account.isActive && occurrences.length > 0,
+  );
+  const rateMap =
+    refreshedRates ??
+    (purchases.length ? await getFreshExchangeRates() : new Map<string, number>());
+  const priceFor = await loadPrices(
+    purchases.map(({ rule }) => rule),
+    now,
+  );
   let created = 0;
 
-  for (const rule of dueRules) {
-    const { occurrences, nextRunDate } = computeDueOccurrences(rule, today);
+  for (const { rule, occurrences, nextRunDate } of schedules) {
     const endUtc = rule.endDate ? utcDateOnly(rule.endDate) : null;
     const stillActive = !endUtc || nextRunDate.getTime() <= endUtc.getTime();
 
@@ -134,7 +167,7 @@ export async function materializeDueInvestments(
       continue;
     }
 
-    const priced = await resolvePrice(rule.symbol, rule.assetType, now);
+    const priced = priceFor(rule);
     if (!priced) {
       // No usable price — leave nextRunDate untouched so it retries next run
       // rather than silently posting nothing and advancing past the occurrence.
@@ -159,23 +192,6 @@ export async function materializeDueInvestments(
     }
     const amountInPriceCcy = new Decimal(rule.amount).times(fxRate);
     const sharesPerOccurrence = amountInPriceCcy.div(priced.price);
-
-    // Cost basis and net worth interpret transaction prices in the holding's
-    // stored currency. Do not post or advance a rule if that currency has
-    // drifted from the live price currency; retry after the data is corrected.
-    const existingHolding = await prisma.holding.findUnique({
-      where: { accountId_symbol: { accountId: rule.accountId, symbol: rule.symbol } },
-      select: { currency: true },
-    });
-    if (existingHolding && existingHolding.currency !== priced.currency) {
-      log.warn("cron.investment.currency_mismatch", {
-        ruleId: rule.id,
-        symbol: rule.symbol,
-        holdingCurrency: existingHolding.currency,
-        priceCurrency: priced.currency,
-      });
-      continue;
-    }
 
     try {
       const inserted = await prisma.$transaction(async (tx) => {
@@ -208,6 +224,8 @@ export async function materializeDueInvestments(
           select: { id: true, currency: true },
         });
 
+        // Check the actual holding inside the transaction. A mismatch rolls
+        // back the reservation as well, including after a concurrent edit.
         if (holding.currency !== priced.currency) {
           throw new HoldingCurrencyMismatchError(holding.currency);
         }

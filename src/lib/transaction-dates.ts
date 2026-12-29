@@ -32,50 +32,62 @@ export function compareTransactionsDesc(
   return b.id.localeCompare(a.id);
 }
 
+// A date-only occurrence is stored at UTC midnight. Ordinary entries belong to
+// the user's local day. Use UTC midnight as a common key for both, including
+// on daylight saving boundaries, and format each displayed day only once.
+function ledgerDay(tx: TransactionDateFields) {
+  if (tx.occurrenceDate) return Date.parse(tx.occurrenceDate);
+  const local = new Date(tx.createdAt);
+  return Date.UTC(local.getFullYear(), local.getMonth(), local.getDate());
+}
+
 const dayFormatters = new Map<string, Intl.DateTimeFormat>();
 
-/**
- * Localized day label for the ledger's date group headers. `occurrenceDate`
- * is a date-only value pinned to UTC midnight, so it must be formatted in UTC
- * — formatting it in a western-hemisphere local zone would render the
- * previous day.
- */
-export function formatTransactionDateKey(tx: TransactionDateFields, locale?: string): string {
-  const timeZone = tx.occurrenceDate ? "UTC" : undefined;
-  const key = `${locale ?? ""}:${timeZone ?? ""}`;
+function formatDay(day: number, locale?: string) {
+  const key = locale ?? "";
   let formatter = dayFormatters.get(key);
   if (!formatter) {
     formatter = new Intl.DateTimeFormat(locale, {
       year: "numeric",
       month: "short",
       day: "numeric",
-      timeZone,
+      timeZone: "UTC",
     });
     dayFormatters.set(key, formatter);
   }
-  return formatter.format(new Date(tx.occurrenceDate || tx.createdAt));
+  return formatter.format(day);
 }
 
-// The API pages by creation time. Sort all loaded pages by effective date so a
-// backdated cash entry joins its day even when the rest arrived on another page.
+export function formatTransactionDateKey(tx: TransactionDateFields, locale?: string): string {
+  return formatDay(ledgerDay(tx), locale);
+}
+
+// A UTC-midnight entry can sort between two entries on a different local day.
+// Bucket all loaded pages first, then retain the ledger's tie-breaks within a day.
 export function groupTransactionsByDate<T extends TransactionDateFields>(
   transactions: readonly T[],
   locale: string,
 ) {
-  const groups: { dateKey: string; items: { tx: T; time: string }[] }[] = [];
-  if (!transactions.length) return groups;
+  if (!transactions.length) return [];
+  const groups = new Map<number, T[]>();
+  for (const tx of transactions) {
+    const day = ledgerDay(tx);
+    const items = groups.get(day);
+    if (items) items.push(tx);
+    else groups.set(day, [tx]);
+  }
 
   const clock = new Intl.DateTimeFormat(locale, { hour: "2-digit", minute: "2-digit" });
-  for (const tx of [...transactions].sort(compareTransactionsDesc)) {
-    const dateKey = formatTransactionDateKey(tx);
-    // A backdated row's group header is its occurrence day, so the entry
-    // clock time would be misleading.
-    const time = tx.occurrenceDate ? "" : clock.format(new Date(tx.createdAt));
-    const last = groups.at(-1);
-    if (last?.dateKey === dateKey) last.items.push({ tx, time });
-    else groups.push({ dateKey, items: [{ tx, time }] });
-  }
-  return groups;
+  return [...groups]
+    .sort(([a], [b]) => b - a)
+    .map(([day, rows]) => ({
+      dateKey: formatDay(day, locale),
+      items: rows.sort(compareTransactionsDesc).map((tx) => ({
+        tx,
+        // A date-only entry has no meaningful time on its occurrence day.
+        time: tx.occurrenceDate ? "" : clock.format(new Date(tx.createdAt)),
+      })),
+    }));
 }
 
 /**

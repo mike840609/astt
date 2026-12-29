@@ -126,6 +126,27 @@ describe("formatTransactionDateKey", () => {
 });
 
 describe("ledger date groups", () => {
+  it("groups by displayed day when a UTC occurrence falls between two local days", () => {
+    vi.stubEnv("TZ", "America/Los_Angeles");
+    try {
+      const rows = [
+        { id: "late", createdAt: "2026-06-02T06:30:00Z" },
+        { id: "early", createdAt: "2026-06-02T07:30:00Z" },
+        { id: "dated", createdAt: "2026-06-05T20:00:00Z", occurrenceDate: "2026-06-02T00:00:00Z" },
+      ];
+      const groups = groupTransactionsByDate(rows, "en-GB");
+      expect(groups.map((group) => group.dateKey)).toEqual(["2 Jun 2026", "1 Jun 2026"]);
+      expect(groups.map((group) => group.items.map(({ tx }) => tx.id))).toEqual([
+        ["early", "dated"],
+        ["late"],
+      ]);
+      // The entry with an explicit day still belongs first without a later local trade.
+      expect(groupTransactionsByDate([rows[0], rows[2]], "en-GB")[0].dateKey).toBe("2 Jun 2026");
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("merges backdated pages by occurrence day without showing the entry time", () => {
     const late = {
       id: "b",
@@ -136,6 +157,7 @@ describe("ledger date groups", () => {
     const local = { id: "c", createdAt: new Date(2026, 5, 10, 14, 3).toISOString() };
     const input = [late, local, early];
     const groups = groupTransactionsByDate(input, "en-GB");
+    expect(groups.map((group) => group.dateKey)).toEqual(["10 Jun 2026", "1 Jun 2026"]);
     expect(groups.map((group) => group.items)).toEqual([
       [{ tx: local, time: "14:03" }],
       [

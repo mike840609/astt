@@ -1,5 +1,5 @@
 import "server-only";
-import { cacheLife, cacheTag } from "next/cache";
+import { fetchUserAccountsWithHoldings } from "@/lib/services/net-worth-service";
 import { prisma } from "@/lib/prisma";
 
 export type MarketFreshness = Awaited<ReturnType<typeof getMarketFreshness>>;
@@ -17,28 +17,18 @@ export async function getMarketFreshness(userId: string, baseCurrency: string) {
   return { ...prices, lastExchangeRateUpdate: rates._max.updatedAt?.toISOString() ?? null };
 }
 
-// Cache membership, not timestamps. Even a refresh with unchanged prices
-// can advance the persisted quote times without expiring the prices tag.
-async function getSymbols(userId: string) {
-  "use cache";
-  // The global tag too: the cron settles expired options without a user tag.
-  cacheTag("accounts", `accounts:${userId}`);
-  cacheLife("minutes");
-  const holdings = await prisma.holding.findMany({
-    // Same set the refresh prices: open positions in active (unarchived) accounts.
-    where: {
-      account: { userId, isActive: true },
-      assetType: { not: "OTHER" },
-      quantity: { gt: 0 },
-    },
-    select: { symbol: true },
-    distinct: ["symbol"],
-  });
-  return holdings.map(({ symbol }) => symbol);
-}
-
+// The layout has already requested the user's active accounts and open
+// positions. Reuse that read, but always fetch timestamps: a successful sync
+// can advance them without changing prices or invalidating the prices tag.
 async function getPortfolioPrices(userId: string) {
-  const symbols = await getSymbols(userId);
+  const accounts = await fetchUserAccountsWithHoldings(userId);
+  const held = new Set<string>();
+  for (const account of accounts) {
+    for (const holding of account.holdings) {
+      if (holding.assetType !== "OTHER") held.add(holding.symbol);
+    }
+  }
+  const symbols = [...held];
   if (!symbols.length) return { lastPriceUpdate: null, quotes: [], missing: 0 };
   const quotes = await prisma.priceCache.findMany({
     where: { symbol: { in: symbols } },

@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const h = vi.hoisted(() => ({
+  currencies: vi.fn(async (): Promise<{ currency: string }[]> => []),
+  rateStarted: vi.fn(async (_currency: string) => {}),
   priceResult: {
     outcome: "total_failure",
     updated: 0,
@@ -36,20 +38,23 @@ vi.mock("@/lib/rate-limit", () => ({
 vi.mock("@/lib/prisma", () => ({
   prisma: {
     setting: { findUnique: vi.fn(async () => ({ baseCurrency: "USD" })) },
-    account: { findMany: vi.fn(async () => []) },
+    account: { groupBy: h.currencies },
   },
 }));
 vi.mock("@/lib/services/price-service", () => ({
   refreshPricesForUser: vi.fn(async () => h.priceResult),
 }));
 vi.mock("@/lib/services/exchange-rate-service", () => ({
-  refreshExchangeRates: vi.fn(async () => ({
-    updated: 0,
-    changed: 0,
-    skippedFresh: false,
-    fetchFailed: false,
-    nextRefreshAt: null,
-  })),
+  refreshExchangeRates: vi.fn(async (currency: string) => {
+    await h.rateStarted(currency);
+    return {
+      updated: 0,
+      changed: 0,
+      skippedFresh: false,
+      fetchFailed: false,
+      nextRefreshAt: null,
+    };
+  }),
 }));
 
 describe("unified market refresh route", () => {
@@ -65,6 +70,42 @@ describe("unified market refresh route", () => {
       retryAfterSeconds: null,
     };
     h.principal = { kind: "formal", userId: "user-1" };
+  });
+
+  it("starts quotes while the currencies are loading and caps simultaneous FX requests", async () => {
+    const { POST } = await import("@/app/api/refresh/route");
+    const { refreshPricesForUser } = await import("@/lib/services/price-service");
+    const accounts = Promise.withResolvers<{ currency: string }[]>();
+    h.currencies.mockReturnValueOnce(accounts.promise);
+    let inFlight = 0;
+    let peak = 0;
+    const currencies = [
+      "USD",
+      "EUR",
+      "GBP",
+      "JPY",
+      "CAD",
+      "TWD",
+      "AUD",
+      "CNY",
+      "CHF",
+      "NZD",
+      "THB",
+    ];
+    for (let i = 0; i < currencies.length; i++)
+      h.rateStarted.mockImplementationOnce(async () => {
+        peak = Math.max(peak, ++inFlight);
+        await Promise.resolve();
+        inFlight--;
+      });
+    const work = POST(new Request("http://unit.test/api/refresh", { method: "POST" }), undefined);
+    await Promise.resolve();
+    const started = vi.mocked(refreshPricesForUser).mock.calls.length;
+    accounts.resolve(currencies.map((currency) => ({ currency })));
+    expect((await work).status).toBe(200);
+    expect(h.rateStarted.mock.calls.map(([currency]) => currency)).toEqual(currencies);
+    expect(peak).toBe(5);
+    expect(started).toBe(1);
   });
 
   it("returns the total price-refresh failure outcome to clients", async () => {

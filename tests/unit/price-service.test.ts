@@ -687,6 +687,109 @@ function stubAllSymbolsFetchable() {
 
 const quoteFor = (symbol: string) => ({ symbol, regularMarketPrice: 100, currency: "USD" });
 
+describe("market provider deadlines", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it("clears Yahoo deadlines after both successful and rejected quotes", async () => {
+    const quote = vi
+      .fn()
+      .mockResolvedValueOnce([quoteFor("AAPL")])
+      .mockRejectedValueOnce(new Error("HTTP 429"));
+    vi.mocked(getYahooClient).mockResolvedValue({ quote } as never);
+
+    expect((await fetchStockPrices(["AAPL"])).get("AAPL")?.price).toBe(100);
+    expect((await fetchStockPrices(["MSFT"])).size).toBe(0);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("limits a stalled Yahoo call even while it waits for shared credentials", async () => {
+    const quote = vi
+      .fn()
+      .mockImplementationOnce(() => new Promise(() => {}))
+      .mockResolvedValueOnce([quoteFor("AAPL")]);
+    vi.mocked(getYahooClient).mockResolvedValue({ quote } as never);
+
+    const pending = fetchStockPrices(["AAPL"]);
+    await vi.advanceTimersByTimeAsync(5_500);
+    expect(quote).toHaveBeenCalledTimes(2);
+    expect((await pending).get("AAPL")?.price).toBe(100);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("aborts only Yahoo's quote request and retries with a fresh signal and the same cookies", async () => {
+    // Exercise the installed SDK's shared cookie and crumb bootstrap entirely offline.
+    const bootstrap: RequestInit[] = [];
+    const requests: RequestInit[] = [];
+    const transport = vi.fn(async (input: RequestInfo | URL, init: RequestInit = {}) => {
+      if (!new URL(String(input)).searchParams.has("symbols")) {
+        bootstrap.push(init);
+        return new Response("test-crumb", {
+          headers: { "Set-Cookie": "A1=test; Domain=.yahoo.com; Path=/; Secure" },
+        });
+      }
+      requests.push(init);
+      if (requests.length === 1) {
+        const signal = init.signal;
+        return new Promise<Response>((_, reject) => {
+          signal?.addEventListener("abort", () => reject(signal.reason), { once: true });
+        });
+      }
+      return Response.json({ quoteResponse: { result: [], error: null } });
+    });
+    vi.stubGlobal("fetch", transport);
+    const YahooFinance = (await import("yahoo-finance2")).default;
+    const client = new YahooFinance({ suppressNotices: ["yahooSurvey"], versionCheck: false });
+    vi.mocked(getYahooClient).mockResolvedValueOnce(client);
+
+    const errors: string[] = [];
+    const pending = fetchStockPrices(["AAPL"], errors);
+    await vi.advanceTimersByTimeAsync(5_500);
+    await pending;
+
+    expect(bootstrap.length).toBeGreaterThan(0);
+    expect(bootstrap.some(({ signal }) => signal?.aborted)).toBe(false);
+    expect(requests).toHaveLength(2);
+    expect(requests[0].signal?.aborted).toBe(true);
+    expect(requests[1].signal?.aborted).toBe(false);
+    expect(new Headers(requests[1].headers).get("cookie")).toContain("A1=test");
+    expect(errors).toEqual([]);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("keeps CoinGecko's deadline through JSON decoding before retrying", async () => {
+    vi.mocked(getYahooClient).mockResolvedValue({ quote: vi.fn().mockResolvedValue([]) } as never);
+    const fetchSpy = vi
+      .fn<typeof fetch>()
+      .mockImplementationOnce(async (_url, init) => {
+        const signal = init?.signal;
+        return {
+          ok: true,
+          json: () =>
+            new Promise((_, reject) => {
+              signal?.addEventListener("abort", () => reject(signal.reason), { once: true });
+            }),
+        } as Response;
+      })
+      .mockResolvedValueOnce(Response.json({ bitcoin: { usd: 123 } }));
+    vi.stubGlobal("fetch", fetchSpy);
+
+    const pending = fetchCryptoPrices(["BTC-USD"]);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(fetchSpy.mock.calls[0][1]?.signal?.aborted).toBe(true);
+    await vi.advanceTimersByTimeAsync(500);
+    expect((await pending).get("BTC-USD")?.price).toBe(123);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+});
+
 describe("fetchYahooQuotes — request chunking and bounded concurrency", () => {
   beforeEach(() => {
     vi.clearAllMocks();

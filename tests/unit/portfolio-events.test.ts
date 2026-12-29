@@ -40,6 +40,7 @@ describe("portfolio events", () => {
   it("scopes both reads to the signed-in user and quotes a symbol only once", async () => {
     const response = await GET(request, undefined);
     expect(response.status).toBe(200);
+    expect(response.headers.get("Cache-Control")).toBe("private, no-store");
     expect(await response.json()).toEqual({ data: [] });
     expect(h.holdings).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -108,6 +109,52 @@ describe("portfolio events", () => {
     h.holdings.mockResolvedValue(Array.from({ length: 51 }, (_, i) => ({ symbol: "SYM" + i })));
     await getPortfolioEvents("u", now);
     expect(h.quote.mock.calls.map((args) => args[0].length)).toEqual([50, 3]);
+  });
+  it("overlaps at most two batches and sorts the combined events by date and symbol", async () => {
+    h.holdings.mockResolvedValue(
+      Array.from({ length: 201 }, (_, i) => ({ symbol: `S${String(i).padStart(3, "0")}` })),
+    );
+    h.stocks.mockResolvedValue([]);
+    let active = 0;
+    let peak = 0;
+    h.quote.mockImplementation(async ([symbol]: string[]) => {
+      peak = Math.max(peak, ++active);
+      await Promise.resolve();
+      active--;
+      return [
+        {
+          symbol,
+          exchange: "NMS",
+          dividendDate: new Date(symbol === "S200" ? "2027-01-01" : "2027-01-05"),
+        },
+      ];
+    });
+
+    const events = await getPortfolioEvents("u", now);
+    expect(peak).toBe(2);
+    expect(events.map(({ symbol }) => symbol)).toEqual(["S200", "S000", "S050", "S100", "S150"]);
+  });
+  it("stops before the next wave and returns 503 when a batch fails", async () => {
+    h.holdings.mockResolvedValue(Array.from({ length: 201 }, (_, i) => ({ symbol: "SYM" + i })));
+    h.quote.mockRejectedValueOnce(new Error("HTTP 429"));
+
+    const response = await GET(request, undefined);
+    expect(response.status).toBe(503);
+    expect(h.quote).toHaveBeenCalledTimes(2);
+  });
+  it("returns 503 if the SDK is still queued at the deadline", async () => {
+    vi.useFakeTimers();
+    try {
+      const delayed = Promise.withResolvers<never[]>();
+      h.quote.mockReturnValue(delayed.promise);
+      const pending = GET(request, undefined);
+      await vi.advanceTimersByTimeAsync(5_000);
+      delayed.resolve([]);
+      expect((await pending).status).toBe(503);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
   });
   it("does not query accounts when rate limited", async () => {
     h.limited.mockReturnValueOnce(new Response(null, { status: 429 }));

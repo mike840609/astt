@@ -5,10 +5,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 // (loads Sentry). resolveRate is pure, so we stub those import-time
 // dependencies and exercise the function against an in-memory rate map.
 const db = vi.hoisted(() => ({
-  accounts: [] as { currency: string; holdings: { currency: string; symbol: string }[] }[],
-  goals: [] as { targetCurrency: string }[],
-  snapshotCurrencies: [] as { baseCurrency: string }[],
-  priceCurrencies: [] as { currency: string }[],
+  currencies: [] as string[],
   exchangeRates: [] as { fromCurrency: string; toCurrency: string; rate: number }[],
   /** Persisted `updatedAt` stamps, the only column the freshness gate aggregates. */
   rateStamps: [] as { fromCurrency: string; updatedAt: Date }[],
@@ -16,10 +13,7 @@ const db = vi.hoisted(() => ({
 }));
 vi.mock("@/lib/prisma", () => ({
   prisma: {
-    account: { findMany: vi.fn(async () => db.accounts) },
-    goal: { findMany: vi.fn(async () => db.goals) },
-    netWorthSnapshot: { groupBy: vi.fn(async () => db.snapshotCurrencies) },
-    priceCache: { findMany: vi.fn(async () => db.priceCurrencies) },
+    $queryRaw: vi.fn(async () => db.currencies.map((currency) => ({ currency }))),
     exchangeRate: {
       findMany: vi.fn(async () => db.exchangeRates),
       // Mirrors MAX("updatedAt") WHERE "fromCurrency" = base.
@@ -112,27 +106,34 @@ describe("resolveRate", () => {
 
 describe("getUnresolvedRatePairs", () => {
   beforeEach(() => {
-    db.accounts = [];
-    db.goals = [];
-    db.snapshotCurrencies = [];
-    db.priceCurrencies = [];
+    vi.mocked(prisma.$queryRaw).mockClear();
+    db.currencies = [];
     db.exchangeRates = [];
     db.cacheTags = [];
+  });
+
+  it("fetches the distinct currency set in one user-scoped query and tracks price currency updates", async () => {
+    await getUnresolvedRatePairs("user-1", "USD");
+    expect(prisma.$queryRaw).toHaveBeenCalledOnce();
+    expect(vi.mocked(prisma.$queryRaw).mock.calls[0].slice(1)).toEqual([
+      "user-1",
+      "user-1",
+      "user-1",
+    ]);
+    expect(db.cacheTags).toContain("prices");
   });
 
   it("reports currencies that cannot resolve to base", async () => {
     // TWD resolves via the inverse of USD_TWD; JPY (a price-cache
     // denomination) has no direct, inverse, or USD-cross path.
-    db.accounts = [{ currency: "TWD", holdings: [{ currency: "USD", symbol: "N225" }] }];
-    db.priceCurrencies = [{ currency: "JPY" }];
+    db.currencies = ["TWD", "USD", "JPY"];
     db.exchangeRates = [{ fromCurrency: "USD", toCurrency: "TWD", rate: 30 }];
 
     await expect(getUnresolvedRatePairs("user-1", "USD")).resolves.toEqual(["JPY→USD"]);
   });
 
   it("returns empty when all currencies resolve (incl. inverse and USD cross)", async () => {
-    db.accounts = [{ currency: "TWD", holdings: [{ currency: "EUR", symbol: "VWCE" }] }];
-    db.priceCurrencies = [{ currency: "EUR" }];
+    db.currencies = ["TWD", "EUR"];
     db.exchangeRates = [
       { fromCurrency: "USD", toCurrency: "TWD", rate: 30 },
       { fromCurrency: "USD", toCurrency: "EUR", rate: 0.9 },
@@ -141,27 +142,14 @@ describe("getUnresolvedRatePairs", () => {
     await expect(getUnresolvedRatePairs("user-1", "TWD")).resolves.toEqual([]);
   });
 
-  it("asks only for open positions, so a closed one cannot raise a missing-rate warning", async () => {
-    await getUnresolvedRatePairs("user-1", "USD");
-
-    expect(vi.mocked(prisma.account.findMany)).toHaveBeenCalledWith({
-      where: { userId: "user-1", isActive: true },
-      select: {
-        currency: true,
-        holdings: { where: { quantity: { gt: 0 } }, select: { currency: true, symbol: true } },
-      },
-    });
-  });
-
   it("ignores the base currency itself", async () => {
-    db.accounts = [{ currency: "USD", holdings: [] }];
+    db.currencies = ["USD"];
 
     await expect(getUnresolvedRatePairs("user-1", "USD")).resolves.toEqual([]);
   });
 
   it("covers goal and snapshot currencies, sorted", async () => {
-    db.goals = [{ targetCurrency: "GBP" }];
-    db.snapshotCurrencies = [{ baseCurrency: "AUD" }];
+    db.currencies = ["GBP", "AUD"];
 
     await expect(getUnresolvedRatePairs("user-1", "USD")).resolves.toEqual(["AUD→USD", "GBP→USD"]);
     expect(db.cacheTags).toEqual(
@@ -181,6 +169,51 @@ describe("fetchExchangeRates", () => {
 
   afterEach(() => {
     globalThis.fetch = realFetch;
+    vi.useRealTimers();
+  });
+
+  it("aborts a slow Frankfurter request and skips the fallback even if it rejects late", async () => {
+    vi.useFakeTimers();
+    const request = Promise.withResolvers<Response>();
+    const fetchSpy = vi.fn((_input: RequestInfo | URL, _init?: RequestInit) => request.promise);
+    globalThis.fetch = fetchSpy;
+
+    const pending = fetchExchangeRates("EUR");
+    await vi.advanceTimersByTimeAsync(1_200);
+    await expect(pending).resolves.toEqual({});
+
+    request.reject(new Error("late network failure"));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(fetchSpy).toHaveBeenCalledOnce();
+    expect(fetchSpy.mock.calls[0][1]?.signal?.aborted).toBe(true);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("keeps the original deadline through a slow fallback response body", async () => {
+    vi.useFakeTimers();
+    const fetchSpy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input).includes("frankfurter")) {
+        await new Promise((resolve) => setTimeout(resolve, 600));
+        return new Response(null, { status: 500 });
+      }
+      const signal = init?.signal;
+      return {
+        json: () =>
+          new Promise((_, reject) => {
+            signal?.addEventListener("abort", () => reject(signal.reason), { once: true });
+          }),
+      } as Response;
+    });
+    globalThis.fetch = fetchSpy;
+
+    const pending = fetchExchangeRates("EUR");
+    await vi.advanceTimersByTimeAsync(1_199);
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+    const signal = fetchSpy.mock.calls[1][1]?.signal;
+    expect(signal?.aborted).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    await expect(pending).resolves.toEqual({});
+    expect(signal?.aborted).toBe(true);
   });
 
   it("skips Frankfurter entirely for a non-ECB base and uses er-api", async () => {
@@ -207,6 +240,7 @@ describe("fetchExchangeRates", () => {
   });
 
   it("uses Frankfurter directly for a supported ECB base", async () => {
+    vi.useFakeTimers();
     const fetchSpy = vi.fn(
       async (_input: string | URL | Request) =>
         new Response(JSON.stringify({ rates: { EUR: 0.9, TWD: 32 } }), { status: 200 }),
@@ -219,6 +253,7 @@ describe("fetchExchangeRates", () => {
     expect(fetchSpy).toHaveBeenCalledTimes(1);
     expect(String(fetchSpy.mock.calls[0][0])).toContain("frankfurter");
     expect(logSpies.error).not.toHaveBeenCalled();
+    expect(vi.getTimerCount()).toBe(0);
   });
 
   it("falls back to er-api with a breadcrumb warning when Frankfurter fails for an ECB base", async () => {

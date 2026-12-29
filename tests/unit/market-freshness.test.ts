@@ -8,12 +8,12 @@ import {
 } from "@/lib/refresh-policy";
 
 const db = vi.hoisted(() => ({
-  holding: { findMany: vi.fn() },
+  accounts: vi.fn(),
   priceCache: { findMany: vi.fn() },
   exchangeRate: { aggregate: vi.fn() },
 }));
 vi.mock("@/lib/prisma", () => ({ prisma: db }));
-vi.mock("next/cache", () => ({ cacheLife: vi.fn(), cacheTag: vi.fn() }));
+vi.mock("@/lib/services/net-worth-service", () => ({ fetchUserAccountsWithHoldings: db.accounts }));
 
 describe("portfolio freshness", () => {
   beforeEach(() => {
@@ -22,7 +22,21 @@ describe("portfolio freshness", () => {
   });
 
   it("reports the latest successful holding quote even with a five-month-old quote and a missing price", async () => {
-    db.holding.findMany.mockResolvedValue([{ symbol: "A" }, { symbol: "B" }, { symbol: "C" }]);
+    db.accounts.mockResolvedValue([
+      {
+        holdings: [
+          { symbol: "A", assetType: "STOCK" },
+          { symbol: "B", assetType: "CRYPTO" },
+        ],
+      },
+      {
+        holdings: [
+          { symbol: "A", assetType: "STOCK" },
+          { symbol: "C", assetType: "ETF" },
+          { symbol: "ignore", assetType: "OTHER" },
+        ],
+      },
+    ]);
     const latest = new Date("2026-12-15T12:33:00Z");
     const old = new Date("2026-07-15T12:33:00Z");
     db.priceCache.findMany.mockResolvedValue([
@@ -38,16 +52,7 @@ describe("portfolio freshness", () => {
       { symbol: "B", updatedAt: old.toISOString(), quotedAt: null, delayMinutes: null },
     ]);
     expect(result.lastExchangeRateUpdate).toBe(latest.toISOString());
-    expect(db.holding.findMany).toHaveBeenCalledWith(
-      expect.objectContaining({
-        where: {
-          account: { userId: "owner", isActive: true },
-          assetType: { not: "OTHER" },
-          quantity: { gt: 0 },
-        },
-        distinct: ["symbol"],
-      }),
-    );
+    expect(db.accounts).toHaveBeenCalledWith("owner");
     expect(db.priceCache.findMany).toHaveBeenCalledWith({
       where: { symbol: { in: ["A", "B", "C"] } },
       select: { symbol: true, updatedAt: true, quotedAt: true, delayMinutes: true },
@@ -60,7 +65,7 @@ describe("portfolio freshness", () => {
   });
 
   it("does not use watchlist timestamps for an empty portfolio", async () => {
-    db.holding.findMany.mockResolvedValue([]);
+    db.accounts.mockResolvedValue([{ holdings: [] }]);
     await expect(getMarketFreshness("cash", "USD")).resolves.toEqual({
       lastPriceUpdate: null,
       quotes: [],
@@ -71,13 +76,24 @@ describe("portfolio freshness", () => {
   });
 
   it("does not invent an update time when all held prices are missing", async () => {
-    db.holding.findMany.mockResolvedValue([{ symbol: "A" }]);
+    db.accounts.mockResolvedValue([{ holdings: [{ symbol: "A", assetType: "STOCK" }] }]);
     db.priceCache.findMany.mockResolvedValue([]);
     expect(await getMarketFreshness("owner", "USD")).toMatchObject({
       lastPriceUpdate: null,
       quotes: [],
       missing: 1,
     });
+  });
+
+  it("reads the current sync time even if portfolio membership and prices did not change", async () => {
+    db.accounts.mockResolvedValue([{ holdings: [{ symbol: "A", assetType: "STOCK" }] }]);
+    const earlier = new Date("2026-12-15T08:00:00Z");
+    const later = new Date("2026-12-15T10:00:00Z");
+    db.priceCache.findMany
+      .mockResolvedValueOnce([{ symbol: "A", updatedAt: earlier }])
+      .mockResolvedValueOnce([{ symbol: "A", updatedAt: later }]);
+    expect((await getMarketFreshness("owner", "USD")).lastPriceUpdate).toBe(earlier.toISOString());
+    expect((await getMarketFreshness("owner", "USD")).lastPriceUpdate).toBe(later.toISOString());
   });
 
   it("ages individual quotes after 72 hours even without a navigation", () => {

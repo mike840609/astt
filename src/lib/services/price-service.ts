@@ -3,6 +3,7 @@ import type { Quote } from "yahoo-finance2/modules/quote";
 import { revalidateTag } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { getYahooClient, getYahooErrorStatus } from "@/lib/services/yahoo-client";
+import { quoteWithTimeout } from "@/lib/services/yahoo-quote";
 import { PRICE_REFRESH_TTL_MS } from "@/lib/refresh-policy";
 import { log, withTiming } from "@/lib/logger";
 import { chunk } from "@/lib/batch";
@@ -317,16 +318,7 @@ async function fetchYahooQuotes(
   // The timeout is per request, so after chunking it applies per chunk.
   const fetchSymbols = async (syms: string[]) => {
     const quotes = await withRetry(
-      () =>
-        Promise.race([
-          yahooFinance.quote(syms),
-          new Promise<never>((_, reject) =>
-            setTimeout(
-              () => reject(new Error("Yahoo Finance request timed out")),
-              FETCH_TIMEOUT_MS,
-            ),
-          ),
-        ]),
+      () => quoteWithTimeout(yahooFinance, syms, FETCH_TIMEOUT_MS),
       outOfBudget,
     );
     for (const q of Array.isArray(quotes) ? quotes : [quotes]) {
@@ -481,7 +473,8 @@ export async function fetchCryptoPrices(
                       next: { revalidate: 60, tags: ["prices:crypto"] },
                     } as RequestInit);
                     if (!res.ok) throw new Error(`CoinGecko returned HTTP ${res.status}`);
-                    return res.json() as Promise<Record<string, Record<string, number | null>>>;
+                    // Keep the timeout active while the response body streams.
+                    return (await res.json()) as Record<string, Record<string, number | null>>;
                   } finally {
                     clearTimeout(timeoutId);
                   }

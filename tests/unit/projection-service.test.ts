@@ -38,22 +38,7 @@ vi.mock("@/lib/logger", () => ({
 }));
 vi.mock("@/lib/prisma", () => ({
   prisma: {
-    netWorthSnapshot: {
-      findMany: vi.fn(async () =>
-        h.snapshots.map((s) => ({
-          id: s.id,
-          date: s.date,
-          createdAt: s.createdAt,
-          netWorth: s.netWorth,
-          totalAssets: s.totalAssets,
-          totalLiabilities: s.totalLiabilities,
-          baseCurrency: s.baseCurrency,
-          breakdown: s.breakdown,
-          label: s.label,
-          note: s.note,
-        })),
-      ),
-    },
+    $queryRaw: vi.fn(async () => h.snapshots),
     account: { findMany: vi.fn(async () => h.accounts) },
     cashTransaction: { findMany: vi.fn(async () => h.cashTransactions) },
   },

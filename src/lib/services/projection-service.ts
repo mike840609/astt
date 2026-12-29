@@ -3,7 +3,7 @@ import { getCachedNetWorthSummary } from "@/lib/services/net-worth-service";
 import { cacheLife, cacheTag } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { getAllExchangeRates, resolveRate } from "./exchange-rate-service";
-import { normalizeSnapshots } from "./history-service";
+import { normalizeSnapshots, queryYearEndSnapshots } from "./history-service";
 
 export interface ProjectionData {
   latestNetWorth: number;
@@ -30,37 +30,20 @@ export async function getProjectionData(
   cacheTag(`net-worth:${userId}`);
   cacheLife("hours");
 
-  const [snapshotsRaw, accountsRaw, allRatesMap] = await Promise.all([
-    prisma.netWorthSnapshot.findMany({
-      where: { userId },
-      select: {
-        id: true,
-        date: true,
-        createdAt: true,
-        netWorth: true,
-        totalAssets: true,
-        totalLiabilities: true,
-        baseCurrency: true,
-        breakdown: true,
-        label: true,
-        note: true,
-      },
-      orderBy: { date: "asc" },
-    }),
+  // The dashboard's live value is independent of the year-end readings.
+  // Fall back to the latest snapshot if live valuation is unavailable (#842).
+  const [snapshotsRaw, accountsRaw, allRatesMap, live] = await Promise.all([
+    queryYearEndSnapshots(userId),
     prisma.account.findMany({
       where: { userId },
       select: { id: true, currency: true, type: true, isActive: true },
     }),
     getAllExchangeRates(),
+    getCachedNetWorthSummary(userId, baseCurrency).catch(() => null),
   ]);
 
   const hasAccounts = accountsRaw.some((account) => account.isActive);
   const normalized = normalizeSnapshots(snapshotsRaw, allRatesMap, baseCurrency, accountsRaw);
-
-  // Start from the live net worth the dashboard shows ("from $X today"); the
-  // stored snapshot can be a day of price moves old (#842). The snapshot stays
-  // the fallback if the live summary can't be computed.
-  const live = await getCachedNetWorthSummary(userId, baseCurrency).catch(() => null);
 
   // Before the first nightly snapshot the live value is enough, but there is no
   // fallback for it: an empty account list, or a total that leaves out a currency

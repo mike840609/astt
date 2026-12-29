@@ -41,7 +41,7 @@ vi.mock("react", async (importOriginal) => {
   const actual = await importOriginal<typeof import("react")>();
   return { ...actual, cache: <T>(fn: T): T => fn };
 });
-vi.mock("next/cache", () => ({ cacheTag: () => {}, cacheLife: () => {} }));
+vi.mock("next/cache", () => ({ cacheTag: vi.fn(), cacheLife: () => {} }));
 vi.mock("@/lib/logger", () => ({
   log: { info: () => {}, warn: () => {}, error: () => {}, debug: () => {} },
   withTiming: <T>(_name: string, fn: () => T) => fn(),
@@ -408,6 +408,15 @@ describe("getFullNormalizedHistory (normalize + dedupe — locks E2)", () => {
 });
 
 describe("getAccountMonthlyCashFlow (occurrence-date bucketing — locks #498)", () => {
+  it("invalidates the nested cash-flow read when a batch changes account balances", async () => {
+    const { cacheTag } = await import("next/cache");
+    vi.mocked(cacheTag).mockClear();
+    await getAccountCashFlowRows("u1", "USD");
+    expect(vi.mocked(cacheTag).mock.calls.flat()).toEqual(
+      expect.arrayContaining(["accounts", "accounts:u1", "history:u1", "exchange-rates"]),
+    );
+  });
+
   function cashTx(over: Partial<CashTransactionFixture> = {}): CashTransactionFixture {
     return {
       amount: 100,

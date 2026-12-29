@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, afterAll } from "vitest";
+import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import {
   aggregateMonthlyChange,
   fillMonthRange,
@@ -96,6 +96,22 @@ describe("aggregateMonthlyChange", () => {
 });
 
 describe("fillMonthRange", () => {
+  it.each([
+    ["a history that starts next month", "2027-01-01", "2026-12-01"],
+    ["an invalid start", "invalid", "2026-12-01"],
+    ["an invalid end", "2026-12-01", "invalid"],
+  ])("returns no buckets for %s", (_case, start, end) => {
+    // Stop a regression before an unreachable end month exhausts the test process.
+    const guard = vi.spyOn(Date.prototype, "setUTCMonth").mockImplementation(() => {
+      throw new Error("An empty range must not advance the month");
+    });
+    try {
+      expect(fillMonthRange([], new Date(start), new Date(end))).toEqual([]);
+    } finally {
+      guard.mockRestore();
+    }
+  });
+
   it("pads missing months with isEmpty buckets", () => {
     const real = aggregateMonthlyChange([snap("2026-01-05", 100), snap("2026-03-05", 300)]);
     const filled = fillMonthRange(
@@ -951,6 +967,56 @@ describe("computeRemainingCostBasis", () => {
     expect(result.quantity).toBeCloseTo(10, 10);
     expect(result.costBasis).toBeCloseTo(1000, 10);
     expect(result.hasCostBasis).toBe(true);
+  });
+});
+
+describe("resolveContributions — snapshot instants", () => {
+  const accounts: AccountMeta[] = [
+    { id: "broker", name: "Broker", category: "BROKERAGE", type: "ASSET" },
+  ];
+  const cash = (contributions: number, changedAt?: string) => ({
+    accountId: "broker",
+    monthKey: "2026-02",
+    contributions,
+    changedAt,
+  });
+
+  it("uses the first qualifying gap for both trades and cash with unordered, repeated capture times", () => {
+    const instant = "2026-03-01T00:00:00.000Z";
+    const snapshots = [
+      { date: "2026-01-01", accountValues: { broker: 100 } },
+      { date: "2026-02-01", takenAt: instant, accountValues: { broker: 180 } },
+      { date: "2026-03-01", takenAt: "2026-02-28T00:00:00Z", accountValues: { broker: 190 } },
+      { date: "2026-04-01", takenAt: instant, accountValues: { broker: 200 } },
+      { date: "2026-05-01", accountValues: { broker: 240 } },
+    ];
+    const unpaidHoldingChanges = [{ accountId: "broker", changedAt: instant }];
+    // February's 80 change replaces the recorded 20. A millisecond later,
+    // the cash belongs to another gap but retains its recorded month.
+    const later = cash(5, "2026-03-01T00:00:00.001Z");
+    expect(
+      resolveContributions({ accounts, snapshots, unpaidHoldingChanges, unattributedDates: [] }, [
+        cash(20, instant),
+        later,
+      ]),
+    ).toEqual([later, { accountId: "broker", monthKey: "2026-02", contributions: 80 }]);
+  });
+
+  it("skips invalid instants, preserves undated totals and includes the exact legacy cutoff", () => {
+    const snapshots = [
+      { date: "2026-01-01", takenAt: "invalid", accountValues: { broker: 100 } },
+      { date: "2026-03-01", accountValues: { broker: 110 } },
+    ];
+    const undated = cash(2);
+    const atCutoff = cash(8, "2026-02-28T22:00:00.000Z");
+    expect(
+      resolveContributions({ accounts, snapshots, unattributedDates: [] }, [
+        undated,
+        cash(3, "invalid"),
+        atCutoff,
+        cash(6, "2026-02-28T22:00:00.001Z"),
+      ]),
+    ).toEqual([undated, atCutoff]);
   });
 });
 

@@ -1,6 +1,7 @@
 import "server-only";
 import { cacheLife } from "next/cache";
 import { prisma } from "@/lib/prisma";
+import { chunk } from "@/lib/batch";
 import { addCalendarDays, formatDateOnly } from "@/lib/calendar-date";
 import { taiwanCalendarDay } from "@/lib/app-day";
 import {
@@ -10,6 +11,7 @@ import {
   type EarningsSession,
 } from "@/lib/calendar-earnings";
 import { getYahooClient } from "@/lib/services/yahoo-client";
+import { quoteWithTimeout } from "@/lib/services/yahoo-quote";
 
 export type PortfolioEvent = { symbol: string; date: string } & (
   | { kind: "earnings"; session: EarningsSession; isEstimate: boolean }
@@ -22,11 +24,7 @@ async function getMarketEvents(symbols: string[]): Promise<PortfolioEvent[]> {
   "use cache";
   cacheLife("hours");
   const yahoo = await getYahooClient();
-  const quotes = await yahoo.quote(
-    symbols,
-    {},
-    { fetchOptions: { signal: AbortSignal.timeout(5000) } },
-  );
+  const quotes = await quoteWithTimeout(yahoo, symbols, 5_000);
   const events: PortfolioEvent[] = [];
   for (const quote of quotes) {
     const { symbol, dividendDate, earningsCallTimestampStart, earningsTimestamp } = quote;
@@ -70,9 +68,14 @@ export async function getPortfolioEvents(
     ...new Set([...holdings, ...stocks].map(({ symbol }) => symbol.trim().toUpperCase())),
   ].sort();
   const events: PortfolioEvent[] = [];
-  for (let i = 0; i < symbols.length; i += 50) {
-    const batch = await getMarketEvents(symbols.slice(i, i + 50));
-    events.push(...batch.filter(({ date }) => date >= from && date <= to));
+  // Overlap two quote batches at a time. A failed wave must stop the next
+  // requests and surface the same unavailable response as a single batch.
+  const batches = chunk(symbols, 50);
+  for (const wave of chunk(batches, 2)) {
+    const results = await Promise.all(wave.map((batch) => getMarketEvents(batch)));
+    for (const result of results) {
+      events.push(...result.filter(({ date }) => date >= from && date <= to));
+    }
   }
   return events.sort((a, b) => a.date.localeCompare(b.date) || a.symbol.localeCompare(b.symbol));
 }

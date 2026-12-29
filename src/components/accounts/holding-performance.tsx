@@ -1,6 +1,6 @@
 "use client";
 
-import { useLocale, useTranslations } from "next-intl";
+import { useFormatter, useTranslations } from "next-intl";
 import { formatCurrency, formatPrice, formatQuantity } from "@/lib/currencies";
 import { cn } from "@/lib/utils";
 import type { HoldingWithPrice } from "./holding-row";
@@ -11,14 +11,14 @@ function tone(value: number) {
 }
 
 function useSignedPercent() {
-  const locale = useLocale();
+  const format = useFormatter();
   return (ratio: number) =>
-    new Intl.NumberFormat(locale, {
+    format.number(ratio, {
       style: "percent",
       signDisplay: "exceptZero",
       minimumFractionDigits: 2,
       maximumFractionDigits: 2,
-    }).format(ratio);
+    });
 }
 
 /** Change since the previous close (24 hours for some crypto), signed. */
@@ -26,7 +26,7 @@ export function DayChange({
   holding,
   className,
 }: {
-  holding: HoldingWithPrice;
+  holding: Pick<HoldingWithPrice, "dayChange">;
   className?: string;
 }) {
   const percent = useSignedPercent();

@@ -1,5 +1,5 @@
 import "server-only";
-import * as Sentry from "@sentry/nextjs";
+import { getServerSentry } from "@/lib/server-sentry";
 
 type CronCheckIn = {
   id: string;
@@ -20,7 +20,8 @@ const snapshotMonitorConfig = {
 };
 
 export function startSnapshotCronCheckIn(): CronCheckIn | null {
-  if (!process.env.SENTRY_DSN) return null;
+  const Sentry = getServerSentry();
+  if (!Sentry) return null;
   try {
     const id = Sentry.captureCheckIn(
       { monitorSlug: SNAPSHOT_MONITOR_SLUG, status: "in_progress" },
@@ -36,7 +37,8 @@ export function finishSnapshotCronCheckIn(
   checkIn: CronCheckIn | null,
   status: "ok" | "error",
 ): void {
-  if (!checkIn || !process.env.SENTRY_DSN) return;
+  const Sentry = getServerSentry();
+  if (!checkIn || !Sentry) return;
   try {
     Sentry.captureCheckIn({
       monitorSlug: SNAPSHOT_MONITOR_SLUG,

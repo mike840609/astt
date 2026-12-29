@@ -1,7 +1,7 @@
 "use client";
 import { getPrivacyModeSnapshot, usePrivacyMode } from "@/components/layout/privacy-mode-context";
 
-import { useRef, useState, useEffect, useCallback, startTransition } from "react";
+import { useRef, useState, useEffect, useCallback, useMemo, startTransition } from "react";
 import { useRouter } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -14,11 +14,7 @@ import {
   parseQuickAddUnitPrice,
 } from "@/lib/amount-input";
 import type { SerializedTransaction } from "@/lib/types";
-import {
-  compareTransactionsDesc,
-  formatTransactionDateKey,
-  isBackdated,
-} from "@/lib/transaction-dates";
+import { groupTransactionsByDate, isBackdated } from "@/lib/transaction-dates";
 import { MoreHorizontal, Pencil, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -272,6 +268,10 @@ export function TransactionHistory({
     ("quantity" in changes || (changes.unitPrice != null && editingTx!.unitPrice != null));
 
   const [transactions, setTransactions] = useState<SerializedTransaction[]>([]);
+  const dateGroups = useMemo(
+    () => groupTransactionsByDate(transactions, locale),
+    [transactions, locale],
+  );
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [hasMore, setHasMore] = useState(false);
   const [isLoadingInitialData, setIsLoadingInitialData] = useState(true);
@@ -463,23 +463,6 @@ export function TransactionHistory({
       </Card>
     );
   }
-
-  // Group by the effective date (occurrenceDate ?? createdAt) so a backdated
-  // cash entry lands under the day it actually happened. The server pages by
-  // createdAt, so re-sort the accumulated rows or a backdated entry would
-  // split its date group.
-  const dateGroups = [...transactions]
-    .sort(compareTransactionsDesc)
-    .reduce<{ dateKey: string; items: SerializedTransaction[] }[]>((acc, tx) => {
-      const dateKey = formatTransactionDateKey(tx);
-      const last = acc[acc.length - 1];
-      if (last && last.dateKey === dateKey) {
-        last.items.push(tx);
-      } else {
-        acc.push({ dateKey, items: [tx] });
-      }
-      return acc;
-    }, []);
 
   const editFormBody = (
     <div className="space-y-4">
@@ -685,7 +668,7 @@ export function TransactionHistory({
                 {dateKey}
               </p>
               <div className="rounded-2xl overflow-hidden border border-border/40 bg-card">
-                {items.map((tx, index) => {
+                {items.map(({ tx, time }, index) => {
                   const isCash = (tx as SerializedTransaction & { isCash?: boolean }).isCash;
                   const typeVariant = cashTypeVariant(tx.type, Boolean(isCash));
                   const typeKey = cashTypeKey(tx.type, Boolean(isCash));
@@ -693,14 +676,6 @@ export function TransactionHistory({
                   const symbol = isCash ? null : (tx.holding?.symbol ?? null);
                   const displayQuantity = getDisplayQuantity(tx, Boolean(isCash));
                   const qty = `${displayQuantity > 0 ? "+" : ""}${formatQuantity(displayQuantity, tx.holding?.assetType ?? "")}`;
-                  // A backdated row's group header is its occurrence day, so
-                  // the entry clock time would be misleading — omit it.
-                  const time = tx.occurrenceDate
-                    ? ""
-                    : new Date(tx.createdAt).toLocaleTimeString(locale, {
-                        hour: "2-digit",
-                        minute: "2-digit",
-                      });
                   if (pendingDeleteIds.has(tx.id)) return null;
                   return (
                     <div key={tx.id}>

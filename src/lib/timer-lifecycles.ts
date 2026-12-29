@@ -51,22 +51,8 @@ export function refreshFreshnessClock() {
   if (freshnessListeners.size > 0) notifyFreshnessListeners();
 }
 
-export function startCooldownTicker(cooldownUntil: number, onTick: (now: number) => void) {
-  if (typeof window === "undefined" || cooldownUntil <= Date.now()) return () => {};
-
-  let active = true;
-  const interval = window.setInterval(() => {
-    const now = Date.now();
-    onTick(now);
-    if (now >= cooldownUntil) {
-      active = false;
-      window.clearInterval(interval);
-    }
-  }, 1_000);
-
-  return () => {
-    if (!active) return;
-    active = false;
-    window.clearInterval(interval);
-  };
+export function scheduleCooldownEnd(cooldownUntil: number, onEnd: () => void) {
+  if (typeof window === "undefined") return () => {};
+  const timer = window.setTimeout(onEnd, Math.max(0, cooldownUntil - Date.now()));
+  return () => window.clearTimeout(timer);
 }

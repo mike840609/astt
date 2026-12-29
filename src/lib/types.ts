@@ -301,16 +301,19 @@ export type SerializedGoal = {
   updatedAt: string;
 };
 
-export type GoalWithProgress = {
+export type GoalProgress = {
   goal: SerializedGoal;
   currentAmount: number;
   targetAmountInBase: number;
   progressPercent: number;
+  isCompleted: boolean;
+};
+
+export type GoalWithProgress = GoalProgress & {
   projectedDateLinear: string | null;
   projectedDateCAGR: string | null;
   /** Why an open goal has no projected date; null when it has one or never gets one. */
   projectionBlocker: "SHORT_HISTORY" | "NO_PACE" | null;
-  isCompleted: boolean;
 };
 
 export function serializeGoal(goal: Goal): SerializedGoal {

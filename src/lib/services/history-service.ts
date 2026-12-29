@@ -24,8 +24,13 @@ export interface SnapshotReconciliationWarning {
   baseCurrency: string;
 }
 
-/** Default history window: last 90 days. Keeps the query fast for the dashboard. */
 const DEFAULT_HISTORY_DAYS = 90;
+
+function recentHistoryStart() {
+  const from = new Date();
+  from.setDate(from.getDate() - DEFAULT_HISTORY_DAYS);
+  return from;
+}
 
 const SNAPSHOT_SELECT = {
   id: true,
@@ -81,52 +86,65 @@ export function isBetterDuplicate(
   return candidate.createdAt >= existing.createdAt;
 }
 
-/**
- * Pure transformation: convert and dedupe raw snapshots into NormalizedSnapshot[].
- * If multiple snapshots exist for the same date (e.g. manual + cron, or a
- * currency change), prefers the one whose baseCurrency already matches the
- * target; among equal matches, keeps the one with the greatest createdAt.
- */
+type BreakdownRow = Pick<SnapshotRow, "date" | "breakdown" | "baseCurrency" | "createdAt">;
+type DailySnapshot<T> = [date: string, row: T];
+
+/** Pick one row per calendar day before either view revalues its breakdown. */
+function dailySnapshots<T extends BreakdownRow>(
+  rows: T[],
+  targetBaseCurrency: string,
+): DailySnapshot<T>[] {
+  const byDate = new Map<string, T>();
+  const candidate = (row: T): DedupeCandidate => ({
+    matchesTarget: row.baseCurrency === targetBaseCurrency,
+    createdAt: row.createdAt,
+  });
+  for (const row of rows) {
+    const date = row.date.toISOString().split("T")[0];
+    const existing = byDate.get(date);
+    if (!existing || isBetterDuplicate(candidate(row), candidate(existing))) byDate.set(date, row);
+  }
+  return Array.from(byDate).sort(([a], [b]) => a.localeCompare(b));
+}
+
 export function normalizeSnapshots(
   snapshots: SnapshotRow[],
   allRatesMap: Map<string, number>,
   targetBaseCurrency: string,
   accounts: SnapshotAccountMeta[],
 ): NormalizedSnapshot[] {
-  const normalizedMap = new Map<string, DedupeCandidate & { normalized: NormalizedSnapshot }>();
-  const accountTypeMap = new Map(accounts.map((account) => [account.id, account.type]));
+  return normalizeDailySnapshots(
+    dailySnapshots(snapshots, targetBaseCurrency),
+    allRatesMap,
+    targetBaseCurrency,
+    accounts,
+  );
+}
 
-  for (const s of snapshots) {
-    const dateStr = s.date.toISOString().split("T")[0];
+function normalizeDailySnapshots(
+  snapshots: DailySnapshot<SnapshotRow>[],
+  allRatesMap: Map<string, number>,
+  targetBaseCurrency: string,
+  accounts: SnapshotAccountMeta[],
+): NormalizedSnapshot[] {
+  const accountTypeMap = new Map(accounts.map((account) => [account.id, account.type]));
+  return snapshots.map(([date, s]) => {
     const breakdownTotals = normalizeBreakdown(
       s.breakdown,
       accountTypeMap,
       allRatesMap,
       targetBaseCurrency,
     );
-
-    const normalized: NormalizedSnapshot = {
+    return {
       id: s.id,
-      date: dateStr,
+      date,
       createdAt: s.createdAt.toISOString(),
       ...(breakdownTotals ?? normalizeLegacyAggregates(s, allRatesMap, targetBaseCurrency)),
       baseCurrency: targetBaseCurrency,
       label: s.label,
       note: s.note,
     };
-
-    const candidate: DedupeCandidate = {
-      matchesTarget: s.baseCurrency === targetBaseCurrency,
-      createdAt: s.createdAt,
-    };
-    if (isBetterDuplicate(candidate, normalizedMap.get(dateStr))) {
-      normalizedMap.set(dateStr, { ...candidate, normalized });
-    }
-  }
-
-  return Array.from(normalizedMap.values())
-    .map((entry) => entry.normalized)
-    .sort((a, b) => a.date.localeCompare(b.date));
+  });
 }
 
 /** The type a snapshot entry carries itself, for accounts that were deleted since. */
@@ -216,15 +234,8 @@ export async function getNormalizedHistory(
   cacheTag("exchange-rates");
   cacheLife("hours");
 
-  const fromDate = new Date();
-  fromDate.setDate(fromDate.getDate() - DEFAULT_HISTORY_DAYS);
-
   const [snapshotsRaw, accountsRaw, allRatesMap] = await Promise.all([
-    prisma.netWorthSnapshot.findMany({
-      where: { userId, date: { gte: fromDate } },
-      select: SNAPSHOT_SELECT,
-      orderBy: { date: "asc" },
-    }),
+    querySnapshotRows(userId, recentHistoryStart()),
     prisma.account.findMany({
       where: { userId },
       select: { id: true, type: true },
@@ -252,6 +263,32 @@ export async function getFullNormalizedHistory(
   return fetchFullHistoryCached(userId, targetBaseCurrency);
 }
 
+// Projections need one closing value per calendar year. "date" is a PostgreSQL
+// DATE, so grouping it is independent of the server time zone. Keep every
+// currency on the last day for normalizeSnapshots' usual same-day tie-break.
+export function queryYearEndSnapshots(userId: string) {
+  return prisma.$queryRaw<SnapshotRow[]>`
+    SELECT s."id", s."date", s."createdAt", s."netWorth", s."totalAssets",
+           s."totalLiabilities", s."baseCurrency", s."breakdown", s."label", s."note"
+    FROM "NetWorthSnapshot" s
+    WHERE s."userId" = ${userId}
+      AND s."date" IN (
+        SELECT MAX("date") FROM "NetWorthSnapshot"
+        WHERE "userId" = ${userId}
+        GROUP BY EXTRACT(YEAR FROM "date")
+      )
+    ORDER BY s."date", s."baseCurrency"
+  `;
+}
+
+function querySnapshotRows(userId: string, from?: Date) {
+  return prisma.netWorthSnapshot.findMany({
+    where: { userId, ...(from ? { date: { gte: from } } : {}) },
+    select: SNAPSHOT_SELECT,
+    orderBy: [{ date: "asc" }, { baseCurrency: "asc" }],
+  });
+}
+
 async function fetchFullHistoryCached(
   userId: string,
   targetBaseCurrency: string,
@@ -266,11 +303,7 @@ async function fetchFullHistoryCached(
   cacheLife("hours");
 
   const [snapshotsRaw, accountsRaw, allRatesMap] = await Promise.all([
-    prisma.netWorthSnapshot.findMany({
-      where: { userId },
-      select: SNAPSHOT_SELECT,
-      orderBy: { date: "asc" },
-    }),
+    querySnapshotRows(userId),
     prisma.account.findMany({
       where: { userId },
       select: { id: true, type: true },
@@ -295,7 +328,7 @@ async function fetchFullHistoryRange(
     prisma.netWorthSnapshot.findMany({
       where,
       select: SNAPSHOT_SELECT,
-      orderBy: { date: "asc" },
+      orderBy: [{ date: "asc" }, { baseCurrency: "asc" }],
     }),
     prisma.account.findMany({
       where: { userId },
@@ -393,7 +426,9 @@ async function fetchLatestSnapshotCandidates(
   const newest = await prisma.netWorthSnapshot.findFirst({
     where: { userId },
     select: SNAPSHOT_SELECT,
-    orderBy: [{ date: "desc" }, { createdAt: "desc" }],
+    // On an exact capture-time tie, ascending full-history reads keep the
+    // last currency. The unique (userId, date, baseCurrency) key breaks ties.
+    orderBy: [{ date: "desc" }, { createdAt: "desc" }, { baseCurrency: "desc" }],
   });
   if (!newest) return [];
   if (newest.baseCurrency === targetBaseCurrency) return [newest];
@@ -502,6 +537,35 @@ export interface UnpaidHoldingChange {
   changedAt: string;
 }
 
+function queryHistoryAccounts(userId: string) {
+  return prisma.account.findMany({
+    where: { userId },
+    select: { id: true, name: true, category: true, type: true },
+  });
+}
+
+/**
+ * Analysis and goal projections need two views of the same history. Read
+ * each breakdown once, but keep the conversion rules separate: a legacy row
+ * can require aggregate fallback while still contributing account values.
+ */
+export async function getAnalysisHistory(
+  userId: string,
+  targetBaseCurrency: string,
+  window: "full" | "recent" = "full",
+) {
+  const [rows, accounts, rates] = await Promise.all([
+    querySnapshotRows(userId, window === "recent" ? recentHistoryStart() : undefined),
+    queryHistoryAccounts(userId),
+    getAllExchangeRates(),
+  ]);
+  const daily = dailySnapshots(rows, targetBaseCurrency);
+  return {
+    snapshots: normalizeDailySnapshots(daily, rates, targetBaseCurrency, accounts),
+    rawHistory: rawHistoryFromRows(daily, rates, targetBaseCurrency, accounts),
+  };
+}
+
 /**
  * Fetch raw NetWorthSnapshot breakdown data + account metadata for a user.
  * breakdown.value is in each account's own currency; this function converts
@@ -519,63 +583,57 @@ export async function getRawHistoryWithBreakdown(
     prisma.netWorthSnapshot.findMany({
       where: { userId, ...(from ? { date: { gte: from } } : {}) },
       select: { date: true, breakdown: true, baseCurrency: true, createdAt: true },
-      orderBy: { date: "asc" },
+      orderBy: [{ date: "asc" }, { baseCurrency: "asc" }],
     }),
-    prisma.account.findMany({
-      where: { userId },
-      select: { id: true, name: true, category: true, type: true },
-    }),
+    queryHistoryAccounts(userId),
     getAllExchangeRates(),
   ]);
 
-  // Dedupe by date (same tie-break as normalizeSnapshots): prefer the snapshot
-  // whose baseCurrency matches the target, then the greatest createdAt.
-  const dedupedMap = new Map<string, DedupeCandidate & { breakdown: unknown }>();
-  for (const s of snapshotsRaw) {
-    const dateStr = s.date.toISOString().split("T")[0];
-    const candidate: DedupeCandidate = {
-      matchesTarget: s.baseCurrency === targetBaseCurrency,
-      createdAt: s.createdAt,
-    };
-    if (isBetterDuplicate(candidate, dedupedMap.get(dateStr))) {
-      dedupedMap.set(dateStr, { ...candidate, breakdown: s.breakdown });
-    }
-  }
+  return rawHistoryFromRows(
+    dailySnapshots(snapshotsRaw, targetBaseCurrency),
+    allRatesMap,
+    targetBaseCurrency,
+    accountsRaw,
+  );
+}
 
+function rawHistoryFromRows(
+  daily: DailySnapshot<BreakdownRow>[],
+  allRatesMap: Map<string, number>,
+  targetBaseCurrency: string,
+  accountsRaw: AccountMeta[],
+): RawHistoryData {
   const liveAccountIds = new Set(accountsRaw.map((a) => a.id));
   const unattributedDates: string[] = [];
   const deletedTypes = new Map<string, AccountMeta["type"]>();
 
-  const snapshots: SnapshotBreakdown[] = Array.from(dedupedMap.entries())
-    .sort(([a], [b]) => a.localeCompare(b))
-    .map(([date, { breakdown, createdAt }]) => {
-      const accountValues: Record<string, number> = {};
-      let hasDeletedAccount = false;
-      const hasBreakdown =
-        !!breakdown && typeof breakdown === "object" && !Array.isArray(breakdown);
+  const snapshots: SnapshotBreakdown[] = daily.map(([date, { breakdown, createdAt }]) => {
+    const accountValues: Record<string, number> = {};
+    let hasDeletedAccount = false;
+    const hasBreakdown = !!breakdown && typeof breakdown === "object" && !Array.isArray(breakdown);
 
-      if (hasBreakdown) {
-        const raw = breakdown as Record<
-          string,
-          { value?: unknown; currency?: unknown; type?: unknown }
-        >;
-        for (const [accountId, entry] of Object.entries(raw)) {
-          const value = typeof entry?.value === "number" ? entry.value : Number(entry?.value ?? 0);
-          const currency = typeof entry?.currency === "string" ? entry.currency : "USD";
-          const rate = resolveRate(allRatesMap, currency, targetBaseCurrency) ?? 1;
-          accountValues[accountId] = value * rate;
-          if (!liveAccountIds.has(accountId)) {
-            hasDeletedAccount = true;
-            const type = entry && stampedType(entry);
-            if (type) deletedTypes.set(accountId, type);
-          }
+    if (hasBreakdown) {
+      const raw = breakdown as Record<
+        string,
+        { value?: unknown; currency?: unknown; type?: unknown }
+      >;
+      for (const [accountId, entry] of Object.entries(raw)) {
+        const value = typeof entry?.value === "number" ? entry.value : Number(entry?.value ?? 0);
+        const currency = typeof entry?.currency === "string" ? entry.currency : "USD";
+        const rate = resolveRate(allRatesMap, currency, targetBaseCurrency) ?? 1;
+        accountValues[accountId] = value * rate;
+        if (!liveAccountIds.has(accountId)) {
+          hasDeletedAccount = true;
+          const type = entry && stampedType(entry);
+          if (type) deletedTypes.set(accountId, type);
         }
       }
+    }
 
-      if (hasDeletedAccount) unattributedDates.push(date);
+    if (hasDeletedAccount) unattributedDates.push(date);
 
-      return { date, accountValues, takenAt: createdAt.toISOString(), hasBreakdown };
-    });
+    return { date, accountValues, takenAt: createdAt.toISOString(), hasBreakdown };
+  });
 
   const accounts: AccountMeta[] = accountsRaw.map((a) => ({
     id: a.id,
@@ -655,6 +713,8 @@ export async function getAccountCashFlowRows(
   baseCurrency: string,
 ): Promise<AccountMonthlyContribution[]> {
   "use cache";
+  // Batch postings invalidate accounts even if this user's snapshot is delayed.
+  cacheTag("accounts");
   cacheTag(`accounts:${userId}`);
   cacheTag(`history:${userId}`);
   cacheTag("exchange-rates");

@@ -35,6 +35,18 @@ test("the activity calendar ends today and older months stay reachable", async (
     await expect(day(oldest)).toHaveCount(0);
     await expect(later).toBeDisabled();
 
+    if (!isMobile) {
+      // Moving the tooltip should not leave stale labels or break keyboard dismissal.
+      const tooltip = page.getByRole("tooltip");
+      for (const date of fixture.snapshotDates.slice(-2)) {
+        await day(date).hover();
+        const label = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeZone: "UTC" });
+        await expect(tooltip).toContainText(label.format(new Date(date)));
+      }
+      await day(latest).press("Escape");
+      await expect(tooltip).toBeHidden();
+    }
+
     // On a phone the first presses scroll through the current twelve months.
     await expect(async () => {
       if (!(await day(oldest).count())) await earlier.click();

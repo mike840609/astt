@@ -5,6 +5,25 @@ import { refreshPricesForUser } from "@/lib/services/price-service";
 import { refreshExchangeRates } from "@/lib/services/exchange-rate-service";
 import { rateLimitCheckWithPrune, rateLimitKeyForSubject } from "@/lib/rate-limit";
 import { ok } from "@/lib/api-responses";
+import { chunk } from "@/lib/batch";
+import { RATE_REFRESH_CONCURRENCY } from "@/lib/refresh-policy";
+
+async function refreshUserRates(userId: string, options: { redactIdentifiers: boolean }) {
+  const [settings, accounts] = await Promise.all([
+    prisma.setting.findUnique({ where: { userId }, select: { baseCurrency: true } }),
+    prisma.account.groupBy({ by: ["currency"], where: { userId } }),
+  ]);
+  const base = settings?.baseCurrency ?? "USD";
+  const currencies = [base, ...accounts.map((a) => a.currency).filter((c) => c !== base)];
+
+  const results = [];
+  for (const group of chunk(currencies, RATE_REFRESH_CONCURRENCY)) {
+    results.push(
+      ...(await Promise.all(group.map((currency) => refreshExchangeRates(currency, options)))),
+    );
+  }
+  return results;
+}
 
 /**
  * P5 — unified market-data refresh. One function invocation covers what used
@@ -24,29 +43,11 @@ export const POST = withAuth(
     });
     if (limited) return limited;
 
-    // The user's currency universe: settings base currency plus every distinct
-    // account currency (rates for both directions resolve via USD cross-rates).
-    const [settings, accounts] = await Promise.all([
-      prisma.setting.findUnique({ where: { userId } }),
-      prisma.account.findMany({
-        where: { userId },
-        select: { currency: true },
-        distinct: ["currency"],
-      }),
-    ]);
-    const baseCurrency = settings?.baseCurrency ?? "USD";
-    const otherCurrencies = accounts.map((a) => a.currency).filter((c) => c !== baseCurrency);
-    const currencies = [baseCurrency, ...otherCurrencies];
-
+    // The price refresh does not depend on the settings or FX membership read.
+    const options = { redactIdentifiers: principal.kind === "demo" };
     const [priceResult, rateResults] = await Promise.all([
-      refreshPricesForUser(userId, { redactIdentifiers: principal.kind === "demo" }),
-      Promise.all(
-        currencies.map((currency) =>
-          refreshExchangeRates(currency, {
-            redactIdentifiers: principal.kind === "demo",
-          }),
-        ),
-      ),
+      refreshPricesForUser(userId, options),
+      refreshUserRates(userId, options),
     ]);
 
     const ratesUpdated = rateResults.reduce((sum, r) => sum + r.updated, 0);

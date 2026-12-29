@@ -43,7 +43,10 @@ export {
 export async function materializeDueRecurringTransactions(
   now: Date = new Date(),
   ruleId?: string,
+  deadlineAt?: number,
 ): Promise<{ created: number; rulesProcessed: number }> {
+  if (deadlineAt !== undefined && Date.now() >= deadlineAt)
+    return { created: 0, rulesProcessed: 0 };
   // Taiwan day, not UTC day: the 21:30 UTC cron IS the next Taipei morning,
   // and snapshot bucketing (app-day.ts) already lives on that calendar.
   const today = taiwanCalendarDay(now);
@@ -58,7 +61,11 @@ export async function materializeDueRecurringTransactions(
   });
 
   let created = 0;
+  let rulesProcessed = 0;
   for (const rule of dueRules) {
+    // Stop between atomic postings. Unvisited rules remain due for retry.
+    if (deadlineAt !== undefined && Date.now() >= deadlineAt) break;
+    rulesProcessed++;
     const { occurrences, nextRunDate } = computeDueOccurrences(rule, today);
     const endUtc = rule.endDate ? utcDateOnly(rule.endDate) : null;
     const stillActive = !endUtc || nextRunDate.getTime() <= endUtc.getTime();
@@ -118,7 +125,7 @@ export async function materializeDueRecurringTransactions(
         });
         if (res.count > 0) {
           await tx.account.update({
-            where: { id: rule.accountId },
+            where: { id: rule.accountId, isActive: true },
             data: { cashBalance: { increment: signedUnit.times(res.count) } },
           });
         }
@@ -138,7 +145,7 @@ export async function materializeDueRecurringTransactions(
     }
   }
 
-  return { created, rulesProcessed: dueRules.length };
+  return { created, rulesProcessed };
 }
 
 /** Lists an account's recurring rules (newest first). */

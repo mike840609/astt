@@ -4,6 +4,7 @@ import { Suspense, useCallback, useEffect, useRef, useState, useTransition } fro
 import type { SearchAccount } from "@/components/dashboard/quick-accounts";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
+import { DESKTOP_NAV_QUERY } from "@/hooks/use-is-mobile";
 import { usePrivacyMode } from "./privacy-mode-context";
 
 const DesktopCommandPaletteDialog = dynamic(
@@ -65,8 +66,9 @@ export function LazyCommandPalette({ accounts, userId }: PaletteData) {
       }
     };
 
+    const desktop = window.matchMedia(DESKTOP_NAV_QUERY);
     const onKeyDown = (event: KeyboardEvent) => {
-      if (view || !window.matchMedia("(min-width: 768px)").matches) return;
+      if (view || !desktop.matches || event.defaultPrevented) return;
 
       const target = event.target as HTMLElement | null;
       if (target?.closest("input,textarea,[contenteditable=true]")) return;
@@ -88,12 +90,6 @@ export function LazyCommandPalette({ accounts, userId }: PaletteData) {
       if ((event.metaKey || event.ctrlKey) && event.code === "Quote") {
         event.preventDefault();
         triggerRefresh();
-        return;
-      }
-
-      if ((event.metaKey || event.ctrlKey) && event.key === "\\") {
-        event.preventDefault();
-        toggleSidebar();
         return;
       }
 

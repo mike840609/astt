@@ -32,25 +32,62 @@ export function compareTransactionsDesc(
   return b.id.localeCompare(a.id);
 }
 
-/**
- * Localized day label for the ledger's date group headers. `occurrenceDate`
- * is a date-only value pinned to UTC midnight, so it must be formatted in UTC
- * — formatting it in a western-hemisphere local zone would render the
- * previous day.
- */
-export function formatTransactionDateKey(tx: TransactionDateFields, locale?: string): string {
-  const options: Intl.DateTimeFormatOptions = {
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-  };
-  if (tx.occurrenceDate) {
-    return new Date(tx.occurrenceDate).toLocaleDateString(locale, {
-      ...options,
+// A date-only occurrence is stored at UTC midnight. Ordinary entries belong to
+// the user's local day. Use UTC midnight as a common key for both, including
+// on daylight saving boundaries, and format each displayed day only once.
+function ledgerDay(tx: TransactionDateFields) {
+  if (tx.occurrenceDate) return Date.parse(tx.occurrenceDate);
+  const local = new Date(tx.createdAt);
+  return Date.UTC(local.getFullYear(), local.getMonth(), local.getDate());
+}
+
+const dayFormatters = new Map<string, Intl.DateTimeFormat>();
+
+function formatDay(day: number, locale?: string) {
+  const key = locale ?? "";
+  let formatter = dayFormatters.get(key);
+  if (!formatter) {
+    formatter = new Intl.DateTimeFormat(locale, {
+      year: "numeric",
+      month: "short",
+      day: "numeric",
       timeZone: "UTC",
     });
+    dayFormatters.set(key, formatter);
   }
-  return new Date(tx.createdAt).toLocaleDateString(locale, options);
+  return formatter.format(day);
+}
+
+export function formatTransactionDateKey(tx: TransactionDateFields, locale?: string): string {
+  return formatDay(ledgerDay(tx), locale);
+}
+
+// A UTC-midnight entry can sort between two entries on a different local day.
+// Bucket all loaded pages first, then retain the ledger's tie-breaks within a day.
+export function groupTransactionsByDate<T extends TransactionDateFields>(
+  transactions: readonly T[],
+  locale: string,
+) {
+  if (!transactions.length) return [];
+  const groups = new Map<number, T[]>();
+  for (const tx of transactions) {
+    const day = ledgerDay(tx);
+    const items = groups.get(day);
+    if (items) items.push(tx);
+    else groups.set(day, [tx]);
+  }
+
+  const clock = new Intl.DateTimeFormat(locale, { hour: "2-digit", minute: "2-digit" });
+  return [...groups]
+    .sort(([a], [b]) => b - a)
+    .map(([day, rows]) => ({
+      dateKey: formatDay(day, locale),
+      items: rows.sort(compareTransactionsDesc).map((tx) => ({
+        tx,
+        // A date-only entry has no meaningful time on its occurrence day.
+        time: tx.occurrenceDate ? "" : clock.format(new Date(tx.createdAt)),
+      })),
+    }));
 }
 
 /**

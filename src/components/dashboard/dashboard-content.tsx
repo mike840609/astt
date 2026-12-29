@@ -7,6 +7,8 @@ import { getMarketFreshness } from "@/lib/services/market-freshness";
 import { LargeTitleHeading } from "@/components/layout/large-title-heading";
 import { NetWorthCard } from "@/components/dashboard/net-worth-card";
 import {
+  LazyAccountsSummary as AccountsSummary,
+  LazyHistoryHeatmap as HistoryHeatmap,
   LazyAllocationChart,
   LazyCurrencyExposureChart,
   LazyPortfolioHeatmap as PortfolioHeatmap,
@@ -14,7 +16,6 @@ import {
 import { TrendChartSkeleton } from "@/components/dashboard/trend-chart-skeleton";
 import { computeConcentration } from "@/lib/services/analysis-service";
 import { AccountsRow } from "./accounts-row";
-import { AccountsSummary } from "@/components/dashboard/accounts-summary";
 import { DashboardActions } from "@/components/dashboard/dashboard-actions";
 import {
   getCachedNetWorthSummary,
@@ -24,12 +25,11 @@ import {
 import { getAllExchangeRates, resolveRate } from "@/lib/services/exchange-rate-service";
 import { getOrCreateSettings } from "@/lib/services/settings-service";
 import {
-  getFullNormalizedHistory,
+  getFullNormalizedHistory as readFullHistory,
   getLatestSnapshotBaseline,
 } from "@/lib/services/history-service";
-import { HistoryHeatmap } from "@/components/history/history-heatmap";
 import { ActiveDayBoundary } from "@/components/history/active-day-context";
-import { computeGoalsWithProgress } from "@/lib/services/goal-service";
+import { computeGoalProgress } from "@/lib/services/goal-service";
 import { DashboardSummary, SummarySlot } from "./dashboard-summary";
 import { PeriodChangesCard } from "./period-changes-card";
 import { periodChanges } from "./period-changes";
@@ -55,10 +55,12 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { DashboardOnboarding } from "./dashboard-onboarding";
 import { getCachedTrackedStocks } from "@/lib/services/stock-watch-service";
 import { countActiveAccounts } from "@/lib/services/account-service";
-import type { GoalWithProgress } from "@/lib/types";
+import type { GoalProgress } from "@/lib/types";
 
 /** Shared by the hero, the period changes and the actions bar within one render. */
 const fetchPreviousSnapshot = cache(getLatestSnapshotBaseline);
+// The chart and change summary share a decoded history during this render.
+const getFullNormalizedHistory = cache(readFullHistory);
 
 /* ---------- Streaming section components ---------- */
 
@@ -159,7 +161,7 @@ async function GoalsMilestoneSection({
   userId: string;
   baseCurrency: string;
 }) {
-  const goalsWithProgress = await computeGoalsWithProgress(userId, baseCurrency);
+  const goalsWithProgress = await computeGoalProgress(userId, baseCurrency);
   // No goals: the planning rail would otherwise be empty and Projections (a
   // sub-tab of /goals) would have no dashboard scent. Surface a projection entry
   // instead so the feature stays discoverable for goal-less users.
@@ -175,7 +177,7 @@ async function GoalsMilestoneSection({
   const byProgress = active
     .filter((g) => !g.goal.targetDate)
     .sort((a, b) => b.progressPercent - a.progressPercent);
-  const featured: GoalWithProgress | null =
+  const featured: GoalProgress | null =
     withDeadline[0] ?? byProgress[0] ?? goalsWithProgress[0] ?? null;
 
   return (

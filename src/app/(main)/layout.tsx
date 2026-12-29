@@ -2,7 +2,8 @@ import { getEventFeedVersion } from "@/lib/services/event-feed-version";
 import { EventFeedProvider } from "@/components/stocks/event-feed-provider";
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
+import { isMobileUserAgent } from "@/lib/mobile-hub-route";
 import { redirect } from "next/navigation";
 import { Sidebar, MobileNav } from "@/components/layout/sidebar";
 import type { Profile } from "@/components/layout/profile-menu";
@@ -27,15 +28,18 @@ import { getQuickAccounts } from "@/components/dashboard/quick-accounts";
 
 async function SidebarWithSession({
   userId,
+  initialMobile,
   defaultCollapsed,
   profile,
 }: {
   userId: string;
+  initialMobile: boolean;
   defaultCollapsed: boolean;
   profile: Profile;
 }) {
   return (
     <Sidebar
+      initialMobile={initialMobile}
       accounts={await getQuickAccounts(userId)}
       profile={profile}
       defaultCollapsed={defaultCollapsed}
@@ -77,7 +81,9 @@ async function AuthenticatedMainLayout({
 
   // Seed the sidebar's collapsed width from the cookie so SSR matches the saved
   // preference (no expanded→collapsed flash on reload).
-  const defaultCollapsed = (await cookies()).get("asset-tracker:sidebar-collapsed")?.value === "1";
+  const [cookieStore, requestHeaders] = await Promise.all([cookies(), headers()]);
+  const initialMobile = isMobileUserAgent(requestHeaders.get("user-agent"));
+  const defaultCollapsed = cookieStore.get("asset-tracker:sidebar-collapsed")?.value === "1";
 
   return (
     <div className="contents">
@@ -86,9 +92,16 @@ async function AuthenticatedMainLayout({
           <LargeTitleProvider>
             <PullToRefreshProvider>
               <Suspense
-                fallback={<Sidebar defaultCollapsed={defaultCollapsed} appVersion={APP_VERSION} />}
+                fallback={
+                  <Sidebar
+                    initialMobile={initialMobile}
+                    defaultCollapsed={defaultCollapsed}
+                    appVersion={APP_VERSION}
+                  />
+                }
               >
                 <SidebarWithSession
+                  initialMobile={initialMobile}
                   userId={context.principal.userId}
                   defaultCollapsed={defaultCollapsed}
                   profile={{ ...avatar, email: context.session.user.email }}

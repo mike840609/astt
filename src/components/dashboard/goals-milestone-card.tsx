@@ -6,13 +6,13 @@ import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { formatCurrency } from "@/lib/currencies";
 import { SummaryTitle, useSummaryHighlight } from "./dashboard-summary";
 import { ArrowRight, CheckCircle2, TrendingUp } from "lucide-react";
-import type { GoalWithProgress } from "@/lib/types";
+import type { GoalProgress } from "@/lib/types";
 import { usePrivacyMode } from "@/components/layout/privacy-mode-context";
 
 const HIDDEN = "***";
 
 interface GoalsMilestoneCardProps {
-  featured: GoalWithProgress | null;
+  featured: GoalProgress | null;
   totalGoals: number;
   baseCurrency: string;
 }

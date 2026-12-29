@@ -123,8 +123,9 @@ export function fillMonthRange(
   // boundary back a month in any timezone west of UTC (#507), dropping the current
   // month and prepending a phantom empty one.
   const cursor = new Date(Date.UTC(rangeStart.getUTCFullYear(), rangeStart.getUTCMonth(), 1));
-  const endKey = `${rangeEnd.getUTCFullYear()}-${String(rangeEnd.getUTCMonth() + 1).padStart(2, "0")}`;
-  while (true) {
+  // An imported history may start after the current month. Advancing until a
+  // matching key appears would never terminate for that range or an invalid date.
+  while (cursor <= rangeEnd) {
     const year = cursor.getUTCFullYear();
     const month = cursor.getUTCMonth();
     const monthKey = `${year}-${String(month + 1).padStart(2, "0")}`;
@@ -141,7 +142,6 @@ export function fillMonthRange(
         isEmpty: true,
       },
     );
-    if (monthKey === endKey) break;
     cursor.setUTCMonth(cursor.getUTCMonth() + 1);
   }
   return result;
@@ -473,13 +473,26 @@ export function resolveContributions(
   );
   if (captured.length === 0) return flows;
 
-  const takenAt = captured.map((s) =>
-    s.takenAt ? Date.parse(s.takenAt) : snapshotCronInstant(s.date).getTime(),
-  );
+  // History is in calendar order, but imported capture times can go backwards.
+  // The running maximum first reaches a change at exactly the same snapshot
+  // as a forward scan, and lets every trade and cash row use binary search.
+  let latest = -Infinity;
+  const latestTakenAt = captured.map((s) => {
+    const takenAt = s.takenAt ? Date.parse(s.takenAt) : snapshotCronInstant(s.date).getTime();
+    if (takenAt > latest) latest = takenAt;
+    return latest;
+  });
   /** Index of the first snapshot that includes a change; -1 when none does yet. */
   const gapOf = (changedAt: string) => {
     const at = Date.parse(changedAt);
-    return takenAt.findIndex((t) => t >= at);
+    let low = 0;
+    let high = latestTakenAt.length;
+    while (low < high) {
+      const mid = Math.floor((low + high) / 2);
+      if (latestTakenAt[mid] >= at) high = mid;
+      else low = mid + 1;
+    }
+    return low < latestTakenAt.length ? low : -1;
   };
   const key = (accountId: string, gap: number) => `${accountId}:${gap}`;
   const unpaid = new Set(unpaidHoldingChanges.map((c) => key(c.accountId, gapOf(c.changedAt))));

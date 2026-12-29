@@ -24,6 +24,7 @@ type RefreshRatesResult = {
 };
 
 type RefreshExchangeRatesOptions = {
+  deadlineAt?: number;
   force?: boolean;
   redactIdentifiers?: boolean;
 };
@@ -247,17 +248,6 @@ export function ratesInto(
 }
 
 /**
- * Race a promise against a timeout. Returns fallback if the promise
- * doesn't resolve within `ms` milliseconds.
- */
-function withTimeout<T>(promise: Promise<T>, ms: number, fallback: T): Promise<T> {
-  return Promise.race([
-    promise,
-    new Promise<T>((resolve) => setTimeout(() => resolve(fallback), ms)),
-  ]);
-}
-
-/**
  * Fetch exchange rates from external APIs with a timeout guard.
  * Returns {} if all sources fail or timeout.
  *
@@ -265,8 +255,12 @@ function withTimeout<T>(promise: Promise<T>, ms: number, fallback: T): Promise<T
  */
 export async function fetchExchangeRates(
   base: string,
-  options: { redactIdentifiers?: boolean } = {},
+  options: Pick<RefreshExchangeRatesOptions, "redactIdentifiers" | "deadlineAt"> = {},
 ): Promise<Record<string, number>> {
+  const remaining = (options.deadlineAt ?? Infinity) - Date.now();
+  if (remaining <= 0) return {};
+  const controller = new AbortController();
+  const { signal } = controller;
   const doFetch = async (): Promise<Record<string, number>> => {
     // Primary: Frankfurter (ECB data, reliable but limited to the currencies
     // the ECB publishes). Skip it entirely for bases it can't serve (e.g.
@@ -279,6 +273,7 @@ export async function fetchExchangeRates(
       const frankfurterStart = Date.now();
       try {
         const res = await fetch(`https://api.frankfurter.dev/v1/latest?base=${base}`, {
+          signal,
           next: { revalidate: 3600 },
         });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -296,6 +291,7 @@ export async function fetchExchangeRates(
         );
         return data.rates as Record<string, number>;
       } catch (error) {
+        if (signal.aborted) return {};
         // Transient failure for a supported base; fall through to backup.
         log.warn(
           "rates.frankfurter.fallback",
@@ -321,6 +317,7 @@ export async function fetchExchangeRates(
         "rates.er_api.fetch",
         async () => {
           const res = await fetch(`https://open.er-api.com/v6/latest/${base}`, {
+            signal,
             next: { revalidate: 3600 },
           });
           const data = await res.json();
@@ -345,7 +342,21 @@ export async function fetchExchangeRates(
     return {};
   };
 
-  return withTimeout(doFetch(), RATE_FETCH_TIMEOUT_MS, {});
+  // One deadline covers both providers and their bodies. Keep the race so
+  // even a transport that ignores cancellation cannot block the refresh.
+  const timeout = Promise.withResolvers<Record<string, number>>();
+  const timer = setTimeout(
+    () => {
+      controller.abort();
+      timeout.resolve({});
+    },
+    Math.min(remaining, RATE_FETCH_TIMEOUT_MS),
+  );
+  try {
+    return await Promise.race([doFetch(), timeout.promise]);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 /**
@@ -501,48 +512,33 @@ export async function getUnresolvedRatePairs(
   cacheTag(`goals:${userId}`);
   cacheTag("snapshots");
   cacheTag(`history:${userId}`);
+  cacheTag("prices");
   cacheLife("minutes");
 
-  const [accounts, goals, snapshotCurrencies, allRatesMap] = await Promise.all([
-    prisma.account.findMany({
-      where: { userId, isActive: true },
-      // Open positions only: a closed one is worth zero, so its rate converts nothing.
-      select: {
-        currency: true,
-        holdings: { where: { quantity: { gt: 0 } }, select: { currency: true, symbol: true } },
-      },
-    }),
-    prisma.goal.findMany({ where: { userId }, select: { targetCurrency: true } }),
-    // Prisma's in-memory distinct otherwise transfers every historical row
-    // to the app just to render the shared currency warning.
-    prisma.netWorthSnapshot.groupBy({
-      by: ["baseCurrency"],
-      where: { userId },
-    }),
+  // The layout only needs distinct denominations. A single query avoids
+  // transferring every holding, then sending its symbol back for price FX.
+  // A held symbol may be quoted in a different currency from its position.
+  const [currencies, allRatesMap] = await Promise.all([
+    prisma.$queryRaw<{ currency: string }[]>`
+      WITH active_accounts AS (
+        SELECT id, currency FROM "Account"
+        WHERE "userId" = ${userId} AND "isActive"
+      ), positions AS (
+        SELECT h.currency, h.symbol FROM "Holding" h
+        JOIN active_accounts a ON a.id = h."accountId"
+        WHERE h.quantity > 0
+      )
+      SELECT currency FROM active_accounts
+      UNION SELECT currency FROM positions
+      UNION SELECT p.currency FROM "PriceCache" p JOIN positions USING (symbol)
+      UNION SELECT "targetCurrency" FROM "Goal" WHERE "userId" = ${userId}
+      UNION SELECT "baseCurrency" FROM "NetWorthSnapshot" WHERE "userId" = ${userId}
+    `,
     getAllExchangeRates(),
   ]);
 
-  const currencies = new Set<string>();
-  for (const account of accounts) {
-    currencies.add(account.currency);
-    for (const holding of account.holdings) currencies.add(holding.currency);
-  }
-  // Cached prices can be denominated differently from the holding's stored
-  // currency (see net-worth-service's marketValue conversion comment).
-  const symbols = accounts.flatMap((a) => a.holdings.map((h) => h.symbol));
-  if (symbols.length > 0) {
-    const prices = await prisma.priceCache.findMany({
-      where: { symbol: { in: symbols } },
-      select: { currency: true },
-      distinct: ["currency"],
-    });
-    for (const price of prices) currencies.add(price.currency);
-  }
-  for (const goal of goals) currencies.add(goal.targetCurrency);
-  for (const snapshot of snapshotCurrencies) currencies.add(snapshot.baseCurrency);
-
   const unresolved: string[] = [];
-  for (const currency of currencies) {
+  for (const { currency } of currencies) {
     if (currency === baseCurrency) continue;
     if (resolveRate(allRatesMap, currency, baseCurrency) === undefined) {
       unresolved.push(`${currency}→${baseCurrency}`);

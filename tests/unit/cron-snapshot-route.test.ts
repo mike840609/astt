@@ -237,6 +237,7 @@ vi.mock("@/lib/prisma", () => {
           const cursorIndex = args?.cursor
             ? users.findIndex((user) => user.id === args.cursor?.id)
             : -1;
+          if (args?.cursor && cursorIndex < 0) return [];
           const start = cursorIndex < 0 ? 0 : cursorIndex + (args?.skip ?? 0);
           return users.slice(start, args?.take ? start + args.take : undefined);
         },
@@ -655,6 +656,8 @@ describe("snapshot cron route", () => {
       h.underlyingQuotes = { AAPL: { price: 101.07, currency: "USD" } };
       try {
         await expectDeferred("expiry_window");
+        expect(h.events).not.toContain("options:underlying-quoted");
+        expect(h.rateMapLoads).toBe(1); // Only the post-refresh snapshot read.
       } finally {
         vi.useRealTimers();
       }
@@ -746,6 +749,37 @@ describe("snapshot cron route", () => {
       ];
 
       await expectDeferred("missing_option_terms");
+      expect(h.events).not.toContain("options:underlying-quoted");
+      expect(h.rateMapLoads).toBe(1);
+    });
+
+    it("requests only the distinct underlyings of contracts eligible for settlement", async () => {
+      h.expiredOptions = [
+        { id: "old", quantity: 1, underlyingSymbol: "OLD", expiration: new Date(0) },
+        { id: "no-strike", quantity: 1, underlyingSymbol: "INCOMPLETE", strike: null },
+        { id: "no-type", quantity: 1, underlyingSymbol: "UND", optionType: null },
+        { id: "call", quantity: 1, underlyingSymbol: "UND", strike: 1 },
+        { id: "put", quantity: 1, underlyingSymbol: "UND", strike: 3, optionType: "PUT" },
+      ];
+      h.underlyingQuotes = { UND: { price: 2, currency: "USD" } };
+      const { GET } = await import("@/app/api/cron/snapshot/route");
+
+      const response = await GET(
+        new Request("http://unit.test/api/cron/snapshot", {
+          headers: { authorization: "Bearer test-secret" },
+        }),
+      );
+
+      expect(response.status).toBe(200);
+      expect(h.underlyingSymbolsFetched).toEqual(["UND"]);
+      expect(h.events.filter((event) => event.endsWith(":sell-recorded"))).toEqual([
+        "option:call:sell-recorded",
+        "option:put:sell-recorded",
+      ]);
+      expect(h.cashCredits).toEqual([
+        { accountId: "call-account", increment: "100" },
+        { accountId: "put-account", increment: "100" },
+      ]);
     });
 
     it("settles before the price refresh, so the sweep never depends on PriceCache", async () => {
@@ -889,7 +923,48 @@ describe("snapshot cron route", () => {
     expect(finishSnapshotCronCheckIn).toHaveBeenCalledWith("check-in", "error");
   });
 
+  it("invalidates committed cash and prices even when the post-refresh FX read fails", async () => {
+    const { GET } = await import("@/app/api/cron/snapshot/route");
+    const { getFreshExchangeRates, refreshExchangeRates } =
+      await import("@/lib/services/exchange-rate-service");
+    const { materializeDueRecurringTransactions } =
+      await import("@/lib/services/recurring-cash-service");
+    vi.mocked(materializeDueRecurringTransactions).mockResolvedValueOnce({
+      created: 1,
+      rulesProcessed: 1,
+    });
+    h.priceRefreshResult = { outcome: "success", changed: 1, updated: 1, errors: [] };
+    vi.mocked(refreshExchangeRates).mockResolvedValueOnce({
+      updated: 1,
+      changed: 1,
+      skippedFresh: false,
+      nextRefreshAt: null,
+      fetchFailed: false,
+    });
+    vi.mocked(getFreshExchangeRates).mockRejectedValueOnce(new Error("FX read failed"));
+
+    const response = await GET(
+      new Request("http://unit.test/api/cron/snapshot", {
+        headers: { authorization: "Bearer test-secret" },
+      }),
+    );
+
+    expect(response.status).toBe(500);
+    expect(h.events).toEqual(
+      expect.arrayContaining([
+        "revalidate:accounts",
+        "revalidate:prices",
+        "revalidate:prices:crypto",
+        "revalidate:exchange-rates",
+        "revalidate:net-worth",
+      ]),
+    );
+    expect(h.events).not.toContain("snapshot:user1");
+    expect(h.events).not.toContain("revalidate:snapshots");
+  });
+
   it("fails the audit and skips stale-price snapshots when every due price fetch fails", async () => {
+    h.previousCursor = "prior-user";
     h.priceRefreshResult = {
       updated: 0,
       changed: 0,
@@ -909,6 +984,10 @@ describe("snapshot cron route", () => {
 
     expect(response.status).toBe(500);
     expect(h.events.filter((event) => event.startsWith("snapshot:"))).toEqual([]);
+    expect(prisma.cronRun.create).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ cursor: h.previousCursor }) }),
+    );
+    expect(vi.mocked(prisma.cronRun.update).mock.calls[0][0].data).not.toHaveProperty("cursor");
     expect(log.error).toHaveBeenCalledWith(
       "cron.prices.refresh_failed",
       expect.objectContaining({ errors: h.priceRefreshResult.errors }),
@@ -1028,6 +1107,37 @@ describe("snapshot cron route", () => {
       );
     });
 
+    it.each([
+      { count: 200, cursor: null, start: 0 },
+      { count: 400, cursor: null, start: 0 },
+      { count: 201, cursor: "user0", start: 1 },
+      { count: 3, cursor: "user2", start: 0 },
+      { count: 3, cursor: "deleted", start: 0 },
+    ])(
+      "snapshots each due user once with $count users and cursor $cursor",
+      async ({ count, cursor, start }) => {
+        h.users = manyUsers(count);
+        h.previousCursor = cursor;
+        const { GET } = await import("@/app/api/cron/snapshot/route");
+
+        const response = await GET(
+          new Request("http://unit.test/api/cron/snapshot", {
+            headers: { authorization: "Bearer test-secret" },
+          }),
+        );
+
+        expect(response.status).toBe(200);
+        const expectedUsers = h.users.slice(start);
+        expect(h.inputLoads.flat()).toHaveLength(expectedUsers.length);
+        expect(h.events.filter((event) => event.startsWith("snapshot:"))).toHaveLength(
+          expectedUsers.length,
+        );
+        await expect(response.json()).resolves.toMatchObject({
+          data: { snapshotIds: expectedUsers.map(({ id }) => `snapshot-${id}`) },
+        });
+      },
+    );
+
     it("resumes after the cursor left by a budget-exhausted run", async () => {
       h.users = manyUsers(3);
       h.previousCursor = "user0";
@@ -1138,8 +1248,15 @@ describe("snapshot cron route", () => {
       );
 
       const expected = new Date("2026-07-06T00:00:00.000Z");
-      expect(vi.mocked(materializeDueRecurringTransactions)).toHaveBeenCalledWith(expected);
-      expect(vi.mocked(materializeDueInvestments)).toHaveBeenCalledWith(expected);
+      expect(vi.mocked(materializeDueRecurringTransactions)).toHaveBeenCalledWith(
+        expected,
+        undefined,
+        expect.any(Number),
+      );
+      expect(vi.mocked(materializeDueInvestments)).toHaveBeenCalledWith(expected, undefined, {
+        rates: expect.any(Map),
+        deadlineAt: expect.any(Number),
+      });
     } finally {
       vi.useRealTimers();
     }
@@ -1193,8 +1310,15 @@ describe("snapshot cron route", () => {
           cashDebit: 0,
         },
       });
-      expect(vi.mocked(materializeDueRecurringTransactions)).toHaveBeenCalledWith(businessDay);
-      expect(vi.mocked(materializeDueInvestments)).toHaveBeenCalledWith(businessDay);
+      expect(vi.mocked(materializeDueRecurringTransactions)).toHaveBeenCalledWith(
+        businessDay,
+        undefined,
+        expect.any(Number),
+      );
+      expect(vi.mocked(materializeDueInvestments)).toHaveBeenCalledWith(businessDay, undefined, {
+        rates: expect.any(Map),
+        deadlineAt: expect.any(Number),
+      });
       expect(h.snapshotOpts).toEqual([expect.objectContaining({ fresh: true, businessDay })]);
       expect(h.events.indexOf("option:expired-before-day:zeroed")).toBeLessThan(
         h.events.indexOf("option:expired-before-day:sell-recorded"),
@@ -1235,8 +1359,15 @@ describe("snapshot cron route", () => {
         },
         include: { account: { select: { id: true, currency: true } } },
       });
-      expect(vi.mocked(materializeDueRecurringTransactions)).toHaveBeenCalledWith(businessDay);
-      expect(vi.mocked(materializeDueInvestments)).toHaveBeenCalledWith(businessDay);
+      expect(vi.mocked(materializeDueRecurringTransactions)).toHaveBeenCalledWith(
+        businessDay,
+        undefined,
+        expect.any(Number),
+      );
+      expect(vi.mocked(materializeDueInvestments)).toHaveBeenCalledWith(businessDay, undefined, {
+        rates: expect.any(Map),
+        deadlineAt: expect.any(Number),
+      });
       expect(h.snapshotOpts).toEqual([expect.objectContaining({ fresh: true, businessDay })]);
     } finally {
       vi.useRealTimers();

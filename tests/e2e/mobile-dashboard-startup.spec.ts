@@ -49,6 +49,7 @@ test("mobile dashboard loads the visible total first and reveals lower cards onc
     const html = await response!.text();
     expect(html).not.toContain('role="gridcell"');
     expect(html).toContain("data-app-launch");
+    expect(html).not.toContain('data-testid="desktop-sidebar"');
     await expect(page.locator('head link[rel="apple-touch-startup-image"]').first()).toBeAttached();
     const card = page.getByTestId("net-worth-card");
     await expect(card.locator("[title]").first()).toBeVisible({ timeout: 15000 });
@@ -107,4 +108,43 @@ test("mobile dashboard loads the visible total first and reveals lower cards onc
   } finally {
     await cleanupAnalysisFixture(fixture);
   }
+});
+
+test("the phone mounts desktop navigation on rotation and remembers the collapsed width", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!isMobile);
+  await page.setViewportSize({ width: 390, height: 700 });
+  await page.goto("/accounts");
+  const sidebar = page.getByTestId("desktop-sidebar");
+  await expect(page.getByRole("main")).toBeVisible();
+  await expect(sidebar).toHaveCount(0);
+  await page.setViewportSize({ width: 1024, height: 600 });
+  await sidebar.getByRole("button", { name: "Collapse sidebar" }).click();
+  await expect(sidebar).toHaveCSS("width", "72px");
+  await page.setViewportSize({ width: 390, height: 700 });
+  await expect(sidebar).toHaveCount(0);
+  await page.setViewportSize({ width: 1024, height: 600 });
+  await expect(sidebar).toHaveCSS("width", "72px");
+
+  // At 14px the md: desktop layout starts at 672 CSS pixels. A fixed 768px
+  // mount threshold would leave the user without either navigation control.
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Page.setFontSizes", { fontSizes: { standard: 14 } });
+  await page.setViewportSize({ width: 700, height: 600 });
+  await expect(page.getByRole("navigation", { name: "Tab bar" })).toBeHidden();
+  await expect(sidebar).toBeVisible();
+  await page.keyboard.press("Control+b");
+  await expect(sidebar.getByRole("button", { name: "Collapse sidebar" })).toBeVisible();
+  await page.keyboard.press("Control+Backslash");
+  await expect(sidebar).toHaveCSS("width", "72px");
+  await page.keyboard.press("Control+k");
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("combobox")).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await page.setViewportSize({ width: 650, height: 600 });
+  await expect(sidebar).toHaveCount(0);
+  await expect(page.getByRole("navigation", { name: "Tab bar" })).toBeVisible();
 });

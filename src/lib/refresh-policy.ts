@@ -5,6 +5,9 @@
  * client cooldown both import from here so the two layers can't drift apart.
  */
 
+/** Concurrent external FX round-trips. Low: the source throttles by IP. */
+export const RATE_REFRESH_CONCURRENCY = 5;
+
 /** Skip external price fetches for symbols cached more recently than this. */
 export const PRICE_REFRESH_TTL_MS = 60 * 1000;
 

@@ -14,6 +14,7 @@ import { materializeDueRecurringTransactions } from "@/lib/services/recurring-ca
 import { materializeDueInvestments } from "@/lib/services/recurring-investment-service";
 import { taiwanCalendarDay } from "@/lib/app-day";
 import { chunk, mapSettled } from "@/lib/batch";
+import { RATE_REFRESH_CONCURRENCY } from "@/lib/refresh-policy";
 import { ok, failure } from "@/lib/api-responses";
 import { CRON_SECRET } from "@/lib/env";
 import { log } from "@/lib/logger";
@@ -39,8 +40,6 @@ const CRON_NAME = "snapshot";
 // unbounded version would have fallen over.
 // ponytail: fixed numbers, not config — tune here if a real instance outgrows
 // them rather than adding env plumbing nobody sets.
-/** Concurrent external FX round-trips. Low: the source throttles by IP. */
-const RATE_REFRESH_CONCURRENCY = 5;
 /** Concurrent snapshot upserts. Bounds writes against the Neon pool. */
 const SNAPSHOT_CONCURRENCY = 10;
 /** Users whose accounts/holdings are held in memory at once. */
@@ -63,6 +62,7 @@ export async function GET(request: Request) {
   }
 
   const startedAt = new Date();
+  const deadlineAt = startedAt.getTime() + SNAPSHOT_BUDGET_MS;
   const businessDay = taiwanCalendarDay(startedAt);
   const checkIn = startSnapshotCronCheckIn();
   let cronRun: { id: string } | null = null;
@@ -82,7 +82,9 @@ export async function GET(request: Request) {
     // leaves an `ok: false` row that /api/health can read. Both the success and
     // failure paths below close it out with finishedAt/durationMs.
     cronRun = await prisma.cronRun.create({
-      data: { name: CRON_NAME, startedAt, ok: false },
+      // Preserve the resume point if pricing fails or the worker is stopped
+      // before the snapshot sweep can checkpoint a new one.
+      data: { name: CRON_NAME, startedAt, ok: false, cursor: userCursor ?? null },
       select: { id: true },
     });
 
@@ -156,12 +158,30 @@ export async function GET(request: Request) {
     });
     if (expiredOptions.length > 0) {
       log.info("cron.options.expire", { count: expiredOptions.length });
+    }
+    // Check the settlement window and imported terms before spending any
+    // of the cron budget on live quotes or a separate pre-refresh FX read.
+    const defer = (symbol: string, reason: string) =>
+      log.warn("cron.options.expire_deferred", { symbol, reason });
+    const eligibleOptions = [];
+    for (const h of expiredOptions) {
+      if (
+        h.expiration === null ||
+        businessDay.getTime() - h.expiration.getTime() !== EXPIRY_SETTLEMENT_WINDOW_MS
+      ) {
+        defer(h.symbol, "expiry_window");
+        continue;
+      }
+      const { underlyingSymbol, optionType, strike } = h;
+      if (!underlyingSymbol || !optionType || strike === null) {
+        defer(h.symbol, "missing_option_terms");
+        continue;
+      }
+      eligibleOptions.push({ holding: h, underlyingSymbol, strike });
+    }
+    if (eligibleOptions.length > 0) {
       const underlyingSymbols = [
-        ...new Set(
-          expiredOptions
-            .map((h) => h.underlyingSymbol)
-            .filter((symbol): symbol is string => Boolean(symbol)),
-        ),
+        ...new Set(eligibleOptions.map((option) => option.underlyingSymbol)),
       ];
       // Both reads are bulk and happen once for the whole sweep. The quotes are
       // fetched LIVE rather than read from PriceCache (see above); a provider
@@ -171,47 +191,30 @@ export async function GET(request: Request) {
       // the previous cycle's rates.
       const emptyQuotes = new Map<string, { price: number; currency: string }>();
       const [underlyingQuotes, sweepRates] = await Promise.all([
-        underlyingSymbols.length > 0
-          ? fetchStockPrices(underlyingSymbols).catch((error: unknown) => {
-              log.warn("cron.options.expire_quotes_failed", { error: String(error) });
-              return emptyQuotes;
-            })
-          : Promise.resolve(emptyQuotes),
+        fetchStockPrices(underlyingSymbols, undefined, { deadlineAt }).catch((error: unknown) => {
+          log.warn("cron.options.expire_quotes_failed", { error: String(error) });
+          return emptyQuotes;
+        }),
         getFreshExchangeRates(),
       ]);
-      for (const h of expiredOptions) {
-        const defer = (reason: string) =>
-          log.warn("cron.options.expire_deferred", { symbol: h.symbol, reason });
-        if (
-          h.expiration === null ||
-          businessDay.getTime() - h.expiration.getTime() !== EXPIRY_SETTLEMENT_WINDOW_MS
-        ) {
-          defer("expiry_window");
-          continue;
-        }
-        // Imported rows can lack the OCC fields the POST route derives, and
-        // intrinsic value is undefined without them.
-        if (!h.underlyingSymbol || !h.optionType || h.strike === null) {
-          defer("missing_option_terms");
-          continue;
-        }
-        const quote = underlyingQuotes.get(h.underlyingSymbol);
+      for (const { holding: h, underlyingSymbol, strike: strikePrice } of eligibleOptions) {
+        const quote = underlyingQuotes.get(underlyingSymbol);
         if (quote === undefined) {
-          defer("underlying_unavailable");
+          defer(h.symbol, "underlying_unavailable");
           continue;
         }
         // Spot and strike must be the same unit before they are subtracted.
         if (quote.currency !== h.currency) {
-          defer("underlying_currency_mismatch");
+          defer(h.symbol, "underlying_currency_mismatch");
           continue;
         }
         const rate = resolveRate(sweepRates, h.currency, h.account.currency);
         if (rate === undefined) {
-          defer("rate_unresolved");
+          defer(h.symbol, "rate_unresolved");
           continue;
         }
         const spot = new Decimal(quote.price);
-        const strike = new Decimal(h.strike);
+        const strike = new Decimal(strikePrice);
         const moneyness = h.optionType === "CALL" ? spot.sub(strike) : strike.sub(spot);
         // gt(0), not isPositive(): decimal.js reports positive-zero as positive.
         const intrinsic = moneyness.gt(0) ? moneyness : new Decimal(0);
@@ -306,9 +309,9 @@ export async function GET(request: Request) {
     // all-or-nothing so one currency's failure can't abort the whole run.
     const [rateSettled, priceResult] = await Promise.all([
       mapSettled([...sourceCurrencies], RATE_REFRESH_CONCURRENCY, (c) =>
-        refreshExchangeRates(c, { force: true }),
+        refreshExchangeRates(c, { force: true, deadlineAt }),
       ),
-      refreshAllPrices(),
+      refreshAllPrices(deadlineAt),
     ]);
     const rateResults = rateSettled.flatMap((result) => {
       if (result.status === "fulfilled") return [result.value];
@@ -323,52 +326,69 @@ export async function GET(request: Request) {
       ratesUpdated,
       ratesChanged,
     });
-    // A total refresh failure means every snapshot below would be calculated
-    // from stale PriceCache rows. Abort before any snapshot write so neither the
-    // CronRun audit nor /api/health can mistake stale valuations for success.
-    if (priceResult.outcome === "total_failure") {
-      const details = priceResult.errors.join(" | ") || "no usable prices returned";
-      log.error("cron.prices.refresh_failed", { errors: priceResult.errors });
-      throw new Error(`Price refresh failed: ${details}`);
-    }
+    let ratesMap: Map<string, number>;
+    let cashChanged = false;
+    let purchasesChanged = false;
+    try {
+      // A total refresh failure means every snapshot below would be calculated
+      // from stale PriceCache rows. Abort before any snapshot write so neither the
+      // CronRun audit nor /api/health can mistake stale valuations for success.
+      if (priceResult.outcome === "total_failure") {
+        const details = priceResult.errors.join(" | ") || "no usable prices returned";
+        log.error("cron.prices.refresh_failed", { errors: priceResult.errors });
+        throw new Error(`Price refresh failed: ${details}`);
+      }
 
-    // 1b. Materialize due recurring cash transactions (F6) before snapshots, so
-    // the day's snapshot reflects the posted cash. This piggybacks on the daily
-    // cron — no dedicated cron is added (Free-plan compatible). The catch-up
-    // loop inside also covers any days a prior cron run was skipped/failed.
-    // Materialize against the TAIWAN business day so a rule due "today"
-    // (Taipei) posts in the same run whose snapshot is stamped with that day —
-    // at 21:30 UTC the raw UTC day is still yesterday in Taipei.
-    const recurring = await materializeDueRecurringTransactions(businessDay);
-    if (recurring.rulesProcessed > 0) {
-      log.info("cron.recurring.summary", recurring);
-    }
-    // Recurring investments (DCA) — runs after cash so cash deposits land before
-    // they're spent on buys; prices are already refreshed above.
-    const investments = await materializeDueInvestments(businessDay);
-    if (investments.rulesProcessed > 0) {
-      log.info("cron.investment.summary", investments);
-    }
-    const recurringChanged = recurring.created > 0 || investments.created > 0;
-
-    // "max" is the cacheComponents revalidation scope required by Next.js 16 cacheComponents: true
-    if (ratesChanged > 0) revalidateTag("exchange-rates", "max");
-    if (priceResult.changed > 0) {
-      revalidateTag("prices", "max");
-      revalidateTag("prices:crypto", "max");
-    }
-    // New recurring cash/buy rows changed balances + holdings → net-worth +
-    // accounts must drop even when prices/rates were unchanged (otherwise list
-    // pages and the snapshot below would read stale data).
-    const structuralChanged = expiredOptionsChanged || recurringChanged;
-    if (ratesChanged > 0 || priceResult.changed > 0 || structuralChanged) {
-      revalidateTag("net-worth", "max");
-    }
-    if (expiredOptionsChanged || investments.created > 0) {
-      revalidateTag("holding-costs", "max");
-    }
-    if (structuralChanged) {
-      revalidateTag("accounts", "max");
+      // 1b. Materialize due recurring cash transactions (F6) before snapshots, so
+      // the day's snapshot reflects the posted cash. This piggybacks on the daily
+      // cron — no dedicated cron is added (Free-plan compatible). The catch-up
+      // loop inside also covers any days a prior cron run was skipped/failed.
+      // Materialize against the TAIWAN business day so a rule due "today"
+      // (Taipei) posts in the same run whose snapshot is stamped with that day —
+      // at 21:30 UTC the raw UTC day is still yesterday in Taipei.
+      const recurring = await materializeDueRecurringTransactions(
+        businessDay,
+        undefined,
+        deadlineAt,
+      );
+      cashChanged = recurring.created > 0;
+      if (recurring.rulesProcessed > 0) {
+        log.info("cron.recurring.summary", recurring);
+      }
+      // Recurring investments (DCA) — runs after cash so cash deposits land before
+      // they're spent on buys; prices are already refreshed above.
+      // Both the purchases and the snapshots need the post-refresh FX map.
+      ratesMap = await getFreshExchangeRates();
+      const investments = await materializeDueInvestments(businessDay, undefined, {
+        rates: ratesMap,
+        deadlineAt,
+      });
+      purchasesChanged = investments.created > 0;
+      if (investments.rulesProcessed > 0) {
+        log.info("cron.investment.summary", investments);
+      }
+    } finally {
+      // A later failure (including loading post-refresh FX) must not leave
+      // already committed balances or prices behind a stale cache entry.
+      // "max" is the cacheComponents revalidation scope required by Next.js 16 cacheComponents: true
+      if (ratesChanged > 0) revalidateTag("exchange-rates", "max");
+      if (priceResult.changed > 0) {
+        revalidateTag("prices", "max");
+        revalidateTag("prices:crypto", "max");
+      }
+      // New recurring cash/buy rows changed balances + holdings → net-worth +
+      // accounts must drop even when prices/rates were unchanged (otherwise list
+      // pages and the snapshot below would read stale data).
+      const structuralChanged = expiredOptionsChanged || cashChanged || purchasesChanged;
+      if (ratesChanged > 0 || priceResult.changed > 0 || structuralChanged) {
+        revalidateTag("net-worth", "max");
+      }
+      if (expiredOptionsChanged || purchasesChanged) {
+        revalidateTag("holding-costs", "max");
+      }
+      if (structuralChanged) {
+        revalidateTag("accounts", "max");
+      }
     }
 
     // 2. Snapshot users page by page.
@@ -383,17 +403,15 @@ export async function GET(request: Request) {
     // bumps above are stale-while-revalidate ("max"), so a cached net-worth read
     // would persist the PREVIOUS cycle's prices/FX/balances and shift the whole
     // history one day (#640).
-    const ratesMap = await getFreshExchangeRates();
     const snapshots: Awaited<ReturnType<typeof createSnapshot>>[] = [];
     const successfulUserIds: string[] = [];
     const failedUserIds: string[] = [];
     let usersDiscovered = 0;
     let lastProcessedUserId: string | undefined;
-    let cursorWrapped = false;
     let budgetExhausted = false;
 
     while (true) {
-      if (Date.now() - startedAt.getTime() >= SNAPSHOT_BUDGET_MS) {
+      if (Date.now() >= deadlineAt) {
         budgetExhausted = true;
         break;
       }
@@ -405,11 +423,10 @@ export async function GET(request: Request) {
         ...(userCursor && { cursor: { id: userCursor }, skip: 1 }),
       });
       if (page.length === 0) {
-        // The cursor can outlive the user it points at. Wrap once so a deleted
-        // tail user cannot stop the sweep forever.
-        if (userCursor && !cursorWrapped) {
+        // Restart only if a saved cursor is missing or already at the end.
+        // After a full page, an empty page means the sweep is complete.
+        if (userCursor && usersDiscovered === 0) {
           userCursor = undefined;
-          cursorWrapped = true;
           continue;
         }
         break;
@@ -424,7 +441,7 @@ export async function GET(request: Request) {
       // Only the upsert is left per user. Fixed waves bound concurrent writes
       // and give the wall-clock guard a chance to stop between waves.
       for (const wave of chunk(page, SNAPSHOT_CONCURRENCY)) {
-        if (Date.now() - startedAt.getTime() >= SNAPSHOT_BUDGET_MS) {
+        if (Date.now() >= deadlineAt) {
           budgetExhausted = true;
           break;
         }

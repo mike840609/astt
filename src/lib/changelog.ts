@@ -38,6 +38,124 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "2.1.0",
+    date: "2026-12-30",
+    summary: {
+      "en-US":
+        "Search your portfolio from the keyboard, see clearer investment performance, and restore older backups safely.",
+      "zh-CN": "通过键盘搜索投资组合，更清晰地查看投资表现，并安全恢复旧版备份。",
+      "zh-TW": "透過鍵盤搜尋投資組合、更清楚查看投資表現，並安全還原舊版備份。",
+    },
+    changes: [
+      {
+        type: "added",
+        text: {
+          "en-US":
+            "The desktop command palette (⌘K) searches accounts, holdings, watchlist stocks and goals, offers removable scope filters, recent items, preview details and quick actions, with privacy masking.",
+          "zh-CN":
+            "桌面命令面板（⌘K）支持搜索账户、持仓、自选股和目标，提供可移除的范围筛选、最近项目、详情预览和快捷操作，并遵循隐私遮蔽设置。",
+          "zh-TW":
+            "桌面命令面板（⌘K）可搜尋帳戶、持倉、自選股與目標，提供可移除的範圍篩選、最近項目、詳細預覽及快速操作，並遵循隱私遮蔽設定。",
+        },
+      },
+      {
+        type: "added",
+        text: {
+          "en-US":
+            "An integrated dashboard net-worth summary lets you switch comparison periods and adapts the account layout to screen size.",
+          "zh-CN": "仪表板整合净资产摘要，支持切换对比期间，并根据屏幕大小调整账户布局。",
+          "zh-TW": "儀表板整合淨資產摘要，可切換比較期間，並根據螢幕大小調整帳戶版面。",
+        },
+      },
+      {
+        type: "improved",
+        text: {
+          "en-US":
+            "Faster initial loading and restoration in the installed mobile app, more reliable pull-to-refresh, and improved dashboard hydration, sorting and history reads.",
+          "zh-CN":
+            "加快移动端已安装应用的首次加载与缓存还原，改善下拉刷新、仪表板加载、排序及历史记录读取。",
+          "zh-TW":
+            "加快手機端已安裝應用程式的首次載入與快取還原，改善下拉更新、儀表板載入、排序及歷史紀錄讀取。",
+        },
+      },
+      {
+        type: "improved",
+        text: {
+          "en-US":
+            "Distinguish market quote time from sync time, show stale quotes and previous close more accurately, and stop refreshing closed or archived positions. Sub-cent prices retain more precision.",
+          "zh-CN":
+            "区分市场报价时间与同步时间，更准确呈现过期报价及前收盘价，不再刷新已平仓或已归档的持仓，并提高低于一分钱的价格精度。",
+          "zh-TW":
+            "區分市場報價時間與同步時間，更準確呈現過期報價及前收盤價，不再更新已平倉或封存的持倉，並提高低於一分錢的價格精度。",
+        },
+      },
+      {
+        type: "fixed",
+        text: {
+          "en-US":
+            "Renaming, archiving or pinning accounts no longer resets cash balances. Balances previously affected by this bug are not automatically restored.",
+          "zh-CN": "重命名、归档或置顶账户不再重置现金余额。此前受此问题影响的余额不会自动恢复。",
+          "zh-TW": "重新命名、封存或釘選帳戶不再重置現金餘額。先前受此問題影響的餘額不會自動還原。",
+        },
+      },
+      {
+        type: "fixed",
+        text: {
+          "en-US":
+            "Portfolio analysis separates your own deposits, withdrawals and other holding changes from investment gains. Historical performance percentages may change without changing net worth.",
+          "zh-CN":
+            "投资组合分析将自主存取款及其他持仓变动与投资收益分开。历史表现百分比可能变化，但净资产不因此变化。",
+          "zh-TW":
+            "投資組合分析將自主存提款及其他持倉變動與投資收益分開。歷史績效百分比可能變動，但淨資產不因此改變。",
+        },
+      },
+      {
+        type: "fixed",
+        text: {
+          "en-US":
+            "Correct recurring transaction backfill and duplicate prevention, pending deletes, balance edits, transaction prices, account forms, goals and FIRE estimates.",
+          "zh-CN":
+            "修正定期交易回填及防重复处理、待删除项目、余额编辑、交易价格、账户表单、目标及 FIRE 估算。",
+          "zh-TW":
+            "修正定期交易補登及防重複處理、待刪除項目、餘額編輯、交易價格、帳戶表單、目標及 FIRE 估算。",
+        },
+      },
+      {
+        type: "fixed",
+        text: {
+          "en-US":
+            "Settings exports readable JSON and can restore both regular JSON and legacy gzip-content backups, including files mislabeled .json. Backup schema 1.6 retains legacy calendar data and accepts 1.5 backups. Restoring still replaces current data.",
+          "zh-CN":
+            "设置导出可读 JSON，并支持恢复普通 JSON 和旧版 gzip 压缩备份，包括错误标记为 .json 的文件。备份格式 1.6 保留旧日历数据，兼容 1.5 备份。恢复仍会覆盖当前数据。",
+          "zh-TW":
+            "設定匯出可讀 JSON，並支援還原一般 JSON 與舊版 gzip 壓縮備份，包括誤標為 .json 的檔案。備份格式 1.6 保留舊行事曆資料，並相容 1.5 備份。還原仍會覆寫目前資料。",
+        },
+      },
+      {
+        type: "improved",
+        text: {
+          "en-US":
+            "Self-host upgrade: back up before upgrading, stop old writers during database migrations, and do not edit holdings from an older binary after migration. Direct backup HTTP clients now receive a gzip body (application/gzip, no Content-Encoding); decompress once to obtain JSON. Existing Compose version variables and image names remain supported.",
+          "zh-CN":
+            "自托管升级：升级前备份，数据库迁移期间暂停旧版写入，迁移后不要用旧版程序编辑持仓。直接调用备份 HTTP 接口会收到 gzip 正文（application/gzip，无 Content-Encoding），解压一次即可得到 JSON。原有 Compose 版本变量和镜像名仍受支持。",
+          "zh-TW":
+            "自架升級：升級前先備份，資料庫遷移期間暫停舊版寫入，遷移後不要用舊版程式編輯持倉。直接呼叫備份 HTTP 介面會收到 gzip 內容（application/gzip，無 Content-Encoding），解壓縮一次即可得到 JSON。既有 Compose 版本變數與映像名稱仍受支援。",
+        },
+      },
+      {
+        type: "improved",
+        text: {
+          "en-US":
+            "Refined installation help, accessibility, translations, chart colors and error messages; updated Next.js to 16.5.3 and patched dependencies.",
+          "zh-CN":
+            "改善安装说明、无障碍、翻译、图表颜色和错误提示；将 Next.js 更新至 16.5.3 并修补依赖项漏洞。",
+          "zh-TW":
+            "改善安裝說明、無障礙、翻譯、圖表色彩及錯誤提示；將 Next.js 更新至 16.5.3 並修補相依套件漏洞。",
+        },
+      },
+    ],
+  },
+  {
     version: "2.0.0",
     date: "2026-12-16",
     summary: {

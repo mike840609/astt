@@ -5,6 +5,7 @@ import { createGunzip, gzip } from "node:zlib";
 import { promisify } from "node:util";
 import type { z } from "zod";
 import { backupFilename } from "@/lib/backup-filename";
+import { MAX_COMPRESSED_BACKUP_BYTES, MAX_UNCOMPRESSED_BACKUP_BYTES } from "@/lib/backup-limits";
 import { snapshotCronInstant } from "@/lib/app-day";
 import { prisma } from "@/lib/prisma";
 import { Prisma } from "@/generated/prisma/client";
@@ -27,11 +28,6 @@ const MISSING_ACCOUNT_GOAL_MESSAGE =
   "Import backup contains an account-scoped goal that references a missing account.";
 const MISSING_EXCHANGE_RATE_MESSAGE =
   "Import backup contains mixed-currency snapshots, but the required exchange rate could not be loaded.";
-// Vercel Functions accept at most 4.5 MB request and response bodies. Keep a
-// margin for HTTP overhead, while using gzip for the app's backup transport.
-// The decompressed cap bounds the memory consumed while parsing an archive.
-const MAX_COMPRESSED_BACKUP_BYTES = 4 * 1024 * 1024;
-const MAX_UNCOMPRESSED_BACKUP_BYTES = 16 * 1024 * 1024;
 const gzipAsync = promisify(gzip);
 
 type ImportData = z.infer<typeof dataImportSchema>;

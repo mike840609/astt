@@ -12,6 +12,14 @@ export function showsHoldings({ type, category, holdings }: LayoutAccount): bool
   );
 }
 
+/** Accounts to buy into. OTHER may get its first holding this way; a house or a car never does. */
+export function acceptsPurchases({ type, category }: Pick<LayoutAccount, "type" | "category">) {
+  return (
+    type === "ASSET" &&
+    (category === "BROKERAGE" || category === "CRYPTO_WALLET" || category === "OTHER")
+  );
+}
+
 /** What the main button and the "n" key do on an account page. */
 export function accountPrimaryAction(account: LayoutAccount): "holding" | "cash" | "balance" {
   if (account.type === "LIABILITY") return "cash";

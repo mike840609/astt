@@ -1,10 +1,29 @@
 import { describe, expect, it } from "vitest";
-import { accountPrimaryAction, liabilityShare, showsHoldings } from "@/lib/account-layout";
+import {
+  acceptsPurchases,
+  accountPrimaryAction,
+  liabilityShare,
+  showsHoldings,
+} from "@/lib/account-layout";
 
 const account = (
   category: string,
   { type = "ASSET", quantities = [] }: { type?: string; quantities?: number[] } = {},
 ) => ({ category, type, holdings: quantities.map((quantity) => ({ quantity })) });
+
+describe("acceptsPurchases", () => {
+  it.each([
+    ["BROKERAGE", true],
+    ["CRYPTO_WALLET", true],
+    ["OTHER", true],
+    ["BANK", false],
+    ["PROPERTY", false],
+    ["VEHICLE", false],
+  ])("%s: %s", (category, expected) => {
+    expect(acceptsPurchases({ type: "ASSET", category })).toBe(expected);
+    expect(acceptsPurchases({ type: "LIABILITY", category })).toBe(false);
+  });
+});
 
 describe("showsHoldings", () => {
   it("shows an empty holdings area only where positions belong", () => {

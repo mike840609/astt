@@ -1,4 +1,5 @@
 import { expect, test, type Route } from "@playwright/test";
+import { gzipSync, gunzipSync } from "node:zlib";
 
 // The upload is always answered here: a real import would replace the shared
 // e2e user's data.
@@ -69,5 +70,52 @@ test("a failed import explains itself in plain words", async ({ page }, testInfo
       await dialog.getByRole("button", { name: "Close" }).first().click();
       await expect(dialog).toHaveCount(0);
     });
+  }
+});
+
+test("legacy gzip backups can be previewed and uploaded without changing their data", async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== "chromium", "Desktop-only form flow");
+
+  const data = {
+    version: "1.5",
+    accounts: [{ name: "台灣證券 🚀", holdings: [] }],
+    calendarEntries: [{ title: "Legacy" }],
+  };
+  const compressed = gzipSync(JSON.stringify(data));
+  const uploaded: unknown[] = [];
+  await page.route("**/api/settings/data", async (route) => {
+    const request = route.request();
+    if (request.method() !== "POST") return route.continue();
+    const body = request.postDataBuffer();
+    expect(body).not.toBeNull();
+    expect(request.headers()["content-type"]).toBe("application/gzip");
+    uploaded.push(JSON.parse(gunzipSync(body!).toString("utf8")));
+    // Never replace the shared test user's data.
+    await route.fulfill({ status: 400, json: { error: { message: "Test upload intercepted" } } });
+  });
+  await page.goto("/settings");
+  const input = page
+    .getByRole("region", { name: "Backup & restore" })
+    .locator('input[type="file"]');
+  for (const [index, name] of ["legacy.json", "backup.json.gz"].entries()) {
+    await input.setInputFiles({
+      name,
+      mimeType: index === 0 ? "application/json" : "application/gzip",
+      buffer: compressed,
+    });
+    const preview = page.getByRole("dialog", { name: "Replace current data?" });
+    await expect(preview.getByText(name, { exact: true })).toBeVisible();
+    expect(uploaded).toHaveLength(index);
+    await expect(preview.getByRole("button", { name: "Replace all data" })).toBeDisabled();
+    await page.locator("#replace-confirmation").fill("REPLACE");
+    await preview.getByRole("button", { name: "Replace all data" }).click();
+    const error = page.getByRole("dialog", { name: "Import Failed" });
+    await expect(error.getByText("Test upload intercepted")).toBeVisible();
+    expect(uploaded).toHaveLength(index + 1);
+    expect(uploaded[index]).toEqual(data);
+    await error.getByRole("button", { name: "Close" }).first().click();
+    await expect(error).toHaveCount(0);
   }
 });

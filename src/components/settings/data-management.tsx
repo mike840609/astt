@@ -4,6 +4,11 @@ import { useState, useRef } from "react";
 import Link from "next/link";
 import { useLocale, useTranslations } from "next-intl";
 import { backupFilename } from "@/lib/backup-filename";
+import {
+  readBackupFile,
+  BackupTooLargeError,
+  UnsupportedBackupCompressionError,
+} from "@/lib/backup-import";
 import { toast } from "sonner";
 import {
   DownloadIcon,
@@ -170,6 +175,7 @@ function FormalDataManagement() {
   const tCommon = useTranslations("common");
   const locale = useLocale();
   const [isImporting, setIsImporting] = useState(false);
+  const [isReadingFile, setIsReadingFile] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
   const [importError, setImportError] = useState<string | null>(null);
   const [showErrorDialog, setShowErrorDialog] = useState(false);
@@ -217,15 +223,18 @@ function FormalDataManagement() {
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
-      if (file.type !== "application/json" && !file.name.endsWith(".json")) {
+      if (
+        !/\.json(?:\.gz)?$/i.test(file.name) &&
+        !["application/json", "application/gzip", "application/x-gzip"].includes(file.type)
+      ) {
         toast.error(t("invalidFile"));
         resetImportSelection();
         return;
       }
 
       try {
-        const content = await file.text();
-        const parsed = JSON.parse(content);
+        setIsReadingFile(true);
+        const parsed = await readBackupFile(file);
         const preview = buildImportPreview(parsed, file);
 
         if (!preview) {
@@ -240,10 +249,20 @@ function FormalDataManagement() {
         setImportPreview(preview);
         setConfirmation("");
         setShowConfirm(true);
-      } catch {
-        setImportError(t("parseError"));
+      } catch (error) {
+        setImportError(
+          t(
+            error instanceof BackupTooLargeError
+              ? "importTooLarge"
+              : error instanceof UnsupportedBackupCompressionError
+                ? "gzipUnsupported"
+                : "parseError",
+          ),
+        );
         setShowErrorDialog(true);
         resetImportSelection();
+      } finally {
+        setIsReadingFile(false);
       }
     }
   };
@@ -298,16 +317,17 @@ function FormalDataManagement() {
                 type="file"
                 ref={fileInputRef}
                 onChange={handleFileChange}
-                accept=".json,application/json"
+                accept=".json,.json.gz,application/json,application/gzip,application/x-gzip"
+                disabled={isImporting || isReadingFile}
                 className="hidden"
               />
               <Button
                 variant="outline"
                 onClick={() => fileInputRef.current?.click()}
-                disabled={isImporting}
+                disabled={isImporting || isReadingFile}
                 className="h-11 md:h-8 w-full min-w-[200px]"
               >
-                {isImporting ? (
+                {isImporting || isReadingFile ? (
                   <Loader2Icon className="mr-2 h-4 w-4 animate-spin" />
                 ) : (
                   <UploadIcon className="mr-2 h-4 w-4" />

@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest";
+import { Decimal } from "@/generated/prisma/internal/prismaNamespace";
 import {
   createAccountSchema,
   createHoldingSchema,
@@ -516,6 +517,266 @@ describe("dataImportSchema", () => {
     const issue = result.error.issues[0];
     expect(issue.message).toBe("Value exceeds supported precision");
     expect(issue.path).toEqual(["accounts", 0, "cashBalance"]);
+  });
+
+  it("accepts Prisma Decimal JSON values, including scientific notation, in a 1.5 backup", () => {
+    // Prisma's Decimal.toJSON uses the runtime's default toExpNeg (-7), so any
+    // stored amount below 1e-7 exports as "1e-8" / "1.23e-7" rather than fixed
+    // decimal notation. An app export must always import back unchanged.
+    const exported = (value: string) => JSON.parse(JSON.stringify(new Decimal(value))) as string;
+    for (const value of ["0.0000001", "0.00000001", "0.000000123"]) {
+      const encoded = exported(value);
+      expect(encoded).toMatch(/e/i);
+      const result = dataImportSchema.safeParse({
+        version: "1.5",
+        accounts: [
+          {
+            name: "Crypto",
+            type: "ASSET",
+            category: "CRYPTO_WALLET",
+            currency: "USD",
+            cashBalance: "0",
+            holdings: [
+              {
+                symbol: "BTC",
+                name: "Bitcoin",
+                quantity: encoded,
+                currency: "USD",
+                assetType: "CRYPTO",
+                transactions: [
+                  {
+                    type: "BUY",
+                    quantity: encoded,
+                    unitPrice: exported(value),
+                    cashDebit: exported(value),
+                  },
+                ],
+              },
+            ],
+            cashTransactions: [{ type: "DEPOSIT", amount: encoded }],
+          },
+        ],
+      });
+      expect(result.success, `exported Decimal ${value} was ${encoded}`).toBe(true);
+    }
+  });
+
+  it("preserves scientific strings and exact eight-place precision across migration fields", () => {
+    const result = dataImportSchema.safeParse({
+      version: "1.6",
+      accounts: [
+        {
+          name: "Legacy brokerage",
+          type: "ASSET",
+          category: "BROKERAGE",
+          currency: "USD",
+          cashBalance: "-123456789012345.12345678",
+          holdings: [
+            {
+              symbol: "BTC",
+              name: "Bitcoin",
+              quantity: "1e-8",
+              currency: "USD",
+              assetType: "CRYPTO",
+              transactions: [
+                {
+                  type: "BUY",
+                  quantity: "1.25E-7",
+                  unitPrice: "2.5e-7",
+                  cashDebit: "-0.00000001",
+                },
+              ],
+            },
+          ],
+          cashTransactions: [{ type: "EDIT", amount: "-987654321098765.87654321" }],
+          recurringCashTransactions: [
+            {
+              type: "DEPOSIT",
+              amount: "5e-7",
+              frequency: "MONTHLY",
+              startDate: "2026-01-01T00:00:00.000Z",
+              nextRunDate: "2026-02-01T00:00:00.000Z",
+            },
+          ],
+          recurringInvestments: [
+            {
+              symbol: "BTC",
+              name: "Bitcoin",
+              assetType: "CRYPTO",
+              holdingCurrency: "USD",
+              amount: "1E+2",
+              frequency: "MONTHLY",
+              startDate: "2026-01-01T00:00:00.000Z",
+              nextRunDate: "2026-02-01T00:00:00.000Z",
+            },
+          ],
+        },
+      ],
+      snapshots: [
+        {
+          date: "2026-01-01T00:00:00.000Z",
+          totalAssets: "1.2e-1",
+          totalLiabilities: "0",
+          netWorth: "1.2e-1",
+          baseCurrency: "USD",
+        },
+      ],
+      goals: [{ name: "Tiny", targetAmount: "1e-7", targetCurrency: "USD", scope: "NET_WORTH" }],
+      stockWatchItems: [
+        {
+          symbol: "BTC",
+          name: "Bitcoin",
+          currency: "USD",
+          recordPrice: "1.5e-7",
+          recordDate: "2026-01-01T00:00:00.000Z",
+        },
+      ],
+    });
+
+    expect(result.success).toBe(true);
+    if (!result.success) return;
+    const account = result.data.accounts[0];
+    expect(account.cashBalance).toBe("-123456789012345.12345678");
+    expect(account.holdings?.[0].quantity).toBe("1e-8");
+    expect(account.holdings?.[0].transactions?.[0]).toEqual(
+      expect.objectContaining({
+        quantity: "1.25E-7",
+        unitPrice: "2.5e-7",
+        cashDebit: "-0.00000001",
+      }),
+    );
+    expect(account.cashTransactions?.[0].amount).toBe("-987654321098765.87654321");
+    expect(account.recurringCashTransactions?.[0].amount).toBe("5e-7");
+    expect(account.recurringInvestments?.[0].amount).toBe("1E+2");
+    expect(result.data.goals?.[0].targetAmount).toBe("1e-7");
+    expect(result.data.stockWatchItems?.[0].recordPrice).toBe("1.5e-7");
+    expect(result.data.snapshots?.[0].totalAssets).toBe("1.2e-1");
+  });
+
+  it.each([
+    "999999999999999.99999999",
+    "-999999999999999.99999999",
+    "9.999999999999999999999999e14",
+    "-9.999999999999999999999999e14",
+    "1e-7",
+    "1.23E-8",
+  ])("accepts exact in-range decimal %s without Number rounding", (cashBalance) => {
+    expect(importWithCashBalance(cashBalance).success).toBe(true);
+  });
+
+  it.each([
+    "1e15",
+    "1E15",
+    "1e+15",
+    "1.0e15",
+    "1.0000000000000001e15",
+    "-1e15",
+    "9.999999999999999999999999e15",
+  ])("rejects out-of-range scientific value %s", (cashBalance) => {
+    const result = importWithCashBalance(cashBalance);
+
+    expect(result.success).toBe(false);
+    if (result.success) return;
+    const issue = result.error.issues[0];
+    expect(issue.message).toBe("Value exceeds supported precision");
+    expect(issue.path).toEqual(["accounts", 0, "cashBalance"]);
+  });
+
+  it.each([
+    "1e" + "9".repeat(100_000),
+    "1e-" + "9".repeat(100_000),
+    "1e400",
+    "1e-1001",
+    "0e999999",
+  ])("rejects enormous exponents without expansion (%#)", (cashBalance) => {
+    expect(importWithCashBalance(cashBalance).success).toBe(false);
+  });
+
+  it.each([
+    "1e",
+    "1e+",
+    "1e-",
+    "e-7",
+    ".5e-7",
+    "1.e-7",
+    "+1e-7",
+    "1e--7",
+    "1e7.5",
+    "1e7e8",
+    " 1e-7",
+    "1e-7 ",
+    "NaN",
+    "Infinity",
+    "0x10",
+    "1,000e-7",
+    "-",
+  ])("rejects malformed decimal %s", (cashBalance) => {
+    expect(importWithCashBalance(cashBalance).success).toBe(false);
+  });
+
+  it("keeps ordinary decimal strings and numbers backward compatible", () => {
+    const fixed = importWithCashBalance("000123.4500");
+    expect(fixed.success).toBe(true);
+    if (fixed.success) expect(fixed.data.accounts[0].cashBalance).toBe("000123.4500");
+    expect(importWithCashBalance(-123.45).success).toBe(true);
+    expect(importWithCashBalance("0").success).toBe(true);
+    expect(importWithCashBalance("-0").success).toBe(true);
+  });
+
+  it("checks scientific unit price sign exactly without Number underflow", () => {
+    const backup = (unitPrice: string) => ({
+      version: "1.5",
+      accounts: [
+        {
+          name: "Brokerage",
+          type: "ASSET",
+          category: "BROKERAGE",
+          currency: "USD",
+          cashBalance: "0",
+          holdings: [
+            {
+              symbol: "BTC",
+              name: "Bitcoin",
+              quantity: "1",
+              currency: "USD",
+              assetType: "CRYPTO",
+              transactions: [{ type: "BUY", quantity: "1", unitPrice }],
+            },
+          ],
+        },
+      ],
+    });
+    expect(dataImportSchema.safeParse(backup("1e-7")).success).toBe(true);
+    expect(dataImportSchema.safeParse(backup("-1e-7")).success).toBe(false);
+    expect(dataImportSchema.safeParse(backup("0e0")).success).toBe(false);
+    expect(dataImportSchema.safeParse(backup("-0.0")).success).toBe(false);
+  });
+
+  it("applies the tighter scientific strike ceiling", () => {
+    const backup = (strike: string) => ({
+      version: "1.5",
+      accounts: [
+        {
+          name: "Options",
+          type: "ASSET",
+          category: "BROKERAGE",
+          currency: "USD",
+          cashBalance: "0",
+          holdings: [
+            {
+              symbol: "AAPL240119C00150000",
+              name: "AAPL Call",
+              quantity: "1",
+              currency: "USD",
+              assetType: "OPTION",
+              strike,
+            },
+          ],
+        },
+      ],
+    });
+    expect(dataImportSchema.safeParse(backup("9.9999e13")).success).toBe(true);
+    expect(dataImportSchema.safeParse(backup("1e14")).success).toBe(false);
   });
 
   it("rejects an imported settings locale outside supported locales", () => {

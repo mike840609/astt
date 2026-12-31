@@ -512,15 +512,128 @@ const createCalendarEarningsWatchSchema = z.object({
   source: z.enum(["tracked", "manual"]).default("tracked"),
 });
 
-const decimalStringSchema = z.string().regex(/^-?\d+(\.\d+)?$/, "Must be a decimal number");
+// Stored Decimal values can export in scientific notation ("1e-7", "1.23e-8").
+// Parse the string structurally instead of through Number(): Number() rounds
+// exact stored digits before validation and accepts some malformed forms. Huge
+// exponents are capped while parsing so they cannot trigger expansion or
+// overflow work; values that large are outside every supported column anyway.
+const MAX_DECIMAL_EXPONENT = 1_000;
+type ParsedDecimalString = {
+  negative: boolean;
+  isZero: boolean;
+  // Floor(log10(|value|)), or null when the exponent exceeds our support.
+  highestExponent: number | null;
+};
+
+function parseDecimalString(value: string): ParsedDecimalString | null {
+  if (value.length === 0) return null;
+  let index = 0;
+  let negative = false;
+  if (value.charCodeAt(index) === 45 /* - */) {
+    negative = true;
+    index++;
+  }
+  if (index >= value.length) return null;
+
+  let mantissaLength = 0;
+  let firstNonZero = -1;
+  let fractionalLength = 0;
+
+  const integerStart = index;
+  while (index < value.length) {
+    const code = value.charCodeAt(index);
+    if (code < 48 || code > 57) break;
+    if (firstNonZero === -1 && code !== 48) firstNonZero = mantissaLength;
+    mantissaLength++;
+    index++;
+  }
+  if (index === integerStart) return null;
+
+  if (index < value.length && value.charCodeAt(index) === 46 /* . */) {
+    index++;
+    const fractionStart = index;
+    while (index < value.length) {
+      const code = value.charCodeAt(index);
+      if (code < 48 || code > 57) break;
+      if (firstNonZero === -1 && code !== 48) firstNonZero = mantissaLength;
+      mantissaLength++;
+      fractionalLength++;
+      index++;
+    }
+    if (index === fractionStart) return null;
+  }
+
+  let exponent = 0;
+  let exponentOutOfSupport = false;
+  if (index < value.length && (value.charCodeAt(index) === 101 || value.charCodeAt(index) === 69)) {
+    index++;
+    let exponentNegative = false;
+    const signCode = value.charCodeAt(index);
+    if (signCode === 43 || signCode === 45) {
+      exponentNegative = signCode === 45;
+      index++;
+    }
+    const exponentStart = index;
+    let exponentValue = 0;
+    let significantExponentDigits = 0;
+    while (index < value.length) {
+      const code = value.charCodeAt(index);
+      if (code < 48 || code > 57) break;
+      const digit = code - 48;
+      if (significantExponentDigits > 0 || digit !== 0) {
+        significantExponentDigits++;
+        if (significantExponentDigits > 4) {
+          exponentOutOfSupport = true;
+        } else {
+          exponentValue = exponentValue * 10 + digit;
+          if (exponentValue > MAX_DECIMAL_EXPONENT) exponentOutOfSupport = true;
+        }
+      }
+      index++;
+    }
+    if (index === exponentStart) return null;
+    if (!exponentOutOfSupport) exponent = exponentNegative ? -exponentValue : exponentValue;
+  }
+  if (index !== value.length) return null;
+
+  if (firstNonZero === -1) {
+    return {
+      negative,
+      isZero: true,
+      highestExponent: exponentOutOfSupport ? null : 0,
+    };
+  }
+  const significantLength = mantissaLength - firstNonZero;
+  return {
+    negative,
+    isZero: false,
+    highestExponent: exponentOutOfSupport
+      ? null
+      : exponent + significantLength - 1 - fractionalLength,
+  };
+}
+
+function decimalStringIsPositive(value: string): boolean {
+  const parsed = parseDecimalString(value);
+  return parsed !== null && !parsed.negative && !parsed.isZero;
+}
+
+const decimalStringSchema = z
+  .string()
+  .refine((value) => parseDecimalString(value) !== null, "Must be a decimal number");
 // Imported amounts carry the same magnitude ceiling as the CRUD schemas, on
 // both the string and the number branch. Without it an oversized backup value
 // only fails at write time, as a Prisma `numeric field overflow` 500 with no
 // field path (#735).
-const boundedDecimalSchema = (absMax: number) =>
-  z
-    .union([decimalStringSchema, z.number().finite()])
-    .refine((value) => Math.abs(Number(value)) < absMax, "Value exceeds supported precision");
+const boundedDecimalSchema = (absMax: number) => {
+  const limitExponent = Math.round(Math.log10(absMax));
+  return z.union([decimalStringSchema, z.number().finite()]).refine((value) => {
+    if (typeof value === "number") return Math.abs(value) < absMax;
+    const parsed = parseDecimalString(value);
+    if (!parsed || parsed.highestExponent === null) return false;
+    return parsed.isZero || parsed.highestExponent < limitExponent;
+  }, "Value exceeds supported precision");
+};
 const decimalSchema = boundedDecimalSchema(CRUD_DECIMAL_ABS_MAX);
 const strikeDecimalSchema = boundedDecimalSchema(STRIKE_DECIMAL_ABS_MAX);
 
@@ -552,9 +665,13 @@ const importCashDebit = decimalSchema.optional().nullable();
 const importHoldingTransactionUnitPrice = decimalSchema
   .optional()
   .nullable()
-  .refine((value) => value == null || Number(value) > 0, {
-    message: "Buy unit price must be positive",
-  });
+  .refine(
+    (value) =>
+      value == null || (typeof value === "number" ? value > 0 : decimalStringIsPositive(value)),
+    {
+      message: "Buy unit price must be positive",
+    },
+  );
 
 const importSettingsSchema = z
   .object({

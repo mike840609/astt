@@ -250,6 +250,135 @@ describe("Calendar whole-app backup", () => {
     );
   });
 
+  function makeSynthetic210Backup() {
+    const createdAt = "2026-07-01T00:00:00.000Z";
+    return {
+      version: "1.6",
+      exportedAt: "2026-08-01T00:00:00.000Z",
+      settings: { baseCurrency: "USD", secondaryCurrency: null, locale: "en-US" },
+      accounts: [
+        {
+          id: "account_legacy_1",
+          name: "Legacy Brokerage",
+          type: "ASSET",
+          category: "BROKERAGE",
+          currency: "USD",
+          cashBalance: "-123456789012345.12345678",
+          isActive: true,
+          isPinned: false,
+          sortOrder: 0,
+          createdAt,
+          updatedAt: createdAt,
+          holdings: [
+            {
+              symbol: "BTC",
+              name: "Bitcoin",
+              quantity: "1e-8",
+              currency: "USD",
+              assetType: "CRYPTO",
+              createdAt,
+              updatedAt: createdAt,
+              transactions: [
+                {
+                  type: "BUY",
+                  quantity: "1e-8",
+                  unitPrice: "1.2e-7",
+                  note: null,
+                  createdAt,
+                  occurrenceDate: null,
+                  recurringId: null,
+                  materializedAt: null,
+                  cashDebit: "-123456789012345.12345678",
+                },
+              ],
+            },
+          ],
+          cashTransactions: [
+            {
+              type: "EDIT",
+              amount: "-123456789012345.12345678",
+              note: null,
+              createdAt,
+              occurrenceDate: null,
+              recurringId: null,
+              materializedAt: null,
+              materializedAtEstimated: false,
+            },
+          ],
+          recurringCashTransactions: [],
+          recurringInvestments: [],
+          unpaidHoldingChanges: [],
+        },
+      ],
+      snapshots: [],
+      goals: [],
+      stockWatchItems: [],
+      calendarEntries: [],
+      calendarEarningsWatch: [],
+    };
+  }
+
+  it.each([
+    ["JSON", "application/json", (text: string) => text],
+    ["gzip", "application/gzip", (text: string) => gzipSync(text)],
+  ])(
+    "restores an unchanged synthetic 2.1.0 %s backup with signed cash and eight-place precision",
+    async (_label, contentType, encode) => {
+      const backup = makeSynthetic210Backup();
+      const response = await POST(
+        new Request("http://unit.test/api/settings/data", {
+          method: "POST",
+          headers: { "content-type": contentType },
+          body: encode(JSON.stringify(backup)),
+        }),
+        undefined,
+      );
+
+      expect(response.status).toBe(200);
+      expect(h.tx.account.deleteMany).toHaveBeenCalledWith({ where: { userId: "user_1" } });
+      expect(h.tx.account.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          name: "Legacy Brokerage",
+          cashBalance: "-123456789012345.12345678",
+        }),
+      });
+      expect(h.tx.holding.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({ quantity: "1e-8" }),
+      });
+      expect(h.tx.holdingTransaction.createMany).toHaveBeenCalledWith({
+        data: [
+          expect.objectContaining({
+            quantity: "1e-8",
+            unitPrice: "1.2e-7",
+            cashDebit: "-123456789012345.12345678",
+          }),
+        ],
+      });
+      expect(h.tx.cashTransaction.createMany).toHaveBeenCalledWith({
+        data: [
+          expect.objectContaining({
+            amount: "-123456789012345.12345678",
+          }),
+        ],
+      });
+    },
+  );
+
+  it.each([
+    ["out-of-range scientific cash", "1e15"],
+    ["enormous exponent", "1e999999999999999999999999"],
+    ["malformed scientific cash", "1e-"],
+  ])("rejects %s before replacing any user data", async (_label, cashBalance) => {
+    const backup = makeSynthetic210Backup();
+    backup.accounts[0].cashBalance = cashBalance;
+
+    const response = await importBackup(backup);
+
+    expect(response.status).toBe(400);
+    expect(h.tx.account.deleteMany).not.toHaveBeenCalled();
+    expect(h.tx.account.create).not.toHaveBeenCalled();
+  });
+
   it("replaces calendar entries inside the import transaction", async () => {
     const response = await importBackup({
       version: "1.4",

@@ -512,17 +512,164 @@ const createCalendarEarningsWatchSchema = z.object({
   source: z.enum(["tracked", "manual"]).default("tracked"),
 });
 
-const decimalStringSchema = z.string().regex(/^-?\d+(\.\d+)?$/, "Must be a decimal number");
+// Stored Decimal values can export in scientific notation ("1e-7", "1.23e-8").
+// Parse the string structurally instead of through Number(): Number() rounds
+// exact stored digits before validation and accepts some malformed forms. Huge
+// exponents are capped while parsing so they cannot trigger expansion or
+// overflow work; values that large are outside every supported column anyway.
+const MAX_DECIMAL_EXPONENT = 1_000;
+// PostgreSQL's unconstrained numeric input supports at most 16,383 digits
+// after the decimal point, before rounding to a column's declared scale.
+const MAX_DECIMAL_INPUT_SCALE = 16_383;
+const DEFAULT_IMPORT_DECIMAL_SCALE = 8;
+// The widest imported rounding threshold is 15 integral digits, 8 stored
+// fractional digits and one tie-breaking digit. Never copy a huge mantissa.
+const MAX_COMPARISON_DIGITS =
+  Math.round(Math.log10(CRUD_DECIMAL_ABS_MAX)) + DEFAULT_IMPORT_DECIMAL_SCALE + 1;
+type ParsedDecimalString = {
+  negative: boolean;
+  isZero: boolean;
+  leadingDigits: string;
+  // Floor(log10(|value|)), or null when exponent/scale exceeds support.
+  highestExponent: number | null;
+};
+type DecimalMagnitude = {
+  digits: string;
+  exponent: number;
+};
+
+function parseDecimalString(value: string): ParsedDecimalString | null {
+  if (value.length === 0) return null;
+  let index = 0;
+  let negative = false;
+  if (value.charCodeAt(index) === 45 /* - */) {
+    negative = true;
+    index++;
+  }
+  if (index >= value.length) return null;
+
+  let mantissaLength = 0;
+  let firstNonZero = -1;
+  let fractionalLength = 0;
+  let leadingDigits = "";
+
+  const integerStart = index;
+  while (index < value.length) {
+    const code = value.charCodeAt(index);
+    if (code < 48 || code > 57) break;
+    if (firstNonZero === -1 && code !== 48) firstNonZero = mantissaLength;
+    if (firstNonZero !== -1 && leadingDigits.length < MAX_COMPARISON_DIGITS) {
+      leadingDigits += value[index];
+    }
+    mantissaLength++;
+    index++;
+  }
+  if (index === integerStart) return null;
+
+  if (index < value.length && value.charCodeAt(index) === 46 /* . */) {
+    index++;
+    const fractionStart = index;
+    while (index < value.length) {
+      const code = value.charCodeAt(index);
+      if (code < 48 || code > 57) break;
+      if (firstNonZero === -1 && code !== 48) firstNonZero = mantissaLength;
+      if (firstNonZero !== -1 && leadingDigits.length < MAX_COMPARISON_DIGITS) {
+        leadingDigits += value[index];
+      }
+      mantissaLength++;
+      fractionalLength++;
+      index++;
+    }
+    if (index === fractionStart) return null;
+  }
+
+  let exponent = 0;
+  let exponentOutOfSupport = false;
+  if (index < value.length && (value.charCodeAt(index) === 101 || value.charCodeAt(index) === 69)) {
+    index++;
+    let exponentNegative = false;
+    const signCode = value.charCodeAt(index);
+    if (signCode === 43 || signCode === 45) {
+      exponentNegative = signCode === 45;
+      index++;
+    }
+    const exponentStart = index;
+    let exponentValue = 0;
+    let significantExponentDigits = 0;
+    while (index < value.length) {
+      const code = value.charCodeAt(index);
+      if (code < 48 || code > 57) break;
+      const digit = code - 48;
+      if (significantExponentDigits > 0 || digit !== 0) {
+        significantExponentDigits++;
+        if (significantExponentDigits > 4) {
+          exponentOutOfSupport = true;
+        } else {
+          exponentValue = exponentValue * 10 + digit;
+          if (exponentValue > MAX_DECIMAL_EXPONENT) exponentOutOfSupport = true;
+        }
+      }
+      index++;
+    }
+    if (index === exponentStart) return null;
+    if (!exponentOutOfSupport) exponent = exponentNegative ? -exponentValue : exponentValue;
+  }
+  if (index !== value.length) return null;
+
+  const isZero = firstNonZero === -1;
+  const unsupported = exponentOutOfSupport || fractionalLength - exponent > MAX_DECIMAL_INPUT_SCALE;
+  return {
+    negative,
+    isZero,
+    leadingDigits,
+    highestExponent: unsupported
+      ? null
+      : isZero
+        ? 0
+        : exponent + mantissaLength - firstNonZero - 1 - fractionalLength,
+  };
+}
+
+// Threshold digits end in a nonzero digit, so a matching prefix means the
+// magnitude is at least the threshold, regardless of any following digits.
+function magnitudeAtLeast(parsed: ParsedDecimalString, threshold: DecimalMagnitude): boolean {
+  if (parsed.highestExponent === null || parsed.isZero) return false;
+  const thresholdHighestExponent = threshold.exponent + threshold.digits.length - 1;
+  if (parsed.highestExponent !== thresholdHighestExponent) {
+    return parsed.highestExponent > thresholdHighestExponent;
+  }
+  return parsed.leadingDigits.slice(0, threshold.digits.length) >= threshold.digits;
+}
+
+function decimalRoundingThreshold(absMax: number, scale: number): DecimalMagnitude {
+  const integerDigits = Math.round(Math.log10(absMax));
+  // Values at or above absMax - 0.5 * 10^-scale round to absMax (ties away
+  // from zero), which is outside the supported bound or column precision.
+  return {
+    digits: "9".repeat(integerDigits + scale) + "5",
+    exponent: -(scale + 1),
+  };
+}
+
+const decimalStringSchema = z
+  .string()
+  .refine((value) => parseDecimalString(value) !== null, "Must be a decimal number");
 // Imported amounts carry the same magnitude ceiling as the CRUD schemas, on
-// both the string and the number branch. Without it an oversized backup value
-// only fails at write time, as a Prisma `numeric field overflow` 500 with no
-// field path (#735).
-const boundedDecimalSchema = (absMax: number) =>
-  z
-    .union([decimalStringSchema, z.number().finite()])
-    .refine((value) => Math.abs(Number(value)) < absMax, "Value exceeds supported precision");
-const decimalSchema = boundedDecimalSchema(CRUD_DECIMAL_ABS_MAX);
-const strikeDecimalSchema = boundedDecimalSchema(STRIKE_DECIMAL_ABS_MAX);
+// both the string and the number branch, plus the persistence rounding guard.
+// Without it an oversized backup value only fails at write time or produces
+// data that cannot be re-imported.
+const boundedDecimalSchema = (absMax: number, scale: number) => {
+  const threshold = decimalRoundingThreshold(absMax, scale);
+  return z.union([decimalStringSchema, z.number().finite()]).refine((value) => {
+    const parsed = parseDecimalString(typeof value === "number" ? String(value) : value);
+    return (
+      parsed !== null && parsed.highestExponent !== null && !magnitudeAtLeast(parsed, threshold)
+    );
+  }, "Value exceeds supported precision");
+};
+const decimalSchema = boundedDecimalSchema(CRUD_DECIMAL_ABS_MAX, DEFAULT_IMPORT_DECIMAL_SCALE);
+const strikeDecimalSchema = boundedDecimalSchema(STRIKE_DECIMAL_ABS_MAX, 4);
+export const importSnapshotDecimalSchema = boundedDecimalSchema(CRUD_DECIMAL_ABS_MAX, 2);
 
 const MAX_IMPORT_ACCOUNTS = 200;
 const MAX_IMPORT_HOLDINGS_PER_ACCOUNT = 2_000;
@@ -549,10 +696,21 @@ const importMaterializedAt = z.iso.datetime().optional().nullable();
 // positive for a purchase, negative for a sale, 0 for a split. Absent in pre-1.5
 // backups and null on rows that recorded none.
 const importCashDebit = decimalSchema.optional().nullable();
+// Decimal(28,8) rounds ties away from zero, so positive prices below half the
+// last stored unit become 0 in the database and then cannot re-import as 0.
+const MIN_POSITIVE_IMPORT_UNIT_PRICE: DecimalMagnitude = { digits: "5", exponent: -9 };
+
+function isPositiveImportUnitPrice(value: string | number): boolean {
+  const parsed = parseDecimalString(typeof value === "number" ? String(value) : value);
+  return (
+    parsed !== null && !parsed.negative && magnitudeAtLeast(parsed, MIN_POSITIVE_IMPORT_UNIT_PRICE)
+  );
+}
+
 const importHoldingTransactionUnitPrice = decimalSchema
   .optional()
   .nullable()
-  .refine((value) => value == null || Number(value) > 0, {
+  .refine((value) => value == null || isPositiveImportUnitPrice(value), {
     message: "Buy unit price must be positive",
   });
 
@@ -692,9 +850,9 @@ export const dataImportSchema = z.object({
     .array(
       z.object({
         date: z.iso.datetime(),
-        totalAssets: decimalSchema,
-        totalLiabilities: decimalSchema,
-        netWorth: decimalSchema,
+        totalAssets: importSnapshotDecimalSchema,
+        totalLiabilities: importSnapshotDecimalSchema,
+        netWorth: importSnapshotDecimalSchema,
         baseCurrency: z.string().length(3),
         breakdown: z.record(z.string(), z.unknown()).optional().nullable(),
         label: z.string().max(80).optional().nullable(),

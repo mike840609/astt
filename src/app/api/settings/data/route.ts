@@ -16,7 +16,7 @@ import {
   unpaidChangesOfHolding,
   type DedupeCandidate,
 } from "@/lib/services/history-service";
-import { dataImportSchema } from "@/lib/validators";
+import { dataImportSchema, importSnapshotDecimalSchema } from "@/lib/validators";
 import { serializeCalendarEntry } from "@/lib/types";
 import { ok, failure, validationError } from "@/lib/api-responses";
 import { withAuth } from "@/lib/api-handler";
@@ -250,6 +250,9 @@ function normalizeSnapshotAmount(
   targetBaseCurrency: string,
   rateMap: Map<string, number>,
 ) {
+  // An unchanged export in the target currency must retain its exact Decimal
+  // digits. Converting it to a JS number can round a valid balance to 1e15.
+  if (fromCurrency === targetBaseCurrency) return value;
   const rate = resolveRate(rateMap, fromCurrency, targetBaseCurrency) ?? 1;
   return Number(value) * rate;
 }
@@ -374,6 +377,42 @@ export const POST = withAuth(
       const rateMap = await getImportRateMap(importData, targetBaseCurrency);
       if (!rateMap) {
         return failure(MISSING_EXCHANGE_RATE_MESSAGE, 400);
+      }
+
+      // Conversion can increase an otherwise valid amount beyond the import
+      // ceiling. Validate the exact values to be stored before replacing data.
+      const snapshots = dedupeSnapshots(importData.snapshots, targetBaseCurrency).map(
+        (snapshot) => ({
+          ...snapshot,
+          totalAssets: normalizeSnapshotAmount(
+            snapshot.totalAssets,
+            snapshot.baseCurrency,
+            targetBaseCurrency,
+            rateMap,
+          ),
+          totalLiabilities: normalizeSnapshotAmount(
+            snapshot.totalLiabilities,
+            snapshot.baseCurrency,
+            targetBaseCurrency,
+            rateMap,
+          ),
+          netWorth: normalizeSnapshotAmount(
+            snapshot.netWorth,
+            snapshot.baseCurrency,
+            targetBaseCurrency,
+            rateMap,
+          ),
+        }),
+      );
+      for (const snapshot of snapshots) {
+        for (const field of ["totalAssets", "totalLiabilities", "netWorth"] as const) {
+          if (!importSnapshotDecimalSchema.safeParse(snapshot[field]).success) {
+            return failure(
+              `Snapshot ${snapshot.date} ${field}: Value exceeds supported precision after currency conversion`,
+              400,
+            );
+          }
+        }
       }
 
       await prisma.$transaction(
@@ -598,31 +637,15 @@ export const POST = withAuth(
           }
 
           // 4. Import snapshots
-          const snapshots = dedupeSnapshots(importData.snapshots, targetBaseCurrency);
           if (snapshots.length > 0) {
             await tx.netWorthSnapshot.createMany({
               data: snapshots.map((s) => {
                 return {
                   userId,
                   date: new Date(s.date),
-                  totalAssets: normalizeSnapshotAmount(
-                    s.totalAssets,
-                    s.baseCurrency,
-                    targetBaseCurrency,
-                    rateMap,
-                  ),
-                  totalLiabilities: normalizeSnapshotAmount(
-                    s.totalLiabilities,
-                    s.baseCurrency,
-                    targetBaseCurrency,
-                    rateMap,
-                  ),
-                  netWorth: normalizeSnapshotAmount(
-                    s.netWorth,
-                    s.baseCurrency,
-                    targetBaseCurrency,
-                    rateMap,
-                  ),
+                  totalAssets: s.totalAssets,
+                  totalLiabilities: s.totalLiabilities,
+                  netWorth: s.netWorth,
                   baseCurrency: targetBaseCurrency,
                   breakdown: normalizeSnapshotBreakdown(
                     remapSnapshotBreakdown(s.breakdown, accountIdMap),

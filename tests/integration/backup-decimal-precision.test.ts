@@ -153,4 +153,134 @@ describe("2.1.0 backup Decimal precision through /api/settings/data", () => {
     expect(accounts[0].name).toBe("Legacy Brokerage");
     expect(accounts[0].cashBalance.toFixed(8)).toBe(SIGNED_CASH);
   });
+  it.each([
+    ["strike", "99999999999999.99999"],
+    ["strike", "-9.999999999999999999e13"],
+    ["unitPrice", "1e-324"],
+    ["unitPrice", "4.99999999999999999999e-9"],
+    ["cashBalance", "999999999999999.999999995"],
+    ["cashBalance", "-9.999999999999999999999999e14"],
+    ["cashBalance", "1." + "0".repeat(16384) + "e0"],
+    ["totalAssets", "999999999999999.995"],
+    ["totalLiabilities", "999999999999999.995"],
+    ["netWorth", "-999999999999999.995"],
+  ])("rejects %s invalid stored value (%#) before replacement", async (field, value) => {
+    await seed();
+    const data = JSON.parse(await exportUnchanged());
+    const original = await prisma.account.findFirstOrThrow({ where: { userId } });
+    const holding = data.accounts[0].holdings[0];
+    if (field === "strike") {
+      holding.assetType = "OPTION";
+      holding.strike = value;
+    } else if (field === "unitPrice") {
+      holding.transactions[0].unitPrice = value;
+    } else if (field === "cashBalance") {
+      data.accounts[0].cashBalance = value;
+    } else {
+      data.snapshots = [
+        {
+          date: "2026-01-01T00:00:00.000Z",
+          totalAssets: "0",
+          totalLiabilities: "0",
+          netWorth: "0",
+          baseCurrency: "USD",
+          [field]: value,
+        },
+      ];
+    }
+
+    const response = await restore(JSON.stringify(data), "application/json");
+
+    expect(response.status).toBe(400);
+    const persisted = await prisma.account.findFirstOrThrow({ where: { userId } });
+    expect(persisted.id).toBe(original.id);
+    expect(persisted.cashBalance.toFixed(8)).toBe(SIGNED_CASH);
+  });
+
+  it("keeps stored magnitude boundaries and smallest rounded positive unit price importable", async () => {
+    await seed();
+    const data = JSON.parse(await exportUnchanged());
+    const holding = data.accounts[0].holdings[0];
+    holding.assetType = "OPTION";
+    holding.strike = "99999999999999.9999";
+    holding.transactions[0].unitPrice = "5e-9";
+    data.accounts[0].cashBalance = "999999999999999.999999994";
+    data.snapshots = [
+      {
+        date: "2026-01-01T00:00:00.000Z",
+        totalAssets: "999999999999999.994",
+        totalLiabilities: "0",
+        netWorth: "999999999999999.994",
+        baseCurrency: "USD",
+      },
+    ];
+    const response = await restore(JSON.stringify(data), "application/json");
+    expect(response.status).toBe(200);
+
+    const restored = await prisma.holding.findFirstOrThrow({
+      where: { account: { userId } },
+      include: { transactions: true },
+    });
+    expect(restored.strike?.toFixed(4)).toBe("99999999999999.9999");
+    expect(restored.transactions[0].unitPrice?.toFixed(8)).toBe("0.00000001");
+
+    const persistedAccount = await prisma.account.findFirstOrThrow({ where: { userId } });
+    expect(persistedAccount.cashBalance.toFixed(8)).toBe("999999999999999.99999999");
+    const snapshot = await prisma.netWorthSnapshot.findFirstOrThrow({ where: { userId } });
+    expect(snapshot.totalAssets.toFixed(2)).toBe("999999999999999.99");
+    expect(snapshot.netWorth.toFixed(2)).toBe("999999999999999.99");
+
+    const unchanged = await exportUnchanged();
+    expect((await restore(unchanged, "application/json")).status).toBe(200);
+  });
+  it("rejects a snapshot exceeding its import ceiling after currency conversion without replacing data", async () => {
+    await seed();
+    const original = await prisma.account.findFirstOrThrow({ where: { userId } });
+    // XTS is a reserved test currency. The exchange refresh is mocked, so no
+    // external network or existing currency rate is needed.
+    const rateKey = { fromCurrency: "USD", toCurrency: "XTS" };
+    await prisma.exchangeRate.create({ data: { ...rateKey, rate: "30" } });
+    try {
+      const data = JSON.parse(await exportUnchanged());
+      data.settings = { baseCurrency: "XTS", locale: "en-US" };
+      data.snapshots = [
+        {
+          date: "2026-01-01T00:00:00.000Z",
+          totalAssets: "99999999999999.99",
+          totalLiabilities: "0",
+          netWorth: "0",
+          baseCurrency: "USD",
+        },
+      ];
+      const response = await restore(JSON.stringify(data), "application/json");
+      expect(response.status).toBe(400);
+      expect(await response.json()).toMatchObject({
+        error: {
+          message: expect.stringContaining("totalAssets: Value exceeds supported precision"),
+        },
+      });
+      const persisted = await prisma.account.findFirstOrThrow({ where: { userId } });
+      expect(persisted.id).toBe(original.id);
+      expect(persisted.cashBalance.toFixed(8)).toBe(SIGNED_CASH);
+      expect(await prisma.netWorthSnapshot.count({ where: { userId } })).toBe(0);
+    } finally {
+      await prisma.exchangeRate.delete({ where: { fromCurrency_toCurrency: rateKey } });
+    }
+  });
+  it("accepts large leading zero and compensated exponent forms without forbidding ordinary zero rounding", async () => {
+    await seed();
+    const data = JSON.parse(await exportUnchanged());
+    data.accounts[0].cashBalance = "0".repeat(150_000) + "1e0";
+    data.accounts[0].holdings[0].quantity = "1" + "0".repeat(1_000) + "e-1000";
+    data.accounts[0].cashTransactions[0].amount = "1e-324";
+    expect((await restore(JSON.stringify(data), "application/json")).status).toBe(200);
+    const restored = await prisma.account.findFirstOrThrow({
+      where: { userId },
+      include: { holdings: true, cashTransactions: true },
+    });
+    expect(restored.cashBalance.toFixed(8)).toBe("1.00000000");
+    expect(restored.holdings[0].quantity.toFixed(8)).toBe("1.00000000");
+    expect(restored.cashTransactions[0].amount.toFixed(8)).toBe("0.00000000");
+    expect((await restore(await exportUnchanged(), "application/json")).status).toBe(200);
+  });
 });
